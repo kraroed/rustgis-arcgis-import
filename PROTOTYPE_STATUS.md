@@ -61,3 +61,16 @@ The current skeleton has not yet been installed in RustGIS. CI success and archi
 - .aprx, .mxd, .lyr, and .lyrx migration.
 
 The standalone style, layout, and package importer repositories remain unchanged as source histories. Keep the existing installed plugins until the unified package passes Windows installation and real-world conversion acceptance tests.
+
+
+## Unified PPKX 7-Zip dispatch correction (2026-12-18)
+
+The first Windows desktop installation exposed a runtime integration defect: the preserved package importer supported ZIP and 7-Zip, but the unified root `main.py` rejected every non-ZIP package before dispatching to that importer. The resulting user-visible error incorrectly described the package as requiring ZIP.
+
+- Fixed the unified `_package_path()` gate to delegate archive-format validation to the existing ZIP/7-Zip-aware package adapter.
+- Added a regression test that creates a synthetic 7-Zip `.ppkx` and exercises the unified `inspect-ppkx` request path, asserting a 7-Zip inventory result.
+- Fix commit: `9ad1c3b544d4749e4f874c412a1ac3766e7fb73b`.
+- Regression-test commit: `8ef4d55fb18d7182291ba98f030bf358ae9cf650`.
+- CI for the corrected head has not yet been confirmed. The previously passed run `50239657442` predates this fix and does not validate it.
+- The user's installation of the earlier test build is confirmed, and its PPKX inspection attempt failed with the ZIP-only message. The corrected build has not yet been built or installed.
+- Real private fixture inspection/extraction, output review, and APRX reconstruction remain unverified.
