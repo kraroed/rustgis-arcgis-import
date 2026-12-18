@@ -130,3 +130,50 @@ def test_reject_windows_reserved_and_nonportable_names():
         except ValueError:
             continue
         raise AssertionError(f"Windows-nonportable path must be rejected: {name}")
+
+
+
+def test_inventory_reports_geodatabase_root_not_internal_folders(tmp_path):
+    package = tmp_path / "geodatabase.ppkx"
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr("commondata/Parcels.gdb/a00000001.gdbtable", b"table")
+        archive.writestr("commondata/Parcels.gdb/a00000001.gdbtablx", b"index")
+        archive.writestr("commondata/Parcels.gdb/Indexes/attribute.atx", b"index")
+        archive.writestr("commondata/Roads.gdb/a00000001.gdbtable", b"table")
+
+    report = inspect_package(package)
+
+    assert report["geodatabase_locations"] == [
+        "commondata/Parcels.gdb",
+        "commondata/Roads.gdb",
+    ]
+    assert report["resource_group_counts"]["geodatabase_components"] == 4
+    assert all(
+        item["type"] == "File geodatabase component"
+        for item in report["files"]
+    )
+
+
+def test_inventory_groups_arcgis_resource_types(tmp_path):
+    package = tmp_path / "resources.ppkx"
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr("p20/project.aprx", b"project")
+        archive.writestr("commondata/transport.mapx", b"map")
+        archive.writestr("commondata/roads.lyrx", b"layer")
+        archive.writestr("commondata/cartography.stylx", b"style")
+        archive.writestr("commondata/elevation.tif", b"raster")
+        archive.writestr("commondata/attributes.csv", b"table")
+        archive.writestr("toolboxes/analysis.atbx", b"toolbox")
+        archive.writestr("misc/readme.txt", b"other")
+
+    report = inspect_package(package)
+    counts = report["resource_group_counts"]
+
+    assert counts["project_definitions"] == 1
+    assert counts["map_definitions"] == 1
+    assert counts["layer_definitions"] == 1
+    assert counts["styles"] == 1
+    assert counts["rasters"] == 1
+    assert counts["tabular_data"] == 1
+    assert counts["toolboxes"] == 1
+    assert counts["other_resources"] == 1
