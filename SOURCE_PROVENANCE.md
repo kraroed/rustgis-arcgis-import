@@ -13,8 +13,9 @@ helper-protocol CI workflow was added on 2026-12-17.
 These are immutable source revisions. CI checks out the exact style/layout
 commits for native builds. The package importer files are vendored under
 `source/package/` from the exact recorded revision, and CI runs that snapshot's
-Python tests and manifest validation. The package snapshot is retained as
-source lineage; it is not yet wired into the unified plugin host. Update this
+Python tests and manifest validation. The package snapshot is retained as source lineage and is covered by CI: its
+three inventory/path-safety tests and manifest validation pass on Windows,
+macOS, and Linux. It is not yet wired into the unified plugin host. Update this
 file whenever an imported source revision is intentionally changed.
 
 The original repositories are not modified by this project.
