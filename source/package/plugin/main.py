@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from rustgis_plugin import Request, host, serve
+from arcgis_import.lyrx_dependencies import MAX_LYRX_JSON_BYTES, inspect_lyrx_dependencies
 
 MAX_ENTRIES = 20_000
 MAX_UNCOMPRESSED = 20 * 1024 * 1024 * 1024  # 20 GiB safety ceiling
@@ -163,10 +164,13 @@ def inspect_package(path: Path) -> dict[str, Any]:
     files: list[dict[str, Any]] = []
     ext_counts: dict[str, int] = {}
     project_variants: list[dict[str, Any]] = []
+    lyrx_members: list[tuple[zipfile.ZipInfo, PurePosixPath]] = []
     total = 0
     with zipfile.ZipFile(path) as archive:
         members = _preflight_members(archive.infolist())
         for info, member in members:
+            if member.suffix.lower() == ".lyrx":
+                lyrx_members.append((info, member))
             if member.suffix.lower() == ".aprx":
                 # Read only the fixed signature; do not inspect undocumented project DB tables.
                 with archive.open(info, "r") as project_stream:
@@ -211,6 +215,40 @@ def inspect_package(path: Path) -> dict[str, Any]:
         for index, part in enumerate(parts)
         if part.lower().endswith(".gdb")
     })
+    package_paths = {item["path"] for item in files}
+    layer_dependency_reports: list[dict[str, Any]] = []
+    with zipfile.ZipFile(path) as archive:
+        for info, member in lyrx_members:
+            with archive.open(info, "r") as layer_stream:
+                payload = layer_stream.read(MAX_LYRX_JSON_BYTES + 1)
+            layer_dependency_reports.append(inspect_lyrx_dependencies(
+                payload, member.as_posix(), package_paths, set(geodatabases)
+            ))
+    layer_status_counts: dict[str, int] = {}
+    for layer_report in layer_dependency_reports:
+        layer_status_counts[layer_report["status"]] = layer_status_counts.get(layer_report["status"], 0) + 1
+    layer_dependency_inventory = {
+        "status": (
+            "not_present" if not layer_dependency_reports
+            else "partially_inspected" if any(
+                item["status"] in ("not_inspected", "partially_inspected")
+                for item in layer_dependency_reports
+            )
+            else "inspected"
+        ),
+        "layer_file_count": len(layer_dependency_reports),
+        "layer_status_counts": layer_status_counts,
+        "connections": [
+            {"layer_path": item["layer_path"], "status": item["status"],
+             "connection_count": item["connection_count"],
+             "connections": item["connections"], "warnings": item["warnings"]}
+            for item in layer_dependency_reports
+        ],
+        "note": (
+            "Bounded inspection of documented .lyrx layerDefinitions/dataConnection JSON only. "
+            "This does not establish complete project dependency coverage or convert layer definitions."
+        ),
+    }
     group_suffixes = {
         "project_definitions": {".aprx"},
         "map_definitions": {".mapx"},
@@ -251,6 +289,7 @@ def inspect_package(path: Path) -> dict[str, Any]:
         "project_definitions": project_files,
         "project_variants": project_variants,
         "project_variant_count": len(project_variants),
+        "layer_dependency_inventory": layer_dependency_inventory,
         "dependency_inventory": {
             "status": "not_resolved",
             "packaged_resource_candidates": {
@@ -269,7 +308,8 @@ def inspect_package(path: Path) -> dict[str, Any]:
         "files": files,
         "notes": [
             "Inspection identifies package resources; it does not yet reconstruct the .aprx project.",
-            "ArcGIS Pro project databases, map definitions, layer definitions and styles require separate conversion stages.",
+            "ArcGIS Pro project databases, map definitions, and styles require separate conversion stages.",
+            "Layer dependency inventory inspects documented .lyrx dataConnection references only; it is not a layer converter or complete dependency resolver.",
             "Original resources should be retained so unsupported ArcGIS content is not silently discarded."
         ]
     }
