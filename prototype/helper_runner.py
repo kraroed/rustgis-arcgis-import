@@ -20,11 +20,15 @@ def invoke_helper(plugin_root: Path, relative_executable: str,
                   timeout: int = DEFAULT_TIMEOUT_SECONDS) -> dict[str, Any]:
     """Run one bundled helper and return its inner RustGIS result."""
     root = plugin_root.resolve(strict=True)
-    candidate = (root / relative_executable).resolve(strict=True)
+    candidate = (root / relative_executable).resolve(strict=False)
     try:
         candidate.relative_to(root)
     except ValueError as exc:
         raise HelperError("Converter helper path escapes the installed plugin.") from exc
+    try:
+        candidate = candidate.resolve(strict=True)
+    except OSError as exc:
+        raise HelperError(f"Converter helper was not found: {relative_executable}") from exc
     if not candidate.is_file():
         raise HelperError(f"Converter helper is not a regular file: {relative_executable}")
     if timeout <= 0:
