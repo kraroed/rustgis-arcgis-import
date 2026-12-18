@@ -55,11 +55,20 @@ def _safe_member_name(name: str) -> PurePosixPath:
     # ZIP paths are POSIX paths regardless of the host operating system.
     normalized = name.replace("\\", "/")
     parts = normalized.split("/")
+    windows_reserved = {"CON", "PRN", "AUX", "NUL"} | {
+        f"{prefix}{number}" for prefix in ("COM", "LPT") for number in range(1, 10)
+    }
+    invalid_windows_name = any(
+        any(ord(char) < 32 or char in '<>:"|?*' for char in part)
+        or part.endswith((".", " "))
+        or part.split(".", 1)[0].upper() in windows_reserved
+        for part in parts
+    )
     if (not normalized or normalized.startswith("/")
             or any(part in ("", ".", "..") for part in parts)
-            or re.match(r"^[A-Za-z]:", normalized)
+            or invalid_windows_name
             or "\x00" in normalized):
-        raise ValueError(f"Unsafe package path rejected: {name!r}")
+        raise ValueError(f"Unsafe or non-portable package path rejected: {name!r}")
     return PurePosixPath(*parts)
 
 
