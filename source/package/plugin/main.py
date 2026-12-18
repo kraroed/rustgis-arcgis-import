@@ -204,6 +204,8 @@ def _preflight_members(infos: list[Any]) -> list[tuple[Any, PurePosixPath]]:
         if any(existing.startswith(key + "/") for existing in file_paths):
             raise ValueError(f"Package file conflicts with an existing folder path: {display_path!r}.")
 
+        if hasattr(info, "is_file") and not (info.is_file or is_directory or info.is_symlink):
+            raise ValueError(f"Package contains an unsupported special member: {info.filename}")
         if _member_is_symlink(info):
             raise ValueError(f"Package contains a symbolic link, which is not extracted: {info.filename}")
         file_size = _member_file_size(info)

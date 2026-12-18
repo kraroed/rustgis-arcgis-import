@@ -244,7 +244,7 @@ def test_inspect_and_extract_7z_ppkx(tmp_path):
     source_root = tmp_path / "source"
     source_root.mkdir()
     project = source_root / "project.aprx"
-    project.write_bytes(b"SQLite format 3\\x00" + b"0" * 32)
+    project.write_bytes(b"SQLite format 3\x00" + b"0" * 32)
     roads = source_root / "roads.shp"
     roads.write_bytes(b"synthetic shapefile")
     package = tmp_path / "sample-7z.ppkx"
