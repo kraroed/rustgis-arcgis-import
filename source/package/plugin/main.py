@@ -53,12 +53,91 @@ def _package_path(req: Request) -> Path:
 
 def _safe_member_name(name: str) -> PurePosixPath:
     # ZIP paths are POSIX paths regardless of the host operating system.
-    p = PurePosixPath(name.replace("\\", "/"))
-    if p.is_absolute() or not p.parts or any(part in ("", ".", "..") for part in p.parts):
+    normalized = name.replace("\\", "/")
+    parts = normalized.split("/")
+    if (not normalized or normalized.startswith("/")
+            or any(part in ("", ".", "..") for part in parts)
+            or re.match(r"^[A-Za-z]:", normalized)
+            or "\x00" in normalized):
         raise ValueError(f"Unsafe package path rejected: {name!r}")
-    if re.match(r"^[A-Za-z]:", name) or "\x00" in name:
-        raise ValueError(f"Unsafe package path rejected: {name!r}")
-    return p
+    return PurePosixPath(*parts)
+
+
+def _preflight_members(infos: list[zipfile.ZipInfo]) -> list[tuple[zipfile.ZipInfo, PurePosixPath]]:
+    """Validate archive names and file metadata before any resource is extracted."""
+    if len(infos) > MAX_ENTRIES:
+        raise ValueError(f"Package contains {len(infos):,} entries; safety limit is {MAX_ENTRIES:,}.")
+
+    seen: dict[str, tuple[str, bool]] = {}
+    file_paths: set[str] = set()
+    directory_spellings: dict[str, str] = {}
+    members: list[tuple[zipfile.ZipInfo, PurePosixPath]] = []
+    total = 0
+
+    for info in infos:
+        raw_name = info.filename.replace("\\", "/")
+        if info.is_dir():
+            if not raw_name.endswith("/"):
+                raise ValueError(f"Invalid package directory entry: {info.filename!r}")
+            raw_name = raw_name[:-1]
+        member = _safe_member_name(raw_name)
+        display_path = member.as_posix()
+        key = display_path.casefold()
+        is_directory = info.is_dir()
+
+        previous = seen.get(key)
+        if previous is not None:
+            previous_name, previous_is_directory = previous
+            if (previous_name != display_path or previous_is_directory != is_directory
+                    or not is_directory):
+                raise ValueError(
+                    f"Package contains duplicate or case-colliding paths: "
+                    f"{previous_name!r} and {display_path!r}."
+                )
+            # Repeated identical directory entries are harmless.
+            continue
+        seen[key] = (display_path, is_directory)
+
+        parts = member.parts
+        for index in range(1, len(parts) + 1):
+            spelling = "/".join(parts[:index])
+            folded = spelling.casefold()
+            existing_spelling = directory_spellings.get(folded)
+            if existing_spelling is not None and existing_spelling != spelling:
+                raise ValueError(
+                    f"Package contains Windows case-colliding folder paths: "
+                    f"{existing_spelling!r} and {spelling!r}."
+                )
+            directory_spellings[folded] = spelling
+
+        if is_directory:
+            if key in file_paths:
+                raise ValueError(f"Package path is both a file and a folder: {display_path!r}.")
+            continue
+
+        if key == REPORT_NAME.casefold():
+            raise ValueError(
+                f"Package contains the reserved report filename {REPORT_NAME!r}; "
+                "rename that resource before extraction."
+            )
+        if any("/".join(parts[:index]).casefold() in file_paths
+               for index in range(1, len(parts))):
+            raise ValueError(f"Package path is nested beneath another file: {display_path!r}.")
+        if any(existing.startswith(key + "/") for existing in file_paths):
+            raise ValueError(f"Package file conflicts with an existing folder path: {display_path!r}.")
+
+        mode = (info.external_attr >> 16) & 0xFFFF
+        if stat.S_ISLNK(mode):
+            raise ValueError(f"Package contains a symbolic link, which is not extracted: {info.filename}")
+        if info.file_size > MAX_SINGLE_FILE:
+            raise ValueError(f"Package member exceeds the 4 GiB safety limit: {info.filename}")
+        total += info.file_size
+        if total > MAX_UNCOMPRESSED:
+            raise ValueError("Package exceeds the 20 GiB total uncompressed safety limit.")
+        file_paths.add(key)
+        members.append((info, member))
+
+    return members
 
 
 def inspect_package(path: Path) -> dict[str, Any]:
@@ -66,21 +145,9 @@ def inspect_package(path: Path) -> dict[str, Any]:
     ext_counts: dict[str, int] = {}
     total = 0
     with zipfile.ZipFile(path) as archive:
-        infos = archive.infolist()
-        if len(infos) > MAX_ENTRIES:
-            raise ValueError(f"Package contains {len(infos):,} entries; safety limit is {MAX_ENTRIES:,}.")
-        for info in infos:
-            if info.is_dir():
-                continue
-            member = _safe_member_name(info.filename)
-            mode = (info.external_attr >> 16) & 0xFFFF
-            if stat.S_ISLNK(mode):
-                raise ValueError(f"Package contains a symbolic link, which is not extracted: {info.filename}")
-            if info.file_size > MAX_SINGLE_FILE:
-                raise ValueError(f"Package member exceeds the 4 GiB safety limit: {info.filename}")
+        members = _preflight_members(archive.infolist())
+        for info, member in members:
             total += info.file_size
-            if total > MAX_UNCOMPRESSED:
-                raise ValueError("Package exceeds the 20 GiB total uncompressed safety limit.")
             suffix = Path(member.name).suffix.lower()
             if suffix:
                 ext_counts[suffix] = ext_counts.get(suffix, 0) + 1
@@ -117,10 +184,8 @@ def extract_package(package: Path, destination: Path) -> dict[str, Any]:
     report = inspect_package(package)
     extracted = 0
     with zipfile.ZipFile(package) as archive:
-        for info in archive.infolist():
-            if info.is_dir():
-                continue
-            relative = _safe_member_name(info.filename)
+        members = _preflight_members(archive.infolist())
+        for info, relative in members:
             target = root.joinpath(*relative.parts)
             resolved_parent = target.parent.resolve()
             if root != resolved_parent and root not in resolved_parent.parents:
