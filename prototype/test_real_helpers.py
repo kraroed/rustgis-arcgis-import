@@ -18,6 +18,7 @@ class RealRustHelperTests(unittest.TestCase):
         suffix = ".exe" if os.name == "nt" else ""
         cls.style = Path("source") / "style" / "target" / "release" / f"plugin{suffix}"
         cls.layout = Path("source") / "layout" / "target" / "release" / f"plugin{suffix}"
+        cls.windows_child_helper = Path("prototype") / "windows_child_helper.exe"
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="arcgis-helper-", dir=self.root)
@@ -148,6 +149,77 @@ class RealRustHelperTests(unittest.TestCase):
         kinds = {next(iter(item["kind"])) for item in native["elements"]}
         self.assertTrue({"MapFrame", "Rectangle", "Text"}.issubset(kinds))
         self.assertEqual(result["elements_converted"], 3)
+
+
+    @unittest.skipUnless(os.name == "nt", "Windows process-tree test")
+    def test_windows_helper_timeout_kills_its_descendant(self):
+        marker = self.work / "timeout-child-survived.txt"
+        started = self.work / "timeout-child-started.txt"
+        old_marker = os.environ.get("RUSTGIS_TEST_CHILD_MARKER")
+        old_started = os.environ.get("RUSTGIS_TEST_CHILD_STARTED")
+        os.environ["RUSTGIS_TEST_CHILD_MARKER"] = str(marker)
+        os.environ["RUSTGIS_TEST_CHILD_STARTED"] = str(started)
+        request = {"abi": 1, "kind": "tool", "id": "import-arcgis-style", "params": {}}
+        try:
+            with self.assertRaisesRegex(HelperError, "execution limit"):
+                invoke_helper(self.root, self.windows_child_helper.as_posix(), request,
+                              expected_tool_id="import-arcgis-style", timeout=1)
+        finally:
+            if old_marker is None:
+                os.environ.pop("RUSTGIS_TEST_CHILD_MARKER", None)
+            else:
+                os.environ["RUSTGIS_TEST_CHILD_MARKER"] = old_marker
+            if old_started is None:
+                os.environ.pop("RUSTGIS_TEST_CHILD_STARTED", None)
+            else:
+                os.environ["RUSTGIS_TEST_CHILD_STARTED"] = old_started
+        self.assertTrue(started.exists(), "the child process did not start before timeout")
+        time.sleep(4)
+        self.assertFalse(marker.exists(), "taskkill did not terminate the helper descendant")
+
+    @unittest.skipUnless(os.name == "nt", "Windows process-tree test")
+    def test_windows_host_termination_kills_helper_descendant_tree(self):
+        marker = self.work / "host-child-survived.txt"
+        started = self.work / "host-child-started.txt"
+        host_script = self.work / "host_driver.py"
+        host_script.write_text(
+            "import sys\nfrom pathlib import Path\n"
+            "root = Path(sys.argv[1])\n"
+            "sys.path.insert(0, str(root / 'prototype'))\n"
+            "from helper_runner import invoke_helper\n"
+            "request = {'abi': 1, 'kind': 'tool', 'id': 'import-arcgis-style', 'params': {}}\n"
+            "invoke_helper(root, sys.argv[2], request, expected_tool_id='import-arcgis-style', timeout=60)\n",
+            encoding="utf-8",
+        )
+        env = os.environ.copy()
+        env["RUSTGIS_TEST_CHILD_MARKER"] = str(marker)
+        env["RUSTGIS_TEST_CHILD_STARTED"] = str(started)
+        host = subprocess.Popen(
+            [sys.executable, str(host_script), str(self.root), self.windows_child_helper.as_posix()],
+            cwd=str(self.root), env=env,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        try:
+            deadline = time.monotonic() + 10
+            while not started.exists() and time.monotonic() < deadline and host.poll() is None:
+                time.sleep(0.05)
+            self.assertTrue(started.exists(), "the helper did not start its descendant")
+            subprocess.run(
+                ["taskkill", "/PID", str(host.pid), "/T", "/F"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                check=False, timeout=10,
+            )
+            host.wait(timeout=10)
+        finally:
+            if host.poll() is None:
+                subprocess.run(
+                    ["taskkill", "/PID", str(host.pid), "/T", "/F"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    check=False, timeout=10,
+                )
+                host.wait(timeout=10)
+        time.sleep(4)
+        self.assertFalse(marker.exists(), "terminating the plugin host left its helper descendant running")
 
     def test_style_helper_returns_structured_error_for_missing_input(self):
         request = {
