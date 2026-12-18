@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-18  
 **Target RustGIS:** 0.11.0  
-**Status:** Unified plugin skeleton created. Cross-platform helper and source-module tests pass; integrated manifest/package validation is in progress. Not yet approved for installation.
+**Status:** Unified plugin skeleton created. Cross-platform helper and source-module tests pass. PR #4's Windows/Linux/macOS CI and platform packaging passed; a Windows `.rgplugin` test artifact was verified. Ready for user installation testing, but not a published release.
 
 
 ## RustGIS native package compatibility note (2026-12-18)
@@ -66,3 +66,13 @@ The current skeleton has not yet been installed in RustGIS. CI success and archi
 - .aprx, .mxd, .lyr, and .lyrx migration.
 
 The standalone style, layout, and package importer repositories remain unchanged as source histories. Keep the existing installed plugins until the unified package passes Windows installation and real-world conversion acceptance tests.
+
+
+## Windows CI test artifact (2026-12-18)
+
+- Source PR: [#4](https://github.com/kraroed/rustgis-arcgis-import/pull/4), head `fef882baa0adb62f48a5a0f754da63fbb0b348b6`.
+- CI: [run 50239657442](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50239657442); Windows, Linux, and macOS jobs passed, including helper protocol, preserved package importer, unified plugin tests, and platform packaging.
+- Windows artifact: `arcgis-import-windows`, artifact ID `17201098438`; inner package `arcgis-import-windows.rgplugin` (1,635,063 bytes).
+- SHA-256: `bbdc535d7bda3b13fb5ca6ffe207977a585b851b009a8bce596c2394ce102ad3`.
+- Package verification: ZIP integrity passed; manifest parses and declares plugin `arcgis-import` 0.1.0, RustGIS minimum 0.11.0, Python 3.12, and the Windows style/layout helper binaries.
+- **Not yet verified:** installation in RustGIS, inspection/extraction of either private real-world PPKX fixture, project reconstruction, or visual/output fidelity. This is a CI test build, not a published release.
