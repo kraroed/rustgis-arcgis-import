@@ -71,6 +71,6 @@ The first Windows desktop installation exposed a runtime integration defect: the
 - Added a regression test that creates a synthetic 7-Zip `.ppkx` and exercises the unified `inspect-ppkx` request path, asserting a 7-Zip inventory result.
 - Fix commit: `9ad1c3b544d4749e4f874c412a1ac3766e7fb73b`.
 - Regression-test commit: `8ef4d55fb18d7182291ba98f030bf358ae9cf650`.
-- CI for the corrected head has not yet been confirmed. The previously passed run `50239657442` predates this fix and does not validate it.
+- CI for the corrected head was initially not triggered because PR #4 targets the stacked hardening branch while the workflow only listened for pull requests targeting `main`. The workflow branch filter has now been corrected on both the base branch (commit `0801734f37402caec3ab40372e9e1149e2455759`) and this PR branch; a new PR-head commit is being pushed to trigger the required checks. The previously passed run `50239657442` predates this fix and does not validate it.
 - The user's installation of the earlier test build is confirmed, and its PPKX inspection attempt failed with the ZIP-only message. The corrected build has not yet been built or installed.
 - Real private fixture inspection/extraction, output review, and APRX reconstruction remain unverified.
