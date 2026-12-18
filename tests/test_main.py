@@ -1,6 +1,8 @@
 import json
 import tempfile
 import unittest
+
+import py7zr
 from pathlib import Path
 from unittest.mock import patch
 
@@ -40,6 +42,51 @@ class MainDispatchTests(unittest.TestCase):
             self.assertTrue((destination / "p20" / "project.aprx").is_file())
             saved_report = json.loads(Path(report["report_path"]).read_text(encoding="utf-8"))
             self.assertFalse(saved_report["project_reconstructed"])
+
+
+    def test_inspect_7z_package_passes_through_unified_entry_point(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "roads.shp"
+            source.write_bytes(b"synthetic shapefile")
+            package = root / "sample-7z.ppkx"
+            with py7zr.SevenZipFile(package, mode="w") as archive:
+                archive.write(source, arcname="commondata/roads.shp")
+
+            request = Request({
+                "kind": "tool",
+                "id": "inspect-ppkx",
+                "params": {"package": str(package)},
+            })
+            with patch.object(main.host, "progress"), patch.object(main.host, "log"):
+                result = main.handle(request)
+
+            report = json.loads(result["report"])
+            self.assertEqual(report["inspection_summary"]["archive_format"], "7-Zip")
+            self.assertEqual(report["entry_count"], 1)
+            self.assertEqual(report["files"][0]["path"], "commondata/roads.shp")
+
+
+    def test_inspect_zip_package_remains_supported_by_unified_entry_point(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            package = root / "sample-zip.ppkx"
+            import zipfile
+            with zipfile.ZipFile(package, "w") as archive:
+                archive.writestr("commondata/roads.shp", b"synthetic shapefile")
+
+            request = Request({
+                "kind": "tool",
+                "id": "inspect-ppkx",
+                "params": {"package": str(package)},
+            })
+            with patch.object(main.host, "progress"), patch.object(main.host, "log"):
+                result = main.handle(request)
+
+            report = json.loads(result["report"])
+            self.assertEqual(report["inspection_summary"]["archive_format"], "ZIP")
+            self.assertEqual(report["entry_count"], 1)
+            self.assertEqual(report["files"][0]["path"], "commondata/roads.shp")
 
 
     def test_failed_package_extraction_removes_partial_destination(self):
