@@ -1,11 +1,12 @@
 from pathlib import Path
+import io
 import sys
 import zipfile
 
 import py7zr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin"))
-from main import inspect_package, _safe_member_name
+from main import inspect_package, _safe_member_name, _copy_member_bounded
 
 
 def test_inspect_ppkx_inventory(tmp_path):
@@ -306,3 +307,40 @@ def test_inspect_and_extract_7z_ppkx(tmp_path):
     assert extracted_report["extracted_file_count"] == 2
     assert (destination / "p30" / "project.aprx").read_bytes() == project.read_bytes()
     assert (destination / "commondata" / "roads.shp").read_bytes() == roads.read_bytes()
+
+
+
+def test_bounded_member_copy_enforces_actual_decompressed_size():
+    output = io.BytesIO()
+
+    try:
+        _copy_member_bounded(
+            io.BytesIO(b"12345"),
+            output,
+            max_file_bytes=4,
+            remaining_total_bytes=10,
+        )
+    except ValueError as exc:
+        assert "4 GiB safety limit" in str(exc)
+    else:
+        raise AssertionError("actual decompressed bytes must be limited")
+
+    assert output.getvalue() == b""
+
+
+def test_bounded_member_copy_enforces_remaining_package_budget():
+    output = io.BytesIO()
+
+    try:
+        _copy_member_bounded(
+            io.BytesIO(b"12345"),
+            output,
+            max_file_bytes=10,
+            remaining_total_bytes=4,
+        )
+    except ValueError as exc:
+        assert "20 GiB total safety limit" in str(exc)
+    else:
+        raise AssertionError("actual package bytes must be limited")
+
+    assert output.getvalue() == b""

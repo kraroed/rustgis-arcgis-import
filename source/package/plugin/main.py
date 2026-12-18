@@ -122,6 +122,29 @@ def _read_archive_member(path: Path, info: Any, member: PurePosixPath, limit: in
             return stream.read(limit + 1)
 
 
+def _copy_member_bounded(
+    source: Any,
+    output: Any,
+    *,
+    max_file_bytes: int,
+    remaining_total_bytes: int,
+) -> int:
+    """Copy a decompressed member while enforcing actual, not just declared, sizes."""
+    written = 0
+    while True:
+        chunk = source.read(1024 * 1024)
+        if not chunk:
+            break
+        next_size = written + len(chunk)
+        if next_size > max_file_bytes:
+            raise ValueError("Decompressed package member exceeds the 4 GiB safety limit.")
+        if next_size > remaining_total_bytes:
+            raise ValueError("Decompressed package exceeds the 20 GiB total safety limit.")
+        output.write(chunk)
+        written = next_size
+    return written
+
+
 def _safe_member_name(name: str) -> PurePosixPath:
     # ZIP paths are POSIX paths regardless of the host operating system.
     normalized = name.replace("\\", "/")
@@ -401,6 +424,7 @@ def extract_package(package: Path, destination: Path) -> dict[str, Any]:
     members = _preflight_members(_archive_members(package))
     if zipfile.is_zipfile(package):
         extracted = 0
+        actual_uncompressed_bytes = 0
         with zipfile.ZipFile(package) as archive:
             for info, relative in members:
                 target = root.joinpath(*relative.parts)
@@ -410,12 +434,17 @@ def extract_package(package: Path, destination: Path) -> dict[str, Any]:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 if target.is_symlink():
                     raise ValueError(f"Refusing to overwrite a symbolic link: {target}")
-                with archive.open(info, "r") as source, target.open("wb") as output:
-                    while True:
-                        chunk = source.read(1024 * 1024)
-                        if not chunk:
-                            break
-                        output.write(chunk)
+                try:
+                    with archive.open(info, "r") as source, target.open("wb") as output:
+                        actual_uncompressed_bytes += _copy_member_bounded(
+                            source,
+                            output,
+                            max_file_bytes=MAX_SINGLE_FILE,
+                            remaining_total_bytes=MAX_UNCOMPRESSED - actual_uncompressed_bytes,
+                        )
+                except Exception:
+                    target.unlink(missing_ok=True)
+                    raise
                 extracted += 1
     else:
         # The archive has passed our cross-platform path and size preflight.
