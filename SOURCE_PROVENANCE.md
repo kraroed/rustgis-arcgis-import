@@ -10,10 +10,11 @@ helper-protocol CI workflow was added on 2026-12-17.
 | ArcGIS Layout Converter | https://github.com/kraroed/rustgis-arcgis-layout-importer | b4e189294d6e3e7b4fa984918f0b06224c9264e9 |
 | ArcGIS Project Package Importer | https://github.com/kraroed/rustgis-arcgis-project-importer | ce4e9ccb4dafee4f9427a33eee3e4d08eb556e31 |
 
-These are immutable revisions. The cross-platform CI workflow checks out these
-exact commits, builds and tests the style/layout helpers, and runs the package
-importer's Python tests and manifest validation. These revisions are not claims
-that the code has been copied or consolidated. Update this file whenever an
-imported source revision is intentionally changed.
+These are immutable source revisions. CI checks out the exact style/layout
+commits for native builds. The package importer files are vendored under
+`source/package/` from the exact recorded revision, and CI runs that snapshot's
+Python tests and manifest validation. The package snapshot is retained as
+source lineage; it is not yet wired into the unified plugin host. Update this
+file whenever an imported source revision is intentionally changed.
 
 The original repositories are not modified by this project.
