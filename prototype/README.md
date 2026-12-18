@@ -18,7 +18,11 @@ Run on a machine with Python 3.12:
 
 ## Remaining gate
 
-The tests use a small executable fixture, not the actual Rust converter
-binaries. Before the unified plugin skeleton is considered ready, run the
-same adapter against the actual Windows style and layout binaries, validate
-their output files, and test cancellation and child-process cleanup in RustGIS.
+CI now runs the adapter against both actual Rust converter binaries on
+Windows, macOS, and Linux. The current real-binary cases deliberately use
+missing input paths, so they verify request/response framing and structured
+errors—not successful output generation. Before the unified plugin skeleton
+is considered ready, add successful conversions with native output-file
+validation, then test Windows cancellation and child-process cleanup in
+RustGIS. Note that the current response-size check happens after stdout has
+been captured; it is not a strict memory bound.
