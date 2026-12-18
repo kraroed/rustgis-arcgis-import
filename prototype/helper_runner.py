@@ -34,12 +34,12 @@ def _terminate_process_tree(process: subprocess.Popen[bytes]) -> None:
         except (OSError, subprocess.TimeoutExpired):
             process.kill()
     else:
+        # The helper inherits the RustGIS host's process group. Kill only this
+        # helper on an adapter timeout; RustGIS owns group-wide cancellation.
         try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        except OSError:
             process.kill()
+        except OSError:
+            pass
 
 
 def invoke_helper(plugin_root: Path, relative_executable: str,
@@ -80,7 +80,6 @@ def invoke_helper(plugin_root: Path, relative_executable: str,
             stderr=subprocess.PIPE,
             cwd=str(root),
             creationflags=flags,
-            start_new_session=(os.name != "nt"),
         )
     except OSError as exc:
         raise HelperError(f"Could not start converter helper: {exc}") from exc
