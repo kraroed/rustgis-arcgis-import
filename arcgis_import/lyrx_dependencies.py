@@ -204,7 +204,7 @@ def inspect_lyrx_dependencies(
             for value in node.values():
                 if isinstance(value, (dict, list)):
                     stack.append((value, depth + 1))
-            elif isinstance(node, list):
+        elif isinstance(node, list):
                 for value in node:
                     if isinstance(value, (dict, list)):
                         stack.append((value, depth + 1))
