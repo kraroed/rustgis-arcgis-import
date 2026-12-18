@@ -1,0 +1,136 @@
+{
+  "id": "arcgis-import",
+  "name": "ArcGIS Import",
+  "version": "0.1.0",
+  "description": "Import ArcGIS style libraries and layouts, and inspect or safely extract ArcGIS Pro project packages for RustGIS.",
+  "author": "kraroed",
+  "homepage": "https://github.com/kraroed/rustgis-arcgis-import",
+  "license": "MIT",
+  "runtime": "process",
+  "python": {
+    "version": "3.12",
+    "requirements": "requirements.txt"
+  },
+  "run": ["python", "main.py"],
+  "minRustgisVersion": "0.11.0",
+  "permissions": ["files"],
+  "commands": [
+    {
+      "id": "support-summary",
+      "label": "Conversion Support Summary",
+      "help": "Show the current ArcGIS format support levels and known limitations.",
+      "params": "{}"
+    }
+  ],
+  "tools": [
+    {
+      "id": "import-arcgis-style",
+      "name": "Import ArcGIS Style Library",
+      "summary": "Convert an ArcGIS Pro .stylx library into a native RustGIS .rgisstyle file, with fidelity and approximation reporting.",
+      "toolbox": "Styles & Symbols",
+      "params": [
+        {
+          "name": "path",
+          "label": "ArcGIS Pro style library (.stylx)",
+          "kind": "file",
+          "mode": "path",
+          "required": true,
+          "extensions": ["stylx"]
+        },
+        {
+          "name": "out_path",
+          "label": "Save native RustGIS style library (.rgisstyle)",
+          "kind": "file",
+          "mode": "save",
+          "required": true,
+          "extensions": ["rgisstyle"],
+          "default": "imported.rgisstyle"
+        }
+      ]
+    },
+    {
+      "id": "import-arcgis-layout",
+      "name": "Import ArcGIS Layout",
+      "summary": "Convert a supported ArcGIS Pro .pagx layout into an editable native RustGIS .rgislayout document. Other ArcGIS project-document formats are not yet supported by this workflow.",
+      "toolbox": "Layouts",
+      "params": [
+        {
+          "name": "path",
+          "label": "ArcGIS Pro layout (.pagx)",
+          "kind": "file",
+          "mode": "path",
+          "required": true,
+          "extensions": ["pagx"]
+        },
+        {
+          "name": "out_path",
+          "label": "Save native RustGIS layout (.rgislayout)",
+          "kind": "file",
+          "mode": "save",
+          "required": true,
+          "extensions": ["rgislayout"],
+          "default": "imported.rgislayout"
+        }
+      ]
+    },
+    {
+      "id": "inspect-ppkx",
+      "name": "Inspect ArcGIS Project Package",
+      "summary": "Inventory resources, project definitions, geodatabases and dependencies inside an ArcGIS Pro .ppkx package.",
+      "toolbox": "Projects & Data",
+      "params": [
+        {
+          "name": "package",
+          "label": "ArcGIS Pro project package (.ppkx)",
+          "kind": "file",
+          "mode": "path",
+          "required": true,
+          "extensions": ["ppkx"]
+        }
+      ]
+    },
+    {
+      "id": "extract-ppkx",
+      "name": "Import ArcGIS Project Package",
+      "summary": "Safely extract original .ppkx resources and produce a package inventory. This stage does not yet reconstruct the .aprx project or convert every contained resource.",
+      "toolbox": "Projects & Data",
+      "params": [
+        {
+          "name": "package",
+          "label": "ArcGIS Pro project package (.ppkx)",
+          "kind": "file",
+          "mode": "path",
+          "required": true,
+          "extensions": ["ppkx"]
+        },
+        {
+          "name": "output",
+          "label": "Destination folder (must be empty)",
+          "kind": "folder",
+          "required": true
+        }
+      ]
+    }
+  ],
+  "tab": {
+    "label": "ArcGIS Import",
+    "groups": [
+      {
+        "label": "Projects & Data",
+        "items": ["tool:inspect-ppkx", "tool:extract-ppkx"]
+      },
+      {
+        "label": "Layouts",
+        "items": ["tool:import-arcgis-layout"]
+      },
+      {
+        "label": "Styles & Symbols",
+        "items": ["tool:import-arcgis-style"]
+      },
+      {
+        "label": "Conversion Utilities",
+        "items": ["support-summary"]
+      }
+    ]
+  }
+}
