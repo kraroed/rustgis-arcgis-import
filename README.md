@@ -76,7 +76,7 @@ stacked `fill_layers`, `line_strokes`, `stroke_levels`, or
 `fill_outline_level` through a style-library round trip.
 
 - The narrowly scoped RustGIS core fix is in draft [PR #4910](https://github.com/opengeos/RustGIS/pull/4910), based on current upstream. Its fork-originated CI is awaiting maintainer approval (`action_required`); Rust test jobs have not run.
-- The companion converter fix is in draft [Style Importer PR #2](https://github.com/kraroed/rustgis-arcgis-style-importer/pull/2). It adds polygon picture strokes and required `.rgisstyle` capability headers. The same changes passed Linux, macOS, and Windows in [CI run 50220081385](https://github.com/kraroed/rustgis-arcgis-style-importer/actions/runs/50220081385); the clean-base PR run is in progress.
+- The companion converter fix is in draft [Style Importer PR #2](https://github.com/kraroed/rustgis-arcgis-style-importer/pull/2). It adds polygon picture strokes and required `.rgisstyle` capability headers. The same changes passed Linux, macOS, and Windows in [CI run 50220081385](https://github.com/kraroed/rustgis-arcgis-style-importer/actions/runs/50220081385); the clean-base PR run [50220467183](https://github.com/kraroed/rustgis-arcgis-style-importer/actions/runs/50220467183) has also passed all platforms.
 
 The style workflow is not accepted yet. Do not remove the standalone importers,
 release the unified plugin, or publish the updated style converter until both
