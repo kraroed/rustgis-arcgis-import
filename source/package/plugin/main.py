@@ -73,8 +73,9 @@ def _member_is_dir(info: Any) -> bool:
 
 
 def _member_is_symlink(info: Any) -> bool:
-    if hasattr(info, "is_symlink"):
-        return bool(info.is_symlink)
+    # py7zr exposes symlinks and Windows junctions separately.
+    if hasattr(info, "is_symlink") or hasattr(info, "is_junction"):
+        return bool(getattr(info, "is_symlink", False)) or bool(getattr(info, "is_junction", False))
     mode = (info.external_attr >> 16) & 0xFFFF
     return stat.S_ISLNK(mode)
 
@@ -226,7 +227,9 @@ def _preflight_members(infos: list[Any]) -> list[tuple[Any, PurePosixPath]]:
         if any(existing.startswith(key + "/") for existing in file_paths):
             raise ValueError(f"Package file conflicts with an existing folder path: {display_path!r}.")
 
-        if hasattr(info, "is_file") and not (info.is_file or is_directory or info.is_symlink):
+        if hasattr(info, "is_socket") and info.is_socket:
+            raise ValueError(f"Package contains an unsupported socket member: {info.filename}")
+        if hasattr(info, "is_file") and not (info.is_file or is_directory or _member_is_symlink(info)):
             raise ValueError(f"Package contains an unsupported special member: {info.filename}")
         if _member_is_symlink(info):
             raise ValueError(f"Package contains a symbolic link, which is not extracted: {info.filename}")
@@ -545,7 +548,7 @@ def extract_package(package: Path, destination: Path) -> dict[str, Any]:
             with py7zr.SevenZipFile(
                 package, mode="r", max_extract_size=MAX_UNCOMPRESSED
             ) as archive:
-                archive.extractall(factory=writer_factory, enable_symlink=False)
+                archive.extractall(factory=writer_factory)
         except Exception:
             writer_factory.remove_partial_outputs()
             raise
