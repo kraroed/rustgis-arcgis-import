@@ -450,7 +450,8 @@ class _BoundedSevenZipWriter(py7zr.Py7zIO):
         return self.stream.seek(0, 2)
 
     def close(self) -> None:
-        self.stream.close()
+        if not self.stream.closed:
+            self.stream.close()
 
 
 class _BoundedSevenZipWriterFactory(py7zr.WriterFactory):
@@ -471,10 +472,14 @@ class _BoundedSevenZipWriterFactory(py7zr.WriterFactory):
         self.total_bytes = 0
         self.lock = threading.Lock()
         self.paths: list[Path] = []
+        self.writers: list[_BoundedSevenZipWriter] = []
 
     def create(self, filename: str) -> py7zr.Py7zIO:
         relative = _safe_member_name(filename)
         target = self.root.joinpath(*relative.parts)
+        parent = target.parent.resolve()
+        if parent != self.root and self.root not in parent.parents:
+            raise ValueError(f"Package path escapes destination: {filename}")
         target.parent.mkdir(parents=True, exist_ok=True)
         parent = target.parent.resolve()
         if parent != self.root and self.root not in parent.parents:
@@ -482,10 +487,14 @@ class _BoundedSevenZipWriterFactory(py7zr.WriterFactory):
         if target.is_symlink():
             raise ValueError(f"Refusing to write through a symbolic link: {target}")
         writer = _BoundedSevenZipWriter(target, self)
-        self.paths.append(target)
+        with self.lock:
+            self.paths.append(target)
+            self.writers.append(writer)
         return writer
 
     def remove_partial_outputs(self) -> None:
+        for writer in self.writers:
+            writer.close()
         for path in self.paths:
             path.unlink(missing_ok=True)
 
