@@ -160,22 +160,65 @@ def inspect_package(path: Path) -> dict[str, Any]:
             suffix = Path(member.name).suffix.lower()
             if suffix:
                 ext_counts[suffix] = ext_counts.get(suffix, 0) + 1
+            parts = member.parts
+            gdb_index = next(
+                (index for index, part in enumerate(parts) if part.lower().endswith(".gdb")),
+                None,
+            )
+            resource_type = (
+                "File geodatabase component"
+                if gdb_index is not None
+                else KNOWN_TYPES.get(suffix, "Package resource")
+            )
             files.append({
                 "path": str(member),
                 "size_bytes": info.file_size,
                 "compressed_bytes": info.compress_size,
-                "type": KNOWN_TYPES.get(suffix, "Package resource"),
+                "type": resource_type,
             })
 
     files.sort(key=lambda item: item["path"].lower())
     project_files = [f for f in files if Path(f["path"]).suffix.lower() in {".aprx", ".mapx"}]
-    geodatabases = sorted({str(PurePosixPath(f["path"]).parent) for f in files if ".gdb" in f["path"].lower()})
+    geodatabases = sorted({
+        "/".join(parts[:index + 1])
+        for item in files
+        for parts in [PurePosixPath(item["path"]).parts]
+        for index, part in enumerate(parts)
+        if part.lower().endswith(".gdb")
+    })
+    group_suffixes = {
+        "project_definitions": {".aprx"},
+        "map_definitions": {".mapx"},
+        "layer_definitions": {".lyrx"},
+        "styles": {".stylx"},
+        "rasters": {".tif", ".tiff", ".img"},
+        "vector_datasets": {".shp", ".gpkg"},
+        "tabular_data": {".csv", ".xlsx"},
+        "toolboxes": {".tbx", ".atbx"},
+    }
+    resource_groups = {
+        name: [
+            item["path"] for item in files
+            if Path(item["path"]).suffix.lower() in suffixes
+        ]
+        for name, suffixes in group_suffixes.items()
+    }
+    resource_groups["geodatabase_components"] = [
+        item["path"] for item in files if item["type"] == "File geodatabase component"
+    ]
+    resource_groups["other_resources"] = [
+        item["path"] for item in files
+        if not any(item["path"] in paths for paths in resource_groups.values())
+    ]
+    resource_group_counts = {name: len(paths) for name, paths in resource_groups.items()}
     return {
         "package": path.name,
         "package_bytes": path.stat().st_size,
         "entry_count": len(files),
         "uncompressed_bytes": total,
         "extension_counts": dict(sorted(ext_counts.items())),
+        "resource_group_counts": resource_group_counts,
+        "resource_groups": resource_groups,
         "project_definitions": project_files,
         "geodatabase_locations": geodatabases,
         "files": files,
