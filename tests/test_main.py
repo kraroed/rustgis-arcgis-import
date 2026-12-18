@@ -67,6 +67,28 @@ class MainDispatchTests(unittest.TestCase):
             self.assertEqual(report["files"][0]["path"], "commondata/roads.shp")
 
 
+    def test_inspect_zip_package_remains_supported_by_unified_entry_point(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            package = root / "sample-zip.ppkx"
+            import zipfile
+            with zipfile.ZipFile(package, "w") as archive:
+                archive.writestr("commondata/roads.shp", b"synthetic shapefile")
+
+            request = Request({
+                "kind": "tool",
+                "id": "inspect-ppkx",
+                "params": {"package": str(package)},
+            })
+            with patch.object(main.host, "progress"), patch.object(main.host, "log"):
+                result = main.handle(request)
+
+            report = json.loads(result["report"])
+            self.assertEqual(report["inspection_summary"]["archive_format"], "ZIP")
+            self.assertEqual(report["entry_count"], 1)
+            self.assertEqual(report["files"][0]["path"], "commondata/roads.shp")
+
+
     def test_failed_package_extraction_removes_partial_destination(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
