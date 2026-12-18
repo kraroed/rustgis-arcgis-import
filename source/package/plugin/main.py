@@ -206,9 +206,13 @@ def inspect_package(path: Path) -> dict[str, Any]:
     resource_groups["geodatabase_components"] = [
         item["path"] for item in files if item["type"] == "File geodatabase component"
     ]
+    classified_paths = {
+        resource_path
+        for paths in resource_groups.values()
+        for resource_path in paths
+    }
     resource_groups["other_resources"] = [
-        item["path"] for item in files
-        if not any(item["path"] in paths for paths in resource_groups.values())
+        item["path"] for item in files if item["path"] not in classified_paths
     ]
     resource_group_counts = {name: len(paths) for name, paths in resource_groups.items()}
     return {
