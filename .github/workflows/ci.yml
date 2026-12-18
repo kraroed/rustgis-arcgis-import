@@ -78,6 +78,6 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: arcgis-import-\${{ matrix.platform }}
+          name: arcgis-import-${{ matrix.platform }}
           path: dist/*.rgplugin
           if-no-files-found: error
