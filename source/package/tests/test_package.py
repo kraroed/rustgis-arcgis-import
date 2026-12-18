@@ -133,6 +133,31 @@ def test_reject_windows_reserved_and_nonportable_names():
 
 
 
+def test_project_variant_inventory_distinguishes_p20_and_p30(tmp_path):
+    package = tmp_path / "project-variants.ppkx"
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr("p20/compat.aprx", b"SQLite format 3\\x00" + b"0" * 32)
+        archive.writestr("p30/compat.aprx", b"SQLite format 3\\x00" + b"1" * 32)
+        archive.writestr("commondata/roads.lyrx", b'{"layerDefinitions": []}')
+
+    report = inspect_package(package)
+
+    assert report["project_variant_count"] == 2
+    assert [item["compatibility"] for item in report["project_variants"]] == [
+        "ArcGIS Pro 2.x compatibility package",
+        "ArcGIS Pro 3.x compatibility package",
+    ]
+    assert all(item["container_format"] == "SQLite database" for item in report["project_variants"])
+    assert report["dependency_inventory"]["status"] == "not_resolved"
+    assert report["dependency_inventory"]["external_references"] == []
+    assert report["project_definitions"] == [
+        {"path": "p20/compat.aprx", "size_bytes": 48, "compressed_bytes": 0,
+         "type": "ArcGIS Pro project database (project reconstruction target)"},
+        {"path": "p30/compat.aprx", "size_bytes": 48, "compressed_bytes": 0,
+         "type": "ArcGIS Pro project database (project reconstruction target)"},
+    ]
+
+
 def test_inventory_reports_geodatabase_root_not_internal_folders(tmp_path):
     package = tmp_path / "geodatabase.ppkx"
     with zipfile.ZipFile(package, "w") as archive:
