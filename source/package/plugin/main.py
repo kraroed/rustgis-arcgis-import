@@ -374,7 +374,36 @@ def inspect_package(path: Path) -> dict[str, Any]:
         item["path"] for item in files if item["path"] not in classified_paths
     ]
     resource_group_counts = {name: len(paths) for name, paths in resource_groups.items()}
+    inspection_summary = {
+        "archive_format": "ZIP" if zipfile.is_zipfile(path) else "7-Zip",
+        "resource_counts": {
+            "aprx_projects": len(project_files),
+            "mapx_definitions": len(resource_groups["map_definitions"]),
+            "lyrx_definitions": len(resource_groups["layer_definitions"]),
+            "stylx_styles": len(resource_groups["styles"]),
+            "geodatabase_roots": len(geodatabases),
+            "geodatabase_components": resource_group_counts["geodatabase_components"],
+            "other_resources": resource_group_counts["other_resources"],
+        },
+        "coverage": {
+            "aprx_projects": "signature_and_metadata_only",
+            "mapx_definitions": "inventoried_not_parsed",
+            "lyrx_definitions": layer_dependency_inventory["status"],
+            "stylx_styles": "inventoried_not_parsed",
+            "geodatabase_contents": "components_inventoried_not_opened",
+            "external_dependencies": "not_resolved",
+            "project_reconstruction": "not_performed",
+        },
+        "warnings": [
+            "An APRX SQLite signature check is not project-content parsing.",
+            "MAPX and STYLX resources are inventoried but their internal definitions are not parsed.",
+            "Only documented, bounded LYRX dataConnection JSON is inspected; this is not complete dependency resolution.",
+            "Geodatabase component files are inventoried but are not opened or validated as a geodatabase.",
+            "External dependencies and project reconstruction are not assessed by this report.",
+        ],
+    }
     return {
+        "inspection_summary": inspection_summary,
         "package": path.name,
         "package_bytes": path.stat().st_size,
         "entry_count": len(files),
