@@ -22,8 +22,6 @@ class HelperError(RuntimeError):
 
 def _terminate_process_tree(process: subprocess.Popen[bytes]) -> None:
     """Best-effort termination of the helper and its descendants."""
-    if process.poll() is not None:
-        return
     if os.name == "nt":
         try:
             subprocess.run(
@@ -67,7 +65,7 @@ def invoke_helper(plugin_root: Path, relative_executable: str,
     if request.get("kind") != "tool" or request.get("id") != expected_tool_id:
         raise HelperError("The request does not match the selected converter tool.")
     try:
-        payload = (json.dumps(request, ensure_ascii=False, separators=(",", ":")) + "\\n").encode("utf-8")
+        payload = (json.dumps(request, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
     except (TypeError, ValueError) as exc:
         raise HelperError(f"Request cannot be encoded as JSON: {exc}") from exc
     if len(payload) > MAX_REQUEST_BYTES:
