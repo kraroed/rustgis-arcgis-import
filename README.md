@@ -20,6 +20,8 @@ https://github.com/kraroed/rustgis-arcgis-interoperability-suite
   - Full dependency mapping, project reconstruction, and automatic conversion
     of all contained resources are not yet implemented; extraction is not
     represented as a completed project import.
+  - See [PPKX_IMPORT_STRATEGY.md](PPKX_IMPORT_STRATEGY.md) for the staged plan,
+    package compatibility variants, dependency classification, and acceptance fixtures.
 - **Layouts**
   - Convert supported ArcGIS Pro .pagx layouts to native .rgislayout.
   - .aprx and .mxd project-document migration are not yet supported by this
