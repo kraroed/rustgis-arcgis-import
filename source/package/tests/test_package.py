@@ -443,3 +443,27 @@ def test_7z_socket_members_are_rejected_during_preflight():
         assert "socket member" in str(exc)
     else:
         raise AssertionError("7-Zip socket members must be rejected before extraction")
+
+
+
+def test_7z_writer_size_preserves_stream_position(tmp_path):
+    factory = _BoundedSevenZipWriterFactory(tmp_path, max_file_bytes=10, max_total_bytes=10)
+    writer = factory.create("size.bin")
+    try:
+        writer.write(b"abc")
+        writer.seek(1)
+        assert writer.size() == 3
+        assert writer.stream.tell() == 1
+    finally:
+        writer.close()
+
+
+def test_7z_writer_cleanup_removes_created_nested_directories(tmp_path):
+    factory = _BoundedSevenZipWriterFactory(tmp_path, max_file_bytes=10, max_total_bytes=10)
+    writer = factory.create("nested/deeper/partial.bin")
+    writer.write(b"partial")
+    writer.close()
+
+    factory.remove_partial_outputs()
+
+    assert not (tmp_path / "nested").exists()
