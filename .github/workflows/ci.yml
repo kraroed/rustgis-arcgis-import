@@ -30,7 +30,10 @@ jobs:
       - name: Check out preserved converter sources
         run: |
           git clone --depth 1 https://github.com/kraroed/rustgis-arcgis-style-importer source/style
-          git clone --depth 1 https://github.com/kraroed/rustgis-arcgis-layout-importer source/layout
+          git clone https://github.com/kraroed/rustgis-arcgis-style-importer source/style
+          git -C source/style checkout 4532decc4a4f0e76c5500a4b4c1fb0cd70273645
+          git clone https://github.com/kraroed/rustgis-arcgis-layout-importer source/layout
+          git -C source/layout checkout b4e189294d6e3e7b4fa984918f0b06224c9264e9
 
       - uses: dtolnay/rust-toolchain@stable
 
