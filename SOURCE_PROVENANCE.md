@@ -18,4 +18,11 @@ three inventory/path-safety tests and manifest validation pass on Windows,
 macOS, and Linux. It is not yet wired into the unified plugin host. Update this
 file whenever an imported source revision is intentionally changed.
 
+**Pending style-source update:** the current style pin above remains unchanged.
+The polygon picture-stroke and capability-header correction is in draft [Style
+Importer PR #2](https://github.com/kraroed/rustgis-arcgis-style-importer/pull/2).
+Do not change the unified plugin's pinned revision until that PR passes CI, the
+RustGIS `style-symbol-layers` capability is available, and the real Watercolor
+round trip is verified.
+
 The original repositories are not modified by this project.
