@@ -202,3 +202,36 @@ def test_inventory_groups_arcgis_resource_types(tmp_path):
     assert counts["tabular_data"] == 1
     assert counts["toolboxes"] == 1
     assert counts["other_resources"] == 1
+
+
+
+def test_inspection_reports_packaged_lyrx_data_connection(tmp_path):
+    import json
+
+    package = tmp_path / "lyrx-dependencies.ppkx"
+    layer_definition = {
+        "layerDefinitions": [{
+            "layerType": "CIMFeatureLayer",
+            "featureTable": {
+                "dataConnection": {
+                    "type": "CIMStandardDataConnection",
+                    "workspaceFactory": "Shapefile",
+                    "workspaceConnectionString": "DATABASE=../data",
+                    "dataset": "roads",
+                }
+            },
+        }]
+    }
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr("commondata/layers/roads.lyrx", json.dumps(layer_definition))
+        archive.writestr("commondata/data/roads.shp", b"shapefile")
+        archive.writestr("commondata/data/roads.dbf", b"attributes")
+
+    report = inspect_package(package)
+    inventory = report["layer_dependency_inventory"]
+
+    assert inventory["status"] == "inspected"
+    assert inventory["layer_file_count"] == 1
+    connection = inventory["connections"][0]["connections"][0]
+    assert connection["status"] == "packaged"
+    assert connection["resolved_package_path"] == "commondata/data/roads.shp"
