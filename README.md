@@ -1,6 +1,6 @@
 # RustGIS ArcGIS Import
 
-**Status: unified plugin skeleton created; platform package validation in progress. Not yet approved for installation in RustGIS.**
+**Status: unified plugin prototype installed in RustGIS 0.11.0 for initial UI validation; not release-approved.**
 
 ArcGIS Import is the unified RustGIS process plugin for supported ArcGIS data,
 styles, layouts, projects, and project packages. Its user-facing design is one
@@ -14,11 +14,12 @@ https://github.com/kraroed/rustgis-arcgis-interoperability-suite
 ## Current workflows
 
 - **Projects & Data**
-  - Inspect ArcGIS Pro .ppkx package contents and dependencies.
+  - Inventory .ppkx package contents and classify known resource types.
+  - Identify project-definition files and candidate geodatabase locations.
   - Safely extract original package resources to an empty destination folder.
-  - Project reconstruction and automatic conversion of all contained resources
-    are not yet implemented; extraction is not represented as a completed
-    project import.
+  - Full dependency mapping, project reconstruction, and automatic conversion
+    of all contained resources are not yet implemented; extraction is not
+    represented as a completed project import.
 - **Layouts**
   - Convert supported ArcGIS Pro .pagx layouts to native .rgislayout.
   - .aprx and .mxd project-document migration are not yet supported by this
@@ -51,7 +52,9 @@ the native capability audit and fidelity tests justify the work.
 - Report unsupported and approximated content explicitly; never imply that
   extraction alone is a successful project conversion.
 - Refuse destructive output overwrite and require an empty extraction folder.
-- Do not modify RustGIS for convenience. The only approved core change is the narrow saved-style symbol-layer capability in the existing fork, tracked in https://github.com/opengeos/RustGIS/pull/4910.
+- Do not modify RustGIS for convenience. The only approved core change is the
+  narrow saved-style symbol-layer capability in the existing fork, tracked in
+  https://github.com/opengeos/RustGIS/pull/4910.
 
 ## Validation status
 
@@ -62,21 +65,37 @@ inventory/path-safety code, and simulates helper/host process-tree termination.
 Those tests passed across all three platforms.
 
 The unified manifest, Python dispatcher, shared report/validation modules,
-platform helper staging, and platform-specific .rgplugin packages are in place.
-The unified plugin has been installed in RustGIS 0.11.0; the single ArcGIS Import
-tab and its four groups are visible. The first real-world Watercolor conversion
-completed successfully: 87 items were written to `Watercolor.rgisstyle`.
+platform helper staging, and platform-specific .rgplugin packages are in
+place. The unified plugin has been installed in RustGIS 0.11.0; the single ArcGIS
+Import tab and its four groups are visible. The first real-world Watercolor
+conversion completed successfully: 87 items were written to
+Watercolor.rgisstyle.
+
+PPKX archive-collision hardening is in draft
+[ArcGIS Import PR #1](https://github.com/kraroed/rustgis-arcgis-import/pull/1).
+Its Windows, macOS, and Linux CI passed in
+[run 50223011538](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50223011538).
+The PR remains draft pending review and representative real-world .ppkx
+extraction acceptance.
 
 ## Known style-fidelity blocker
 
 The Watercolor test confirms that point symbols render correctly, but line
 symbols appear as solid strokes and polygon symbols lose their picture elements
-and show a thick outline. RustGIS 0.11.0's saved `StyleItem` model does not retain
-stacked `fill_layers`, `line_strokes`, `stroke_levels`, or
-`fill_outline_level` through a style-library round trip.
+and show a thick outline. RustGIS 0.11.0's saved StyleItem model does not retain
+stacked fill_layers, line_strokes, stroke_levels, or
+fill_outline_level through a style-library round trip.
 
-- The narrowly scoped RustGIS core fix is in draft [PR #4910](https://github.com/opengeos/RustGIS/pull/4910), based on current upstream. Its fork-originated CI is awaiting maintainer approval (`action_required`); Rust test jobs have not run.
-- The companion converter fix is in draft [Style Importer PR #2](https://github.com/kraroed/rustgis-arcgis-style-importer/pull/2). It adds polygon picture strokes and required `.rgisstyle` capability headers. The same changes passed Linux, macOS, and Windows in [CI run 50220081385](https://github.com/kraroed/rustgis-arcgis-style-importer/actions/runs/50220081385); the clean-base PR run [50220467183](https://github.com/kraroed/rustgis-arcgis-style-importer/actions/runs/50220467183) has also passed all platforms.
+- The narrowly scoped RustGIS core fix is in draft
+  [PR #4910](https://github.com/opengeos/RustGIS/pull/4910), based on current
+  upstream. Its fork-originated CI is awaiting maintainer approval
+  (action_required); the updated-head Rust test jobs have not run.
+- The companion converter fix is in draft
+  [Style Importer PR #2](https://github.com/kraroed/rustgis-arcgis-style-importer/pull/2).
+  It adds polygon picture strokes and required .rgisstyle capability headers.
+  The clean-base PR run
+  [50220467183](https://github.com/kraroed/rustgis-arcgis-style-importer/actions/runs/50220467183)
+  passed all platforms.
 
 The style workflow is not accepted yet. Do not remove the standalone importers,
 release the unified plugin, or publish the updated style converter until both
