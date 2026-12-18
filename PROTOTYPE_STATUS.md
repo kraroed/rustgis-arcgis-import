@@ -1,42 +1,63 @@
-# Prototype status
+# ArcGIS Import implementation status
 
 **Date:** 2026-12-18  
 **Target RustGIS:** 0.11.0  
-**Status:** Cross-platform actual-binary protocol CI passed; successful-output validation and host lifecycle testing remain open.
+**Status:** Unified plugin skeleton created. Cross-platform helper and source-module tests pass; integrated manifest/package validation is in progress. Not yet approved for installation.
 
-## Confirmed from source
+## Unified plugin foundation now present
 
-- Both Rust converters use RustGIS process-plugin ABI 1 JSON-line framing.
-- Both accept one tool request per process invocation.
-- Style tool id: import-arcgis-style.
-- Layout tool id: import-arcgis-layout.
-- Both return a final ok object or error object.
-- Neither inspected converter dispatch currently performs RustGIS host calls or emits progress events.
-- The package importer is a Python process plugin and uses the standard-library-only Python SDK.
+- One process-plugin manifest, id arcgis-import, ABI 1, Python 3.12.
+- One user-facing tab: **ArcGIS Import**.
+- Four tab groups: Projects & Data, Layouts, Styles & Symbols, and Conversion Utilities.
+- One Python entry point dispatches to the style, layout, and package workflows.
+- Shared path validation, native output validation, and conversion report envelope.
+- Existing package importer source snapshot is preserved under source/package/ and adapted through a small loader.
+- Platform helper staging and .rgplugin packaging scripts are present.
+- Output files are never overwritten; package extraction requires an empty destination folder.
 
-## Harness implementation
+## Implemented workflows and honest support levels
 
-- Plugin-local executable path confinement.
-- Request ABI, kind, and tool-id validation.
-- Request size is checked before launch; response size is checked after subprocess output capture (not a strict memory bound).
-- Separate stdout/stderr capture.
-- Bounded execution timeout.
-- Strict one-line JSON response validation.
-- Structured helper error propagation.
+- .stylx -> .rgisstyle: invokes the preserved Rust style converter and validates the native output document.
+- .pagx -> .rgislayout: invokes the preserved Rust layout converter and validates the native output document.
+- .ppkx: inspect and safely extract original resources. Project reconstruction and automatic conversion of every contained resource are not implemented yet.
+- .gdb and .shp: use RustGIS native readers; no duplicate importer is included.
+- .lyr, .lyrx, .mxd, and .aprx: remain in the approved suite scope but are not implemented by the current skeleton.
 
-## Verified in CI
+## Helper harness and lifecycle
 
-- GitHub Actions run [50211210930](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50211210930) passed on Ubuntu 24.04, Windows, and macOS.
-- Both Rust converters built and their Rust test suites passed on all three runners.
-- Python fixture tests and tests invoking the actual converter binaries passed on all three runners.
-- Actual-binary tests currently send deliberately missing input paths and verify structured error/protocol handling; they do not yet verify successful conversion output.
+- Plugin-local helper path confinement.
+- ABI, request kind, and tool-id validation.
+- 16 MiB request limit.
+- 32 MiB stdout response limit enforced while streaming; stderr is drained separately with a bounded diagnostic tail.
+- Bounded execution timeout, strict one-line JSON response validation, and pipe cleanup.
+- On Unix, the helper inherits the RustGIS host's process group; the adapter does not detach it into a separate session.
+- On Windows, helper timeout uses taskkill /T /F to stop the helper process tree.
+
+## Verified CI evidence
+
+- [Run 50211210930](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50211210930): initial helper protocol CI passed on Ubuntu, Windows, and macOS.
+- [Run 50212312091](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50212312091): actual style/layout binaries successfully converted valid synthetic .stylx and .pagx fixtures; generated native files and expected contents were checked on all three platforms.
+- [Run 50212560295](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50212560295): streamed response cap and pipe cleanup passed on all three platforms without the earlier unclosed-pipe warnings.
+- [Run 50213160280](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50213160280): Unix process-group inheritance passed; Windows CI verified that helper timeout and simulated Python-host termination both kill spawned descendants.
+- [Run 50213630435](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50213630435): pinned style/layout builds and tests passed; the vendored package importer manifest validated and all three package inventory/path-safety tests passed on Windows, macOS, and Linux.
+
+## Current integrated-plugin validation gate
+
+The unified manifest, dispatcher, shared modules, platform helper staging, and .rgplugin packager have now been added. The latest workflow is testing:
+- Python syntax and imports for the integrated host.
+- Manifest/tab/tool cross-references.
+- Shared validation and report tests.
+- Loading the preserved package importer through the adapter.
+- Staging platform-specific helper binaries and assembling .rgplugin archives.
+
+The current skeleton has not yet been installed in RustGIS. CI success and archive creation must be confirmed before asking for Windows installation testing.
 
 ## Not yet demonstrated
 
-- Successful style and layout conversions through the adapter with native output-file validation.
-- Windows child-process cleanup when RustGIS cancels or terminates the host.
-- Strictly bounded response capture (the current response-size check occurs after `subprocess.run` has captured stdout).
-- Cross-platform helper packaging and `.rgplugin` assembly.
-- RustGIS installation or in-app conversion.
+- Successful installation of the unified .rgplugin in RustGIS 0.11.0.
+- Actual in-app conversion and visual inspection using the user's real .stylx, .pagx, and .ppkx files.
+- Actual cancellation from the RustGIS desktop UI; CI simulates the OS process-group/tree behavior used by RustGIS.
+- Persistent import history and a dedicated report browser.
+- .aprx, .mxd, .lyr, and .lyrx migration.
 
-No plugin skeleton or converter consolidation is claimed complete. The source repositories remain unchanged.
+The standalone style, layout, and package importer repositories remain unchanged as source histories. Keep the existing installed plugins until the unified package passes Windows installation and real-world conversion acceptance tests.
