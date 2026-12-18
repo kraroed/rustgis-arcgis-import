@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import platform
+import shutil
 import time
 from pathlib import Path
 from typing import Any
@@ -103,7 +104,11 @@ def _extract_package(req: Request) -> dict[str, Any]:
     package = _package_path(req)
     destination = require_empty_destination(req.params.get("output"))
     host.progress(f"Extracting resources from {package.name}…")
-    report = extract_package(package, destination)
+    try:
+        report = extract_package(package, destination)
+    except Exception:
+        shutil.rmtree(destination, ignore_errors=True)
+        raise
     report["workflow_status"] = "resources_extracted"
     report["converted_resource_count"] = 0
     report["project_reconstructed"] = False
