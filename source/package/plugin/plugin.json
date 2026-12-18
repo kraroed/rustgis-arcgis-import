@@ -1,0 +1,35 @@
+{
+  "id": "rustgis-arcgis-project-importer",
+  "name": "RustGIS ArcGIS Project Importer",
+  "version": "0.1.0",
+  "description": "Inspect and safely extract ArcGIS Pro project packages (.ppkx) as the foundation for native RustGIS project conversion.",
+  "author": "Kraig Roed",
+  "homepage": "https://github.com/kraroed/rustgis-arcgis-project-importer",
+  "license": "MIT",
+  "runtime": "process",
+  "python": { "version": "3.12", "requirements": "requirements.txt" },
+  "run": ["python", "main.py"],
+  "minRustgisVersion": "0.3.0",
+  "permissions": ["files"],
+  "tools": [
+    {
+      "id": "inspect-ppkx",
+      "name": "Inspect ArcGIS Project Package",
+      "summary": "Inventory a .ppkx package before extraction or conversion.",
+      "toolbox": "ArcGIS Project Import",
+      "params": [
+        { "name": "package", "label": "ArcGIS project package (.ppkx)", "kind": "file", "required": true, "extensions": ["ppkx"] }
+      ]
+    },
+    {
+      "id": "extract-ppkx",
+      "name": "Extract ArcGIS Project Package",
+      "summary": "Safely extract a .ppkx package and produce a resource inventory.",
+      "toolbox": "ArcGIS Project Import",
+      "params": [
+        { "name": "package", "label": "ArcGIS project package (.ppkx)", "kind": "file", "required": true, "extensions": ["ppkx"] },
+        { "name": "output", "label": "Destination folder", "kind": "folder", "required": true }
+      ]
+    }
+  ]
+}
