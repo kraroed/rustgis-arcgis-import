@@ -54,6 +54,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Stage platform converter binaries
+        run: python prototype/stage_helpers.py
+
       - name: Run helper adapter and real-binary protocol tests
         run: python -m unittest discover -s prototype -p "test_*.py" -v
 
@@ -63,3 +66,18 @@ jobs:
           python -m compileall -q source/package/plugin
           python -m pytest -q source/package/tests
           python -c "import json; json.load(open('source/package/plugin/plugin.json', encoding='utf-8'))"
+
+      - name: Test unified plugin foundation
+        run: |
+          python -m compileall -q main.py rustgis_plugin.py arcgis_import source/package/plugin/main.py
+          python -m unittest discover -s tests -p "test_*.py" -v
+          python -c "import json; json.load(open('plugin.json', encoding='utf-8'))"
+
+      - name: Package platform .rgplugin
+        run: python prototype/package_plugin.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arcgis-import-\${{ matrix.platform }}
+          path: dist/*.rgplugin
+          if-no-files-found: error
