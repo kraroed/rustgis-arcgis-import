@@ -172,7 +172,7 @@ def inspect_package(path: Path) -> dict[str, Any]:
                 with archive.open(info, "r") as project_stream:
                     signature = project_stream.read(16)
                 container_format = (
-                    "SQLite database" if signature == b"SQLite format 3\\x00"
+                    "SQLite database" if signature == b"SQLite format 3\x00"
                     else "opaque or unrecognized project container"
                 )
                 project_variants.append({
