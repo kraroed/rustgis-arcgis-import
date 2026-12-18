@@ -84,9 +84,9 @@ def _run_converter(req: Request, source_ext: str, output_ext: str, helper_kind: 
 
 def _package_path(req: Request) -> Path:
     path = require_source_file(req.params.get("package"), ".ppkx")
-    import zipfile
-    if not zipfile.is_zipfile(path):
-        raise ValueError("The selected .ppkx is not a valid ZIP-based ArcGIS package.")
+    # The package adapter supports both ZIP and 7-Zip containers. Do not
+    # pre-reject 7z packages here; inspect_package/extract_package perform
+    # the authoritative format and archive-safety validation.
     return path
 
 
