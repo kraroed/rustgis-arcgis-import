@@ -54,7 +54,7 @@ class HelperRunnerTests(unittest.TestCase):
     @unittest.skipIf(os.name == "nt", "POSIX executable fixture")
     def test_rejects_oversized_streaming_response(self):
         self.bin.write_text(
-            "#!/usr/bin/env python3\\nimport sys\\nsys.stdin.readline()\\nprint('x' * 100)\\n",
+            "#!/usr/bin/env python3\nimport sys\nsys.stdin.readline()\nprint('x' * 100)\n",
             encoding="utf-8",
         )
         self.bin.chmod(0o755)
