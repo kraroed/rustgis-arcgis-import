@@ -116,3 +116,17 @@ def test_reject_noncanonical_empty_path_components():
         except ValueError:
             continue
         raise AssertionError(f"noncanonical path must be rejected: {name}")
+
+
+def test_reject_windows_reserved_and_nonportable_names():
+    for name in (
+        "commondata/CON",
+        "commondata/report.txt:stream",
+        "commondata/trailing-dot.",
+        "commondata/trailing-space ",
+    ):
+        try:
+            _safe_member_name(name)
+        except ValueError:
+            continue
+        raise AssertionError(f"Windows-nonportable path must be rejected: {name}")
