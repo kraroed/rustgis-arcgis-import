@@ -240,6 +240,48 @@ def test_inspection_reports_packaged_lyrx_data_connection(tmp_path):
 
 
 
+def test_refuse_nonempty_destination_without_overwriting_existing_files(tmp_path):
+    package = _package_with_entries(tmp_path, [
+        ("commondata/roads.shp", b"package data"),
+    ])
+    destination = tmp_path / "existing"
+    destination.mkdir()
+    sentinel = destination / "roads.txt"
+    sentinel.write_bytes(b"keep this file")
+
+    try:
+        __import__("main").extract_package(package, destination)
+    except ValueError as exc:
+        assert "empty destination folder" in str(exc)
+    else:
+        raise AssertionError("non-empty destinations must be rejected")
+
+    assert sentinel.read_bytes() == b"keep this file"
+    assert not (destination / "commondata" / "roads.shp").exists()
+
+
+def test_refuse_nonempty_destination_for_7z_before_extraction(tmp_path):
+    source = tmp_path / "roads.shp"
+    source.write_bytes(b"package data")
+    package = tmp_path / "sample-7z.ppkx"
+    with py7zr.SevenZipFile(package, mode="w") as archive:
+        archive.write(source, arcname="commondata/roads.shp")
+
+    destination = tmp_path / "existing-7z"
+    destination.mkdir()
+    sentinel = destination / "roads.shp"
+    sentinel.write_bytes(b"keep this file")
+
+    try:
+        __import__("main").extract_package(package, destination)
+    except ValueError as exc:
+        assert "empty destination folder" in str(exc)
+    else:
+        raise AssertionError("7-Zip extraction must reject non-empty destinations")
+
+    assert sentinel.read_bytes() == b"keep this file"
+
+
 def test_inspect_and_extract_7z_ppkx(tmp_path):
     source_root = tmp_path / "source"
     source_root.mkdir()
