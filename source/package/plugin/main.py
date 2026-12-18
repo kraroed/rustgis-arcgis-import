@@ -149,13 +149,38 @@ def _preflight_members(infos: list[zipfile.ZipInfo]) -> list[tuple[zipfile.ZipIn
     return members
 
 
+def _project_variant(path: PurePosixPath) -> str:
+    """Infer the packaged ArcGIS Pro compatibility family from its package folder."""
+    for part in path.parts[:-1]:
+        if part.lower() == "p20":
+            return "ArcGIS Pro 2.x compatibility package"
+        if part.lower() == "p30":
+            return "ArcGIS Pro 3.x compatibility package"
+    return "Compatibility variant not identified"
+
+
 def inspect_package(path: Path) -> dict[str, Any]:
     files: list[dict[str, Any]] = []
     ext_counts: dict[str, int] = {}
+    project_variants: list[dict[str, Any]] = []
     total = 0
     with zipfile.ZipFile(path) as archive:
         members = _preflight_members(archive.infolist())
         for info, member in members:
+            if member.suffix.lower() == ".aprx":
+                # Read only the fixed signature; do not inspect undocumented project DB tables.
+                with archive.open(info, "r") as project_stream:
+                    signature = project_stream.read(16)
+                container_format = (
+                    "SQLite database" if signature == b"SQLite format 3\\x00"
+                    else "opaque or unrecognized project container"
+                )
+                project_variants.append({
+                    "path": member.as_posix(),
+                    "compatibility": _project_variant(member),
+                    "container_format": container_format,
+                    "size_bytes": info.file_size,
+                })
             total += info.file_size
             suffix = Path(member.name).suffix.lower()
             if suffix:
@@ -178,7 +203,7 @@ def inspect_package(path: Path) -> dict[str, Any]:
             })
 
     files.sort(key=lambda item: item["path"].lower())
-    project_files = [f for f in files if Path(f["path"]).suffix.lower() in {".aprx", ".mapx"}]
+    project_files = [f for f in files if Path(f["path"]).suffix.lower() == ".aprx"]
     geodatabases = sorted({
         "/".join(parts[:index + 1])
         for item in files
@@ -224,6 +249,22 @@ def inspect_package(path: Path) -> dict[str, Any]:
         "resource_group_counts": resource_group_counts,
         "resource_groups": resource_groups,
         "project_definitions": project_files,
+        "project_variants": project_variants,
+        "project_variant_count": len(project_variants),
+        "dependency_inventory": {
+            "status": "not_resolved",
+            "packaged_resource_candidates": {
+                name: paths for name, paths in resource_groups.items()
+                if name != "other_resources"
+            },
+            "external_references": [],
+            "unresolved_references": [],
+            "note": (
+                "Project dependencies have not yet been parsed from ArcGIS project databases. "
+                "These are package resource candidates only; no external or unresolved "
+                "dependency claims are made."
+            ),
+        },
         "geodatabase_locations": geodatabases,
         "files": files,
         "notes": [
