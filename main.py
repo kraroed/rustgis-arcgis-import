@@ -45,12 +45,16 @@ def _run_converter(req: Request, source_ext: str, output_ext: str, helper_kind: 
     started_at = utc_now()
     started = time.perf_counter()
     host.progress(f"Converting {source.name}…")
-    details = invoke_helper(
-        plugin_root,
-        helper,
-        request,
-        expected_tool_id=req.id,
-    )
+    try:
+        details = invoke_helper(
+            plugin_root,
+            helper,
+            request,
+            expected_tool_id=req.id,
+        )
+    except Exception:
+        destination.unlink(missing_ok=True)
+        raise
 
     try:
         if helper_kind == "style":
@@ -106,6 +110,9 @@ def _extract_package(req: Request) -> dict[str, Any]:
     report["notes"] = list(report.get("notes") or []) + [
         "This workflow safely extracts original package resources. It does not yet reconstruct the .aprx project or convert every contained resource into RustGIS-native form."
     ]
+    Path(report["report_path"]).write_text(
+        json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     host.log(f"Extracted {report['extracted_file_count']} resource file(s) to {destination}.")
     return {"report": json.dumps(report, indent=2, ensure_ascii=False)}
 
