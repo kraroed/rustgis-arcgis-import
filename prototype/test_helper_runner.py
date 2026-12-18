@@ -3,6 +3,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+import helper_runner
 from helper_runner import HelperError, invoke_helper
 
 
@@ -48,6 +49,23 @@ class HelperRunnerTests(unittest.TestCase):
         with self.assertRaisesRegex(HelperError, "malformed JSON"):
             invoke_helper(self.root, self.bin.name, self.request(),
                           expected_tool_id="import-arcgis-style")
+
+
+    @unittest.skipIf(os.name == "nt", "POSIX executable fixture")
+    def test_rejects_oversized_streaming_response(self):
+        self.bin.write_text(
+            "#!/usr/bin/env python3\\nimport sys\\nsys.stdin.readline()\\nprint('x' * 100)\\n",
+            encoding="utf-8",
+        )
+        self.bin.chmod(0o755)
+        previous = helper_runner.MAX_RESPONSE_BYTES
+        try:
+            helper_runner.MAX_RESPONSE_BYTES = 32
+            with self.assertRaisesRegex(HelperError, "32 MiB safety limit"):
+                invoke_helper(self.root, self.bin.name, self.request(),
+                              expected_tool_id="import-arcgis-style")
+        finally:
+            helper_runner.MAX_RESPONSE_BYTES = previous
 
     @unittest.skipIf(os.name == "nt", "POSIX executable fixture")
     def test_rejects_error_response(self):
