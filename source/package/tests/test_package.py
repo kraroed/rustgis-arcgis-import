@@ -2,6 +2,8 @@ from pathlib import Path
 import sys
 import zipfile
 
+import py7zr
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin"))
 from main import inspect_package, _safe_member_name
 
@@ -235,3 +237,30 @@ def test_inspection_reports_packaged_lyrx_data_connection(tmp_path):
     connection = inventory["connections"][0]["connections"][0]
     assert connection["status"] == "packaged"
     assert connection["resolved_package_path"] == "commondata/data/roads.shp"
+
+
+
+def test_inspect_and_extract_7z_ppkx(tmp_path):
+    source_root = tmp_path / "source"
+    source_root.mkdir()
+    project = source_root / "project.aprx"
+    project.write_bytes(b"SQLite format 3\\x00" + b"0" * 32)
+    roads = source_root / "roads.shp"
+    roads.write_bytes(b"synthetic shapefile")
+    package = tmp_path / "sample-7z.ppkx"
+
+    with py7zr.SevenZipFile(package, mode="w") as archive:
+        archive.write(project, arcname="p30/project.aprx")
+        archive.write(roads, arcname="commondata/roads.shp")
+
+    report = inspect_package(package)
+    assert report["entry_count"] == 2
+    assert report["extension_counts"][".aprx"] == 1
+    assert report["project_variants"][0]["compatibility"] == "ArcGIS Pro 3.x compatibility package"
+    assert report["project_variants"][0]["container_format"] == "SQLite database"
+
+    destination = tmp_path / "extracted"
+    extracted_report = __import__("main").extract_package(package, destination)
+    assert extracted_report["extracted_file_count"] == 2
+    assert (destination / "p30" / "project.aprx").read_bytes() == project.read_bytes()
+    assert (destination / "commondata" / "roads.shp").read_bytes() == roads.read_bytes()

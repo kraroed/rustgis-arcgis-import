@@ -1,1 +1,2 @@
 # Standard-library implementation for the initial package-inspection milestone.\n
+py7zr==1.1.4

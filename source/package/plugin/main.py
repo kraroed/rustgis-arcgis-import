@@ -8,7 +8,10 @@ from __future__ import annotations
 import json
 import re
 import stat
+import tempfile
 import zipfile
+
+import py7zr
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -47,9 +50,77 @@ def _package_path(req: Request) -> Path:
         raise ValueError(f"Package file was not found: {path}")
     if path.suffix.lower() != ".ppkx":
         raise ValueError("This first release supports ArcGIS Pro .ppkx packages only.")
-    if not zipfile.is_zipfile(path):
-        raise ValueError("The selected .ppkx is not a valid ZIP-based package.")
+    if not zipfile.is_zipfile(path) and not _is_7z_file(path):
+        raise ValueError("The selected .ppkx is not a supported ZIP- or 7-Zip-based package.")
     return path.resolve()
+
+
+
+SEVEN_ZIP_SIGNATURE = bytes((0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C))
+PROJECT_INSPECTION_LIMIT = 64 * 1024 * 1024
+
+
+def _is_7z_file(path: Path) -> bool:
+    try:
+        with path.open("rb") as stream:
+            return stream.read(len(SEVEN_ZIP_SIGNATURE)) == SEVEN_ZIP_SIGNATURE
+    except OSError:
+        return False
+
+
+def _member_is_dir(info: Any) -> bool:
+    return info.is_dir() if hasattr(info, "is_dir") else bool(info.is_directory)
+
+
+def _member_is_symlink(info: Any) -> bool:
+    if hasattr(info, "is_symlink"):
+        return bool(info.is_symlink)
+    mode = (info.external_attr >> 16) & 0xFFFF
+    return stat.S_ISLNK(mode)
+
+
+def _member_file_size(info: Any) -> int:
+    return int(info.file_size if hasattr(info, "file_size") else info.uncompressed)
+
+
+def _member_compressed_size(info: Any) -> int | None:
+    value = info.compress_size if hasattr(info, "compress_size") else info.compressed
+    return None if value is None else int(value)
+
+
+def _archive_members(path: Path) -> list[Any]:
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as archive:
+            return archive.infolist()
+    if _is_7z_file(path):
+        with py7zr.SevenZipFile(path, mode="r", max_extract_size=MAX_UNCOMPRESSED) as archive:
+            return archive.list()
+    raise ValueError("Unsupported ArcGIS package archive format.")
+
+
+def _read_archive_member(path: Path, info: Any, member: PurePosixPath, limit: int) -> bytes | None:
+    if _member_file_size(info) > limit:
+        return None
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as archive:
+            with archive.open(info, "r") as stream:
+                return stream.read(limit + 1)
+    # Extract only the preflighted member into a disposable directory.
+    with tempfile.TemporaryDirectory(prefix="rustgis-ppkx-inspect-") as temp_dir:
+        with py7zr.SevenZipFile(
+            path, mode="r", max_extract_size=MAX_SINGLE_FILE
+        ) as archive:
+            archive.extract(
+                path=temp_dir,
+                targets=[member.as_posix()],
+                recursive=False,
+                enable_symlink=False,
+            )
+        extracted = Path(temp_dir).joinpath(*member.parts)
+        if not extracted.is_file() or extracted.is_symlink():
+            raise ValueError(f"Could not safely inspect package member: {member.as_posix()}")
+        with extracted.open("rb") as stream:
+            return stream.read(limit + 1)
 
 
 def _safe_member_name(name: str) -> PurePosixPath:
@@ -73,27 +144,25 @@ def _safe_member_name(name: str) -> PurePosixPath:
     return PurePosixPath(*parts)
 
 
-def _preflight_members(infos: list[zipfile.ZipInfo]) -> list[tuple[zipfile.ZipInfo, PurePosixPath]]:
-    """Validate archive names and file metadata before any resource is extracted."""
+def _preflight_members(infos: list[Any]) -> list[tuple[Any, PurePosixPath]]:
+    """Validate archive names and metadata before any resource is extracted."""
     if len(infos) > MAX_ENTRIES:
         raise ValueError(f"Package contains {len(infos):,} entries; safety limit is {MAX_ENTRIES:,}.")
 
     seen: dict[str, tuple[str, bool]] = {}
     file_paths: set[str] = set()
     directory_spellings: dict[str, str] = {}
-    members: list[tuple[zipfile.ZipInfo, PurePosixPath]] = []
+    members: list[tuple[Any, PurePosixPath]] = []
     total = 0
 
     for info in infos:
-        raw_name = info.filename.replace("\\", "/")
-        if info.is_dir():
-            if not raw_name.endswith("/"):
-                raise ValueError(f"Invalid package directory entry: {info.filename!r}")
+        raw_name = str(info.filename).replace("\\", "/")
+        is_directory = _member_is_dir(info)
+        if is_directory and raw_name.endswith("/"):
             raw_name = raw_name[:-1]
         member = _safe_member_name(raw_name)
         display_path = member.as_posix()
         key = display_path.casefold()
-        is_directory = info.is_dir()
 
         previous = seen.get(key)
         if previous is not None:
@@ -104,7 +173,6 @@ def _preflight_members(infos: list[zipfile.ZipInfo]) -> list[tuple[zipfile.ZipIn
                     f"Package contains duplicate or case-colliding paths: "
                     f"{previous_name!r} and {display_path!r}."
                 )
-            # Repeated identical directory entries are harmless.
             continue
         seen[key] = (display_path, is_directory)
 
@@ -136,19 +204,18 @@ def _preflight_members(infos: list[zipfile.ZipInfo]) -> list[tuple[zipfile.ZipIn
         if any(existing.startswith(key + "/") for existing in file_paths):
             raise ValueError(f"Package file conflicts with an existing folder path: {display_path!r}.")
 
-        mode = (info.external_attr >> 16) & 0xFFFF
-        if stat.S_ISLNK(mode):
+        if _member_is_symlink(info):
             raise ValueError(f"Package contains a symbolic link, which is not extracted: {info.filename}")
-        if info.file_size > MAX_SINGLE_FILE:
+        file_size = _member_file_size(info)
+        if file_size > MAX_SINGLE_FILE:
             raise ValueError(f"Package member exceeds the 4 GiB safety limit: {info.filename}")
-        total += info.file_size
+        total += file_size
         if total > MAX_UNCOMPRESSED:
             raise ValueError("Package exceeds the 20 GiB total uncompressed safety limit.")
         file_paths.add(key)
         members.append((info, member))
 
     return members
-
 
 def _project_variant(path: PurePosixPath) -> str:
     """Infer the packaged ArcGIS Pro compatibility family from its package folder."""
@@ -164,47 +231,49 @@ def inspect_package(path: Path) -> dict[str, Any]:
     files: list[dict[str, Any]] = []
     ext_counts: dict[str, int] = {}
     project_variants: list[dict[str, Any]] = []
-    lyrx_members: list[tuple[zipfile.ZipInfo, PurePosixPath]] = []
+    all_members = _preflight_members(_archive_members(path))
+    lyrx_members: list[tuple[Any, PurePosixPath]] = []
     total = 0
-    with zipfile.ZipFile(path) as archive:
-        members = _preflight_members(archive.infolist())
-        for info, member in members:
-            if member.suffix.lower() == ".lyrx":
-                lyrx_members.append((info, member))
-            if member.suffix.lower() == ".aprx":
-                # Read only the fixed signature; do not inspect undocumented project DB tables.
-                with archive.open(info, "r") as project_stream:
-                    signature = project_stream.read(16)
-                container_format = (
-                    "SQLite database" if signature == b"SQLite format 3\x00"
-                    else "opaque or unrecognized project container"
-                )
-                project_variants.append({
-                    "path": member.as_posix(),
-                    "compatibility": _project_variant(member),
-                    "container_format": container_format,
-                    "size_bytes": info.file_size,
-                })
-            total += info.file_size
-            suffix = Path(member.name).suffix.lower()
-            if suffix:
-                ext_counts[suffix] = ext_counts.get(suffix, 0) + 1
-            parts = member.parts
-            gdb_index = next(
-                (index for index, part in enumerate(parts) if part.lower().endswith(".gdb")),
-                None,
-            )
-            resource_type = (
-                "File geodatabase component"
-                if gdb_index is not None
-                else KNOWN_TYPES.get(suffix, "Package resource")
-            )
-            files.append({
-                "path": str(member),
-                "size_bytes": info.file_size,
-                "compressed_bytes": info.compress_size,
-                "type": resource_type,
+
+    for info, member in all_members:
+        if member.suffix.lower() == ".lyrx":
+            lyrx_members.append((info, member))
+        if member.suffix.lower() == ".aprx":
+            payload = _read_archive_member(path, info, member, PROJECT_INSPECTION_LIMIT)
+            signature = payload[:16] if payload is not None else b""
+            if payload is None:
+                container_format = "not inspected (project member exceeds inspection limit)"
+            elif signature == b"SQLite format 3\x00":
+                container_format = "SQLite database"
+            else:
+                container_format = "opaque or unrecognized project container"
+            project_variants.append({
+                "path": member.as_posix(),
+                "compatibility": _project_variant(member),
+                "container_format": container_format,
+                "size_bytes": _member_file_size(info),
             })
+        file_size = _member_file_size(info)
+        total += file_size
+        suffix = Path(member.name).suffix.lower()
+        if suffix:
+            ext_counts[suffix] = ext_counts.get(suffix, 0) + 1
+        parts = member.parts
+        gdb_index = next(
+            (index for index, part in enumerate(parts) if part.lower().endswith(".gdb")),
+            None,
+        )
+        resource_type = (
+            "File geodatabase component"
+            if gdb_index is not None
+            else KNOWN_TYPES.get(suffix, "Package resource")
+        )
+        files.append({
+            "path": str(member),
+            "size_bytes": file_size,
+            "compressed_bytes": _member_compressed_size(info),
+            "type": resource_type,
+        })
 
     files.sort(key=lambda item: item["path"].lower())
     project_files = [f for f in files if Path(f["path"]).suffix.lower() == ".aprx"]
@@ -217,13 +286,13 @@ def inspect_package(path: Path) -> dict[str, Any]:
     })
     package_paths = {item["path"] for item in files}
     layer_dependency_reports: list[dict[str, Any]] = []
-    with zipfile.ZipFile(path) as archive:
-        for info, member in lyrx_members:
-            with archive.open(info, "r") as layer_stream:
-                payload = layer_stream.read(MAX_LYRX_JSON_BYTES + 1)
-            layer_dependency_reports.append(inspect_lyrx_dependencies(
-                payload, member.as_posix(), package_paths, set(geodatabases)
-            ))
+    for info, member in lyrx_members:
+        payload = _read_archive_member(path, info, member, MAX_LYRX_JSON_BYTES)
+        if payload is None:
+            payload = b"x" * (MAX_LYRX_JSON_BYTES + 1)
+        layer_dependency_reports.append(inspect_lyrx_dependencies(
+            payload, member.as_posix(), package_paths, set(geodatabases)
+        ))
     layer_status_counts: dict[str, int] = {}
     for layer_report in layer_dependency_reports:
         layer_status_counts[layer_report["status"]] = layer_status_counts.get(layer_report["status"], 0) + 1
@@ -314,30 +383,37 @@ def inspect_package(path: Path) -> dict[str, Any]:
         ]
     }
 
-
 def extract_package(package: Path, destination: Path) -> dict[str, Any]:
     destination.mkdir(parents=True, exist_ok=True)
     root = destination.resolve()
     report = inspect_package(package)
-    extracted = 0
-    with zipfile.ZipFile(package) as archive:
-        members = _preflight_members(archive.infolist())
-        for info, relative in members:
-            target = root.joinpath(*relative.parts)
-            resolved_parent = target.parent.resolve()
-            if root != resolved_parent and root not in resolved_parent.parents:
-                raise ValueError(f"Package path escapes destination: {info.filename}")
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if target.is_symlink():
-                raise ValueError(f"Refusing to overwrite a symbolic link: {target}")
-            # Stream each member instead of reading the entire archive entry into memory.
-            with archive.open(info, "r") as source, target.open("wb") as output:
-                while True:
-                    chunk = source.read(1024 * 1024)
-                    if not chunk:
-                        break
-                    output.write(chunk)
-            extracted += 1
+    members = _preflight_members(_archive_members(package))
+    if zipfile.is_zipfile(package):
+        extracted = 0
+        with zipfile.ZipFile(package) as archive:
+            for info, relative in members:
+                target = root.joinpath(*relative.parts)
+                resolved_parent = target.parent.resolve()
+                if root != resolved_parent and root not in resolved_parent.parents:
+                    raise ValueError(f"Package path escapes destination: {info.filename}")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if target.is_symlink():
+                    raise ValueError(f"Refusing to overwrite a symbolic link: {target}")
+                with archive.open(info, "r") as source, target.open("wb") as output:
+                    while True:
+                        chunk = source.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        output.write(chunk)
+                extracted += 1
+    else:
+        # The archive has passed our cross-platform path and size preflight.
+        # py7zr applies a second size ceiling and symbolic-link creation is disabled.
+        with py7zr.SevenZipFile(
+            package, mode="r", max_extract_size=MAX_UNCOMPRESSED
+        ) as archive:
+            archive.extractall(path=root, enable_symlink=False)
+        extracted = sum(1 for info, _ in members if not _member_is_dir(info))
 
     report["extracted_file_count"] = extracted
     report["extraction_folder"] = str(root)
@@ -345,7 +421,6 @@ def extract_package(package: Path, destination: Path) -> dict[str, Any]:
     report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     report["report_path"] = str(report_path)
     return report
-
 
 def handle(req: Request) -> dict[str, Any]:
     if req.id == "inspect-ppkx":
