@@ -46,6 +46,10 @@ jobs:
           cargo test --manifest-path source/layout/Cargo.toml --all-targets
           cargo build --manifest-path source/layout/Cargo.toml --release
 
+      - name: Build Windows process-tree test helper
+        if: runner.os == 'Windows'
+        run: rustc prototype/windows_child_helper.rs -o prototype/windows_child_helper.exe
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
