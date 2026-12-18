@@ -166,6 +166,13 @@ def invoke_helper(plugin_root: Path, relative_executable: str,
         for thread in readers:
             thread.join(timeout=2)
 
+    for stream in (process.stdin, process.stdout, process.stderr):
+        if stream is not None:
+            try:
+                stream.close()
+            except OSError:
+                pass
+
     if timed_out:
         raise HelperError(f"Converter exceeded its {timeout}-second execution limit.")
     if response_too_large.is_set():
