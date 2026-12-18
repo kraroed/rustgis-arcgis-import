@@ -450,7 +450,11 @@ class _BoundedSevenZipWriter(py7zr.Py7zIO):
         self.stream.flush()
 
     def size(self) -> int:
-        return self.stream.seek(0, 2)
+        position = self.stream.tell()
+        self.stream.seek(0, 2)
+        result = self.stream.tell()
+        self.stream.seek(position)
+        return result
 
     def close(self) -> None:
         if not self.stream.closed:
@@ -475,6 +479,7 @@ class _BoundedSevenZipWriterFactory(py7zr.WriterFactory):
         self.total_bytes = 0
         self.lock = threading.Lock()
         self.paths: list[Path] = []
+        self.directories: set[Path] = set()
         self.writers: list[_BoundedSevenZipWriter] = []
 
     def create(self, filename: str) -> py7zr.Py7zIO:
@@ -483,6 +488,11 @@ class _BoundedSevenZipWriterFactory(py7zr.WriterFactory):
         parent = target.parent.resolve()
         if parent != self.root and self.root not in parent.parents:
             raise ValueError(f"Package path escapes destination: {filename}")
+        missing_parents = []
+        current = target.parent
+        while current != self.root and not current.exists():
+            missing_parents.append(current)
+            current = current.parent
         target.parent.mkdir(parents=True, exist_ok=True)
         parent = target.parent.resolve()
         if parent != self.root and self.root not in parent.parents:
@@ -492,14 +502,23 @@ class _BoundedSevenZipWriterFactory(py7zr.WriterFactory):
         writer = _BoundedSevenZipWriter(target, self)
         with self.lock:
             self.paths.append(target)
+            self.directories.update(missing_parents)
             self.writers.append(writer)
         return writer
 
     def remove_partial_outputs(self) -> None:
         for writer in self.writers:
-            writer.close()
+            try:
+                writer.close()
+            except OSError:
+                pass
         for path in self.paths:
             path.unlink(missing_ok=True)
+        for directory in sorted(self.directories, key=lambda item: len(item.parts), reverse=True):
+            try:
+                directory.rmdir()
+            except OSError:
+                pass
 
 def extract_package(package: Path, destination: Path) -> dict[str, Any]:
     # Never merge into or overwrite an existing destination. This check applies
