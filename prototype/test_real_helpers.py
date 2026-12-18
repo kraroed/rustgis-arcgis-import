@@ -125,9 +125,9 @@ class RealRustHelperTests(unittest.TestCase):
                                expected_tool_id="import-arcgis-style", timeout=60)
         self.assertTrue(output.is_file(), "style converter reported success without creating its output")
         native = json.loads(output.read_text(encoding="utf-8"))
-        self.assertEqual(native["format"], 2)
-        self.assertEqual(len(native["styles"]), 2)
-        self.assertEqual({item["geometry"] for item in native["styles"]}, {"Point", "Polygon"})
+        self.assertIsInstance(native, list)
+        self.assertEqual(len(native), 2)
+        self.assertEqual({item["geometry"] for item in native}, {"Point", "Polygon"})
         self.assertEqual(result["imported_items"], 2)
         self.assertEqual(result["skipped_items"], 0)
 
