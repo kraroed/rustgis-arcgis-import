@@ -42,6 +42,20 @@ class HelperRunnerTests(unittest.TestCase):
             invoke_helper(self.root, "../outside", self.request(),
                           expected_tool_id="import-arcgis-style")
 
+
+    @unittest.skipIf(os.name == "nt", "POSIX process-group fixture")
+    def test_helper_inherits_rustgis_host_process_group(self):
+        self.bin.write_text(
+            "#!/usr/bin/env python3\nimport json,os,sys\nsys.stdin.readline()\n"
+            "print(json.dumps({'ok': {'helper_group': os.getpgrp(), "
+            "'host_group': os.getpgid(os.getppid())}}))\n",
+            encoding="utf-8",
+        )
+        self.bin.chmod(0o755)
+        result = invoke_helper(self.root, self.bin.name, self.request(),
+                               expected_tool_id="import-arcgis-style")
+        self.assertEqual(result["helper_group"], result["host_group"])
+
     @unittest.skipIf(os.name == "nt", "POSIX executable fixture")
     def test_rejects_malformed_response(self):
         self.bin.write_text("#!/usr/bin/env python3\nprint('not-json')\n", encoding="utf-8")
