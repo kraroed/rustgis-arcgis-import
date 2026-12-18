@@ -7,10 +7,10 @@ The current Rust helpers read one ABI 1 JSON request line, accept their existing
 tool ids, and return one JSON line containing either an ok object or an error.
 They do not issue RustGIS host calls or progress messages.
 
-The harness validates tool identity, plugin-local executable paths, bounded
-request/response sizes, process timeout, exit status, and strict response
-parsing. It deliberately does not yet copy converter source or register a
-plugin manifest.
+The harness validates tool identity, plugin-local executable paths, a 16 MiB
+request cap, a 32 MiB streamed response cap, separate bounded stderr capture,
+process timeout, exit status, and strict response parsing. It deliberately
+does not yet copy converter source or register a plugin manifest.
 
 Run on a machine with Python 3.12:
 
@@ -18,11 +18,10 @@ Run on a machine with Python 3.12:
 
 ## Remaining gate
 
-CI now runs the adapter against both actual Rust converter binaries on
-Windows, macOS, and Linux. The current real-binary cases deliberately use
-missing input paths, so they verify request/response framing and structured
-errors—not successful output generation. Before the unified plugin skeleton
-is considered ready, add successful conversions with native output-file
-validation, then test Windows cancellation and child-process cleanup in
-RustGIS. Note that the current response-size check happens after stdout has
-been captured; it is not a strict memory bound.
+CI runs the adapter against both actual Rust converter binaries on Windows,
+macOS, and Linux. It creates valid synthetic `.stylx` and `.pagx` fixtures,
+checks successful native output files and their contents, and verifies
+structured errors for missing inputs. The cross-platform run passed. The
+remaining lifecycle gate is to prove Windows child-process cleanup when
+RustGIS cancels or terminates the Python host; the current `taskkill /T`
+fallback is best-effort and is not yet an in-app cancellation test.
