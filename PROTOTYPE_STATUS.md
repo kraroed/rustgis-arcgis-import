@@ -4,6 +4,11 @@
 **Target RustGIS:** 0.11.0  
 **Status:** Unified plugin skeleton created. Cross-platform helper and source-module tests pass; integrated manifest/package validation is in progress. Not yet approved for installation.
 
+
+## RustGIS native package compatibility note (2026-12-18)
+
+The published target remains RustGIS v0.11.0. Upstream main now has native desktop ArcGIS package Add Data support (safe 7-Zip unpacking plus contained dataset addition), but this feature is not present in v0.11.0. The current plugin's own PPKX inspection/extraction path remains necessary for the target baseline. Future compatibility work must reuse native package unpack/data-add when it appears in a published supported release, while continuing to handle APRX project interpretation, styles, layouts, toolboxes, external references, and reconstruction separately. Source audit only; no newer RustGIS build has been installed or tested.
+
 ## Unified plugin foundation now present
 
 - One process-plugin manifest, id arcgis-import, ABI 1, Python 3.12.
