@@ -6,7 +6,7 @@ import zipfile
 import py7zr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin"))
-from main import inspect_package, _safe_member_name, _copy_member_bounded
+from main import inspect_package, _safe_member_name, _copy_member_bounded, _BoundedSevenZipWriterFactory
 
 
 def test_inspect_ppkx_inventory(tmp_path):
@@ -344,3 +344,57 @@ def test_bounded_member_copy_enforces_remaining_package_budget():
         raise AssertionError("actual package bytes must be limited")
 
     assert output.getvalue() == b""
+
+
+
+def test_7z_writer_enforces_actual_per_member_bytes(tmp_path):
+    factory = _BoundedSevenZipWriterFactory(
+        tmp_path, max_file_bytes=4, max_total_bytes=10
+    )
+    writer = factory.create("data/member.bin")
+    try:
+        try:
+            writer.write(b"12345")
+        except ValueError as exc:
+            assert "4 GiB safety limit" in str(exc)
+        else:
+            raise AssertionError("7-Zip writer must enforce actual per-member bytes")
+    finally:
+        writer.close()
+
+    assert (tmp_path / "data" / "member.bin").read_bytes() == b""
+
+
+def test_7z_writer_enforces_actual_aggregate_bytes(tmp_path):
+    factory = _BoundedSevenZipWriterFactory(
+        tmp_path, max_file_bytes=10, max_total_bytes=4
+    )
+    first = factory.create("first.bin")
+    second = factory.create("second.bin")
+    try:
+        assert first.write(b"123") == 3
+        try:
+            second.write(b"456")
+        except ValueError as exc:
+            assert "20 GiB total safety limit" in str(exc)
+        else:
+            raise AssertionError("7-Zip writer must enforce actual aggregate bytes")
+    finally:
+        first.close()
+        second.close()
+
+    assert (tmp_path / "first.bin").read_bytes() == b"123"
+    assert (tmp_path / "second.bin").read_bytes() == b""
+
+
+def test_7z_writer_factory_removes_partial_outputs(tmp_path):
+    factory = _BoundedSevenZipWriterFactory(
+        tmp_path, max_file_bytes=10, max_total_bytes=10
+    )
+    writer = factory.create("nested/partial.bin")
+    writer.write(b"partial")
+    writer.close()
+
+    factory.remove_partial_outputs()
+
+    assert not (tmp_path / "nested" / "partial.bin").exists()
