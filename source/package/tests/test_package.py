@@ -34,3 +34,85 @@ def test_reject_absolute_path():
         pass
     else:
         raise AssertionError("absolute path must be rejected")
+
+
+def _package_with_entries(tmp_path, entries):
+    package = tmp_path / "unsafe.ppkx"
+    with zipfile.ZipFile(package, "w") as archive:
+        for name, payload in entries:
+            archive.writestr(name, payload)
+    return package
+
+
+def test_reject_duplicate_member_paths_before_extraction(tmp_path):
+    package = _package_with_entries(tmp_path, [
+        ("commondata/roads.shp", b"first"),
+        ("commondata/roads.shp", b"second"),
+    ])
+    try:
+        inspect_package(package)
+    except ValueError as exc:
+        assert "duplicate or case-colliding" in str(exc)
+    else:
+        raise AssertionError("duplicate member paths must be rejected")
+
+
+def test_reject_windows_case_insensitive_file_collisions(tmp_path):
+    package = _package_with_entries(tmp_path, [
+        ("commondata/Roads.shp", b"first"),
+        ("commondata/roads.shp", b"second"),
+    ])
+    try:
+        inspect_package(package)
+    except ValueError as exc:
+        assert "case-colliding" in str(exc)
+    else:
+        raise AssertionError("case-insensitive file collisions must be rejected")
+
+
+def test_reject_windows_case_insensitive_folder_collisions(tmp_path):
+    package = _package_with_entries(tmp_path, [
+        ("CommonData/roads.shp", b"first"),
+        ("commondata/rivers.shp", b"second"),
+    ])
+    try:
+        inspect_package(package)
+    except ValueError as exc:
+        assert "folder paths" in str(exc)
+    else:
+        raise AssertionError("case-insensitive folder collisions must be rejected")
+
+
+def test_reject_reserved_report_filename(tmp_path):
+    package = _package_with_entries(tmp_path, [
+        ("p20/project.aprx", b"project"),
+        ("rustgis_arcgis_package_report.json", b"original resource"),
+    ])
+    try:
+        inspect_package(package)
+    except ValueError as exc:
+        assert "reserved report filename" in str(exc)
+    else:
+        raise AssertionError("the report filename collision must be rejected")
+
+
+def test_reject_file_directory_prefix_conflict(tmp_path):
+    package = _package_with_entries(tmp_path, [
+        ("commondata", b"file"),
+        ("commondata/roads.shp", b"nested file"),
+    ])
+    try:
+        inspect_package(package)
+    except ValueError as exc:
+        assert "nested beneath another file" in str(exc) or "conflicts with an existing folder" in str(exc)
+    else:
+        raise AssertionError("file/directory prefix conflicts must be rejected")
+
+
+def test_reject_noncanonical_empty_path_components():
+    for name in ("commondata//roads.shp", "commondata/./roads.shp", "commondata/../roads.shp"):
+        try:
+            _safe_member_name(name)
+        except ValueError:
+            continue
+        raise AssertionError(f"noncanonical path must be rejected: {name}")
