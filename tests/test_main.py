@@ -41,6 +41,26 @@ class MainDispatchTests(unittest.TestCase):
             saved_report = json.loads(Path(report["report_path"]).read_text(encoding="utf-8"))
             self.assertFalse(saved_report["project_reconstructed"])
 
+
+    def test_failed_package_extraction_removes_partial_destination(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            package = root / "unsafe.ppkx"
+            destination = root / "extracted"
+            import zipfile
+            with zipfile.ZipFile(package, "w") as archive:
+                archive.writestr("safe/ok.txt", b"ok")
+                archive.writestr("../outside.txt", b"no")
+            request = Request({
+                "kind": "tool",
+                "id": "extract-ppkx",
+                "params": {"package": str(package), "output": str(destination)},
+            })
+            with patch.object(main.host, "progress"), patch.object(main.host, "log"):
+                with self.assertRaises(ValueError):
+                    main.handle(request)
+            self.assertFalse(destination.exists())
+
     def test_style_dispatch_validates_native_output_and_returns_report(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
