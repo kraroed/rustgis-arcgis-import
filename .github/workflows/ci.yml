@@ -33,8 +33,6 @@ jobs:
           git -C source/style checkout 4532decc4a4f0e76c5500a4b4c1fb0cd70273645
           git clone https://github.com/kraroed/rustgis-arcgis-layout-importer source/layout
           git -C source/layout checkout b4e189294d6e3e7b4fa984918f0b06224c9264e9
-          git clone https://github.com/kraroed/rustgis-arcgis-project-importer source/package
-          git -C source/package checkout ce4e9ccb4dafee4f9427a33eee3e4d08eb556e31
 
       - uses: dtolnay/rust-toolchain@stable
 
