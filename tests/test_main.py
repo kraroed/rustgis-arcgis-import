@@ -16,6 +16,31 @@ class MainDispatchTests(unittest.TestCase):
         self.assertEqual(report["plugin"], "ArcGIS Import")
         self.assertEqual(report["formats"][".stylx"]["status"], "supported_with_limitations")
 
+
+    def test_package_extraction_report_is_explicit_about_conversion_status(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            package = root / "sample.ppkx"
+            destination = root / "extracted"
+            import zipfile
+            with zipfile.ZipFile(package, "w") as archive:
+                archive.writestr("p20/project.aprx", b"project")
+                archive.writestr("commondata/roads.shp", b"shape")
+            request = Request({
+                "kind": "tool",
+                "id": "extract-ppkx",
+                "params": {"package": str(package), "output": str(destination)},
+            })
+            with patch.object(main.host, "progress"), patch.object(main.host, "log"):
+                result = main.handle(request)
+            report = json.loads(result["report"])
+            self.assertEqual(report["workflow_status"], "resources_extracted")
+            self.assertEqual(report["converted_resource_count"], 0)
+            self.assertFalse(report["project_reconstructed"])
+            self.assertTrue((destination / "p20" / "project.aprx").is_file())
+            saved_report = json.loads(Path(report["report_path"]).read_text(encoding="utf-8"))
+            self.assertFalse(saved_report["project_reconstructed"])
+
     def test_style_dispatch_validates_native_output_and_returns_report(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
