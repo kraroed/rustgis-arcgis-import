@@ -14,7 +14,7 @@ on:
       - 'tests/**'
       - 'source/package/**'
   pull_request:
-    branches: [main]
+    branches: [main, hardening/ppkx-7z-runtime-extraction-limits]
     paths:
       - '.github/workflows/ci.yml'
       - 'main.py'
@@ -86,7 +86,7 @@ jobs:
 
       - name: Test preserved package importer
         run: |
-          python -m pip install pytest
+          python -m pip install pytest py7zr==1.1.4
           python -m compileall -q source/package/plugin
           python -m pytest -q source/package/tests
           python -c "import json; json.load(open('source/package/plugin/plugin.json', encoding='utf-8'))"

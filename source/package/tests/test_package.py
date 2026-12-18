@@ -1,9 +1,12 @@
 from pathlib import Path
+import io
 import sys
 import zipfile
 
+import py7zr
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin"))
-from main import inspect_package, _safe_member_name
+from main import inspect_package, _safe_member_name, _copy_member_bounded, _BoundedSevenZipWriterFactory
 
 
 def test_inspect_ppkx_inventory(tmp_path):
@@ -34,3 +37,433 @@ def test_reject_absolute_path():
         pass
     else:
         raise AssertionError("absolute path must be rejected")
+
+
+def _package_with_entries(tmp_path, entries):
+    package = tmp_path / "unsafe.ppkx"
+    with zipfile.ZipFile(package, "w") as archive:
+        for name, payload in entries:
+            archive.writestr(name, payload)
+    return package
+
+
+def test_reject_duplicate_member_paths_before_extraction(tmp_path):
+    package = _package_with_entries(tmp_path, [
+        ("commondata/roads.shp", b"first"),
+        ("commondata/roads.shp", b"second"),
+    ])
+    try:
+        inspect_package(package)
+    except ValueError as exc:
+        assert "duplicate or case-colliding" in str(exc)
+    else:
+        raise AssertionError("duplicate member paths must be rejected")
+
+
+def test_reject_windows_case_insensitive_file_collisions(tmp_path):
+    package = _package_with_entries(tmp_path, [
+        ("commondata/Roads.shp", b"first"),
+        ("commondata/roads.shp", b"second"),
+    ])
+    try:
+        inspect_package(package)
+    except ValueError as exc:
+        assert "case-colliding" in str(exc)
+    else:
+        raise AssertionError("case-insensitive file collisions must be rejected")
+
+
+def test_reject_windows_case_insensitive_folder_collisions(tmp_path):
+    package = _package_with_entries(tmp_path, [
+        ("CommonData/roads.shp", b"first"),
+        ("commondata/rivers.shp", b"second"),
+    ])
+    try:
+        inspect_package(package)
+    except ValueError as exc:
+        assert "folder paths" in str(exc)
+    else:
+        raise AssertionError("case-insensitive folder collisions must be rejected")
+
+
+def test_reject_reserved_report_filename(tmp_path):
+    package = _package_with_entries(tmp_path, [
+        ("p20/project.aprx", b"project"),
+        ("rustgis_arcgis_package_report.json", b"original resource"),
+    ])
+    try:
+        inspect_package(package)
+    except ValueError as exc:
+        assert "reserved report filename" in str(exc)
+    else:
+        raise AssertionError("the report filename collision must be rejected")
+
+
+def test_reject_file_directory_prefix_conflict(tmp_path):
+    package = _package_with_entries(tmp_path, [
+        ("commondata", b"file"),
+        ("commondata/roads.shp", b"nested file"),
+    ])
+    try:
+        inspect_package(package)
+    except ValueError as exc:
+        assert "nested beneath another file" in str(exc) or "conflicts with an existing folder" in str(exc)
+    else:
+        raise AssertionError("file/directory prefix conflicts must be rejected")
+
+
+def test_reject_noncanonical_empty_path_components():
+    for name in ("commondata//roads.shp", "commondata/./roads.shp", "commondata/../roads.shp"):
+        try:
+            _safe_member_name(name)
+        except ValueError:
+            continue
+        raise AssertionError(f"noncanonical path must be rejected: {name}")
+
+
+def test_reject_windows_reserved_and_nonportable_names():
+    for name in (
+        "commondata/CON",
+        "commondata/report.txt:stream",
+        "commondata/trailing-dot.",
+        "commondata/trailing-space ",
+    ):
+        try:
+            _safe_member_name(name)
+        except ValueError:
+            continue
+        raise AssertionError(f"Windows-nonportable path must be rejected: {name}")
+
+
+
+def test_project_variant_inventory_distinguishes_p20_and_p30(tmp_path):
+    package = tmp_path / "project-variants.ppkx"
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr("p20/compat.aprx", b"SQLite format 3\x00" + b"0" * 32)
+        archive.writestr("p30/compat.aprx", b"SQLite format 3\x00" + b"1" * 32)
+        archive.writestr("commondata/roads.lyrx", b'{"layerDefinitions": []}')
+
+    report = inspect_package(package)
+
+    assert report["project_variant_count"] == 2
+    assert [item["compatibility"] for item in report["project_variants"]] == [
+        "ArcGIS Pro 2.x compatibility package",
+        "ArcGIS Pro 3.x compatibility package",
+    ]
+    assert all(item["container_format"] == "SQLite database" for item in report["project_variants"])
+    assert report["dependency_inventory"]["status"] == "not_resolved"
+    assert report["dependency_inventory"]["external_references"] == []
+    assert report["project_definitions"] == [
+        {"path": "p20/compat.aprx", "size_bytes": 48, "compressed_bytes": 48,
+         "type": "ArcGIS Pro project database (project reconstruction target)"},
+        {"path": "p30/compat.aprx", "size_bytes": 48, "compressed_bytes": 48,
+         "type": "ArcGIS Pro project database (project reconstruction target)"},
+    ]
+
+
+def test_inventory_reports_geodatabase_root_not_internal_folders(tmp_path):
+    package = tmp_path / "geodatabase.ppkx"
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr("commondata/Parcels.gdb/a00000001.gdbtable", b"table")
+        archive.writestr("commondata/Parcels.gdb/a00000001.gdbtablx", b"index")
+        archive.writestr("commondata/Parcels.gdb/Indexes/attribute.atx", b"index")
+        archive.writestr("commondata/Roads.gdb/a00000001.gdbtable", b"table")
+
+    report = inspect_package(package)
+
+    assert report["geodatabase_locations"] == [
+        "commondata/Parcels.gdb",
+        "commondata/Roads.gdb",
+    ]
+    assert report["resource_group_counts"]["geodatabase_components"] == 4
+    assert all(
+        item["type"] == "File geodatabase component"
+        for item in report["files"]
+    )
+
+
+def test_inventory_groups_arcgis_resource_types(tmp_path):
+    package = tmp_path / "resources.ppkx"
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr("p20/project.aprx", b"project")
+        archive.writestr("commondata/transport.mapx", b"map")
+        archive.writestr("commondata/roads.lyrx", b"layer")
+        archive.writestr("commondata/cartography.stylx", b"style")
+        archive.writestr("commondata/elevation.tif", b"raster")
+        archive.writestr("commondata/attributes.csv", b"table")
+        archive.writestr("toolboxes/analysis.atbx", b"toolbox")
+        archive.writestr("misc/readme.txt", b"other")
+
+    report = inspect_package(package)
+    counts = report["resource_group_counts"]
+
+    assert counts["project_definitions"] == 1
+    assert counts["map_definitions"] == 1
+    assert counts["layer_definitions"] == 1
+    assert counts["styles"] == 1
+    assert counts["rasters"] == 1
+    assert counts["tabular_data"] == 1
+    assert counts["toolboxes"] == 1
+    assert counts["other_resources"] == 1
+
+
+
+def test_inspection_reports_packaged_lyrx_data_connection(tmp_path):
+    import json
+
+    package = tmp_path / "lyrx-dependencies.ppkx"
+    layer_definition = {
+        "layerDefinitions": [{
+            "layerType": "CIMFeatureLayer",
+            "featureTable": {
+                "dataConnection": {
+                    "type": "CIMStandardDataConnection",
+                    "workspaceFactory": "Shapefile",
+                    "workspaceConnectionString": "DATABASE=../data",
+                    "dataset": "roads",
+                }
+            },
+        }]
+    }
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr("commondata/layers/roads.lyrx", json.dumps(layer_definition))
+        archive.writestr("commondata/data/roads.shp", b"shapefile")
+        archive.writestr("commondata/data/roads.dbf", b"attributes")
+
+    report = inspect_package(package)
+    inventory = report["layer_dependency_inventory"]
+
+    assert inventory["status"] == "inspected"
+    assert inventory["layer_file_count"] == 1
+    connection = inventory["connections"][0]["connections"][0]
+    assert connection["status"] == "packaged"
+    assert connection["resolved_package_path"] == "commondata/data/roads.shp"
+
+
+
+def test_refuse_nonempty_destination_without_overwriting_existing_files(tmp_path):
+    package = _package_with_entries(tmp_path, [
+        ("commondata/roads.shp", b"package data"),
+    ])
+    destination = tmp_path / "existing"
+    destination.mkdir()
+    sentinel = destination / "roads.txt"
+    sentinel.write_bytes(b"keep this file")
+
+    try:
+        __import__("main").extract_package(package, destination)
+    except ValueError as exc:
+        assert "empty destination folder" in str(exc)
+    else:
+        raise AssertionError("non-empty destinations must be rejected")
+
+    assert sentinel.read_bytes() == b"keep this file"
+    assert not (destination / "commondata" / "roads.shp").exists()
+
+
+def test_refuse_nonempty_destination_for_7z_before_extraction(tmp_path):
+    source = tmp_path / "roads.shp"
+    source.write_bytes(b"package data")
+    package = tmp_path / "sample-7z.ppkx"
+    with py7zr.SevenZipFile(package, mode="w") as archive:
+        archive.write(source, arcname="commondata/roads.shp")
+
+    destination = tmp_path / "existing-7z"
+    destination.mkdir()
+    sentinel = destination / "roads.shp"
+    sentinel.write_bytes(b"keep this file")
+
+    try:
+        __import__("main").extract_package(package, destination)
+    except ValueError as exc:
+        assert "empty destination folder" in str(exc)
+    else:
+        raise AssertionError("7-Zip extraction must reject non-empty destinations")
+
+    assert sentinel.read_bytes() == b"keep this file"
+
+
+def test_inspect_and_extract_7z_ppkx(tmp_path):
+    source_root = tmp_path / "source"
+    source_root.mkdir()
+    project = source_root / "project.aprx"
+    project.write_bytes(b"SQLite format 3\x00" + b"0" * 32)
+    roads = source_root / "roads.shp"
+    roads.write_bytes(b"synthetic shapefile")
+    package = tmp_path / "sample-7z.ppkx"
+
+    with py7zr.SevenZipFile(package, mode="w") as archive:
+        archive.write(project, arcname="p30/project.aprx")
+        archive.write(roads, arcname="commondata/roads.shp")
+
+    report = inspect_package(package)
+    assert report["entry_count"] == 2
+    assert report["extension_counts"][".aprx"] == 1
+    assert report["project_variants"][0]["compatibility"] == "ArcGIS Pro 3.x compatibility package"
+    assert report["project_variants"][0]["container_format"] == "SQLite database"
+
+    destination = tmp_path / "extracted"
+    extracted_report = __import__("main").extract_package(package, destination)
+    assert extracted_report["extracted_file_count"] == 2
+    assert (destination / "p30" / "project.aprx").read_bytes() == project.read_bytes()
+    assert (destination / "commondata" / "roads.shp").read_bytes() == roads.read_bytes()
+
+
+
+def test_bounded_member_copy_enforces_actual_decompressed_size():
+    output = io.BytesIO()
+
+    try:
+        _copy_member_bounded(
+            io.BytesIO(b"12345"),
+            output,
+            max_file_bytes=4,
+            remaining_total_bytes=10,
+        )
+    except ValueError as exc:
+        assert "4 GiB safety limit" in str(exc)
+    else:
+        raise AssertionError("actual decompressed bytes must be limited")
+
+    assert output.getvalue() == b""
+
+
+def test_bounded_member_copy_enforces_remaining_package_budget():
+    output = io.BytesIO()
+
+    try:
+        _copy_member_bounded(
+            io.BytesIO(b"12345"),
+            output,
+            max_file_bytes=10,
+            remaining_total_bytes=4,
+        )
+    except ValueError as exc:
+        assert "20 GiB total safety limit" in str(exc)
+    else:
+        raise AssertionError("actual package bytes must be limited")
+
+    assert output.getvalue() == b""
+
+
+
+def test_7z_writer_enforces_actual_per_member_bytes(tmp_path):
+    factory = _BoundedSevenZipWriterFactory(
+        tmp_path, max_file_bytes=4, max_total_bytes=10
+    )
+    writer = factory.create("data/member.bin")
+    try:
+        try:
+            writer.write(b"12345")
+        except ValueError as exc:
+            assert "4 GiB safety limit" in str(exc)
+        else:
+            raise AssertionError("7-Zip writer must enforce actual per-member bytes")
+    finally:
+        writer.close()
+
+    assert (tmp_path / "data" / "member.bin").read_bytes() == b""
+
+
+def test_7z_writer_enforces_actual_aggregate_bytes(tmp_path):
+    factory = _BoundedSevenZipWriterFactory(
+        tmp_path, max_file_bytes=10, max_total_bytes=4
+    )
+    first = factory.create("first.bin")
+    second = factory.create("second.bin")
+    try:
+        assert first.write(b"123") == 3
+        try:
+            second.write(b"456")
+        except ValueError as exc:
+            assert "20 GiB total safety limit" in str(exc)
+        else:
+            raise AssertionError("7-Zip writer must enforce actual aggregate bytes")
+    finally:
+        first.close()
+        second.close()
+
+    assert (tmp_path / "first.bin").read_bytes() == b"123"
+    assert (tmp_path / "second.bin").read_bytes() == b""
+
+
+def test_7z_writer_factory_removes_partial_outputs(tmp_path):
+    factory = _BoundedSevenZipWriterFactory(
+        tmp_path, max_file_bytes=10, max_total_bytes=10
+    )
+    writer = factory.create("nested/partial.bin")
+    writer.write(b"partial")
+    writer.close()
+
+    factory.remove_partial_outputs()
+
+    assert not (tmp_path / "nested" / "partial.bin").exists()
+
+
+
+def test_7z_junction_members_are_rejected_during_preflight():
+    from types import SimpleNamespace
+    from main import _preflight_members
+
+    member = SimpleNamespace(
+        filename="commondata/junction",
+        is_directory=False,
+        is_file=True,
+        is_symlink=False,
+        is_junction=True,
+        is_socket=False,
+        uncompressed=0,
+        compressed=0,
+    )
+    try:
+        _preflight_members([member])
+    except ValueError as exc:
+        assert "symbolic link" in str(exc)
+    else:
+        raise AssertionError("7-Zip junctions must be rejected before extraction")
+
+
+def test_7z_socket_members_are_rejected_during_preflight():
+    from types import SimpleNamespace
+    from main import _preflight_members
+
+    member = SimpleNamespace(
+        filename="commondata/socket",
+        is_directory=False,
+        is_file=False,
+        is_symlink=False,
+        is_junction=False,
+        is_socket=True,
+        uncompressed=0,
+        compressed=0,
+    )
+    try:
+        _preflight_members([member])
+    except ValueError as exc:
+        assert "socket member" in str(exc)
+    else:
+        raise AssertionError("7-Zip socket members must be rejected before extraction")
+
+
+
+def test_7z_writer_size_preserves_stream_position(tmp_path):
+    factory = _BoundedSevenZipWriterFactory(tmp_path, max_file_bytes=10, max_total_bytes=10)
+    writer = factory.create("size.bin")
+    try:
+        writer.write(b"abc")
+        writer.seek(1)
+        assert writer.size() == 3
+        assert writer.stream.tell() == 1
+    finally:
+        writer.close()
+
+
+def test_7z_writer_cleanup_removes_created_nested_directories(tmp_path):
+    factory = _BoundedSevenZipWriterFactory(tmp_path, max_file_bytes=10, max_total_bytes=10)
+    writer = factory.create("nested/deeper/partial.bin")
+    writer.write(b"partial")
+    writer.close()
+
+    factory.remove_partial_outputs()
+
+    assert not (tmp_path / "nested").exists()

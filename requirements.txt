@@ -1,1 +1,2 @@
 # ArcGIS Import uses only the RustGIS-managed Python 3.12 standard library.
+py7zr==1.1.4
