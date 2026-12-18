@@ -25,8 +25,9 @@ https://github.com/kraroed/rustgis-arcgis-interoperability-suite
     workflow.
 - **Styles & Symbols**
   - Convert ArcGIS Pro .stylx libraries to native .rgisstyle.
-  - Preserve supported point, line, polygon and picture-marker content, with
-    warnings for approximations or skipped CIM properties.
+  - Point picture markers render correctly in the first real-world Watercolor test.
+  - Stacked line/polygon picture fills and strokes are not yet preserved by
+    RustGIS 0.11.0; see the known fidelity blocker below.
 - **Conversion Utilities**
   - Show the current format support matrix and known limitations.
   - Conversion reports are returned with tool results; persistent import
@@ -50,7 +51,7 @@ the native capability audit and fidelity tests justify the work.
 - Report unsupported and approximated content explicitly; never imply that
   extraction alone is a successful project conversion.
 - Refuse destructive output overwrite and require an empty extraction folder.
-- Do not modify or fork RustGIS itself.
+- Do not modify RustGIS for convenience. The only approved core change is the narrow saved-style symbol-layer capability in the existing fork, tracked in https://github.com/opengeos/RustGIS/pull/4910.
 
 ## Validation status
 
@@ -61,13 +62,26 @@ inventory/path-safety code, and simulates helper/host process-tree termination.
 Those tests passed across all three platforms.
 
 The unified manifest, Python dispatcher, shared report/validation modules,
-platform helper staging, and .rgplugin packaging are now in place. CI is
-currently validating the integrated plugin skeleton and producing one
-platform-specific .rgplugin artifact per runner.
+platform helper staging, and platform-specific .rgplugin packages are in place.
+The unified plugin has been installed in RustGIS 0.11.0; the single ArcGIS Import
+tab and its four groups are visible. The first real-world Watercolor conversion
+completed successfully: 87 items were written to `Watercolor.rgisstyle`.
 
-**Do not remove the existing standalone importers or install this skeleton yet.**
-The next acceptance step is a clean CI/package result followed by installation
-and real-world conversion testing inside RustGIS on Windows.
+## Known style-fidelity blocker
+
+The Watercolor test confirms that point symbols render correctly, but line
+symbols appear as solid strokes and polygon symbols lose their picture elements
+and show a thick outline. RustGIS 0.11.0's saved `StyleItem` model does not retain
+stacked `fill_layers`, `line_strokes`, `stroke_levels`, or
+`fill_outline_level` through a style-library round trip.
+
+- The narrowly scoped RustGIS core fix is in draft [PR #4910](https://github.com/opengeos/RustGIS/pull/4910), based on current upstream. Its fork-originated CI is awaiting maintainer approval (`action_required`); Rust test jobs have not run.
+- The companion converter fix is in draft [Style Importer PR #2](https://github.com/kraroed/rustgis-arcgis-style-importer/pull/2). It adds polygon picture strokes and required `.rgisstyle` capability headers. The same changes passed Linux, macOS, and Windows in [CI run 50220081385](https://github.com/kraroed/rustgis-arcgis-style-importer/actions/runs/50220081385); the clean-base PR run is in progress.
+
+The style workflow is not accepted yet. Do not remove the standalone importers,
+release the unified plugin, or publish the updated style converter until both
+changes are validated and Watercolor's line and polygon symbols render correctly
+in the RustGIS Windows UI.
 
 See PROTOTYPE_STATUS.md for detailed evidence and remaining gates. See
 SOURCE_PROVENANCE.md for pinned source revisions.
