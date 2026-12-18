@@ -385,7 +385,17 @@ def inspect_package(path: Path) -> dict[str, Any]:
     }
 
 def extract_package(package: Path, destination: Path) -> dict[str, Any]:
-    destination.mkdir(parents=True, exist_ok=True)
+    # Never merge into or overwrite an existing destination. This check applies
+    # equally to ZIP and 7-Zip extraction before either archive writes any files.
+    if destination.is_symlink():
+        raise ValueError("Choose a real destination folder, not a symbolic link.")
+    if destination.exists():
+        if not destination.is_dir():
+            raise ValueError("The extraction destination exists but is not a folder.")
+        if any(destination.iterdir()):
+            raise ValueError("Choose an empty destination folder; existing files will not be overwritten.")
+    else:
+        destination.mkdir(parents=True, exist_ok=True)
     root = destination.resolve()
     report = inspect_package(package)
     members = _preflight_members(_archive_members(package))
