@@ -3,9 +3,33 @@ name: helper-protocol-ci
 on:
   push:
     branches: [main]
+    paths:
+      - '.github/workflows/ci.yml'
+      - 'main.py'
+      - 'plugin.json'
+      - 'rustgis_plugin.py'
+      - 'requirements.txt'
+      - 'arcgis_import/**'
+      - 'prototype/**'
+      - 'tests/**'
+      - 'source/package/**'
   pull_request:
     branches: [main]
+    paths:
+      - '.github/workflows/ci.yml'
+      - 'main.py'
+      - 'plugin.json'
+      - 'rustgis_plugin.py'
+      - 'requirements.txt'
+      - 'arcgis_import/**'
+      - 'prototype/**'
+      - 'tests/**'
+      - 'source/package/**'
   workflow_dispatch:
+
+concurrency:
+  group: arcgis-import-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
