@@ -407,6 +407,88 @@ def inspect_package(path: Path) -> dict[str, Any]:
         ]
     }
 
+
+
+class _BoundedSevenZipWriter(py7zr.Py7zIO):
+    """Stream one 7-Zip member to disk while enforcing actual-byte budgets."""
+
+    def __init__(self, path: Path, factory: "_BoundedSevenZipWriterFactory") -> None:
+        self.path = path
+        self.factory = factory
+        self.stream = path.open("xb+")
+        self.bytes_written = 0
+
+    def write(self, data: bytes | bytearray) -> int:
+        size = len(data)
+        if self.bytes_written + size > self.factory.max_file_bytes:
+            raise ValueError("Decompressed package member exceeds the 4 GiB safety limit.")
+        with self.factory.lock:
+            if self.factory.total_bytes + size > self.factory.max_total_bytes:
+                raise ValueError("Decompressed package exceeds the 20 GiB total safety limit.")
+            self.factory.total_bytes += size
+        try:
+            written = self.stream.write(data)
+        except Exception:
+            with self.factory.lock:
+                self.factory.total_bytes -= size
+            raise
+        if written != size:
+            raise OSError("Could not write the complete decompressed package member.")
+        self.bytes_written += written
+        return written
+
+    def read(self, size: int | None = None) -> bytes:
+        return self.stream.read(size)
+
+    def seek(self, offset: int, whence: int = 0) -> int:
+        return self.stream.seek(offset, whence)
+
+    def flush(self) -> None:
+        self.stream.flush()
+
+    def size(self) -> int:
+        return self.stream.seek(0, 2)
+
+    def close(self) -> None:
+        self.stream.close()
+
+
+class _BoundedSevenZipWriterFactory(py7zr.WriterFactory):
+    """Create safe member writers with per-file and aggregate runtime limits."""
+
+    def __init__(
+        self,
+        root: Path,
+        *,
+        max_file_bytes: int = MAX_SINGLE_FILE,
+        max_total_bytes: int = MAX_UNCOMPRESSED,
+    ) -> None:
+        import threading
+
+        self.root = root.resolve()
+        self.max_file_bytes = max_file_bytes
+        self.max_total_bytes = max_total_bytes
+        self.total_bytes = 0
+        self.lock = threading.Lock()
+        self.paths: list[Path] = []
+
+    def create(self, filename: str) -> py7zr.Py7zIO:
+        relative = _safe_member_name(filename)
+        target = self.root.joinpath(*relative.parts)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        parent = target.parent.resolve()
+        if parent != self.root and self.root not in parent.parents:
+            raise ValueError(f"Package path escapes destination: {filename}")
+        if target.is_symlink():
+            raise ValueError(f"Refusing to write through a symbolic link: {target}")
+        writer = _BoundedSevenZipWriter(target, self)
+        self.paths.append(target)
+        return writer
+
+    def remove_partial_outputs(self) -> None:
+        for path in self.paths:
+            path.unlink(missing_ok=True)
+
 def extract_package(package: Path, destination: Path) -> dict[str, Any]:
     # Never merge into or overwrite an existing destination. This check applies
     # equally to ZIP and 7-Zip extraction before either archive writes any files.
@@ -447,13 +529,18 @@ def extract_package(package: Path, destination: Path) -> dict[str, Any]:
                     raise
                 extracted += 1
     else:
-        # The archive has passed our cross-platform path and size preflight.
-        # py7zr applies a second size ceiling; symlink and special members were rejected by preflight.
-        with py7zr.SevenZipFile(
-            package, mode="r", max_extract_size=MAX_UNCOMPRESSED
-        ) as archive:
-            archive.extractall(path=root)
-        extracted = sum(1 for info, _ in members if not _member_is_dir(info))
+        # Route decompressed bytes through a public py7zr WriterFactory so actual
+        # output bytes are checked before each write, independently of archive metadata.
+        writer_factory = _BoundedSevenZipWriterFactory(root)
+        try:
+            with py7zr.SevenZipFile(
+                package, mode="r", max_extract_size=MAX_UNCOMPRESSED
+            ) as archive:
+                archive.extractall(factory=writer_factory, enable_symlink=False)
+        except Exception:
+            writer_factory.remove_partial_outputs()
+            raise
+        extracted = len(writer_factory.paths)
 
     report["extracted_file_count"] = extracted
     report["extraction_folder"] = str(root)
