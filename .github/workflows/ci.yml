@@ -1,0 +1,52 @@
+name: helper-protocol-ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  helper-protocol:
+    name: ${{ matrix.platform }} helper protocol
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            platform: linux
+          - os: windows-latest
+            platform: windows
+          - os: macos-latest
+            platform: macos
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out preserved converter sources
+        run: |
+          git clone --depth 1 https://github.com/kraroed/rustgis-arcgis-style-importer source/style
+          git clone --depth 1 https://github.com/kraroed/rustgis-arcgis-layout-importer source/layout
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Test and build style converter
+        run: |
+          cargo test --manifest-path source/style/Cargo.toml --all-targets
+          cargo build --manifest-path source/style/Cargo.toml --release
+
+      - name: Test and build layout converter
+        run: |
+          cargo test --manifest-path source/layout/Cargo.toml --all-targets
+          cargo build --manifest-path source/layout/Cargo.toml --release
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run helper adapter and real-binary protocol tests
+        run: python -m unittest discover -s prototype -p "test_*.py" -v
