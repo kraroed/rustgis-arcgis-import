@@ -208,6 +208,51 @@ def test_inventory_groups_arcgis_resource_types(tmp_path):
 
 
 
+
+def test_inspection_summary_states_coverage_limits_and_resource_counts(tmp_path):
+    package = tmp_path / "coverage.ppkx"
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr("p30/project.aprx", b"SQLite format 3\\x00" + b"0" * 32)
+        archive.writestr("commondata/map.mapx", b"map")
+        archive.writestr("commondata/layer.lyrx", b'{"layerDefinitions": []}')
+        archive.writestr("commondata/style.stylx", b"style")
+        archive.writestr("commondata/Parcels.gdb/a00000001.gdbtable", b"table")
+        archive.writestr("misc/readme.txt", b"other")
+
+    report = inspect_package(package)
+    summary = report["inspection_summary"]
+
+    assert summary["archive_format"] == "ZIP"
+    assert summary["resource_counts"] == {
+        "aprx_projects": 1,
+        "mapx_definitions": 1,
+        "lyrx_definitions": 1,
+        "stylx_styles": 1,
+        "geodatabase_roots": 1,
+        "geodatabase_components": 1,
+        "other_resources": 1,
+    }
+    assert summary["coverage"]["aprx_projects"] == "signature_and_metadata_only"
+    assert summary["coverage"]["mapx_definitions"] == "inventoried_not_parsed"
+    assert summary["coverage"]["stylx_styles"] == "inventoried_not_parsed"
+    assert summary["coverage"]["geodatabase_contents"] == "components_inventoried_not_opened"
+    assert summary["coverage"]["external_dependencies"] == "not_resolved"
+    assert summary["coverage"]["project_reconstruction"] == "not_performed"
+    assert len(summary["warnings"]) >= 4
+
+
+def test_inspection_summary_does_not_require_both_project_variants(tmp_path):
+    package = tmp_path / "single-variant.ppkx"
+    with zipfile.ZipFile(package, "w") as archive:
+        archive.writestr("p30/project.aprx", b"SQLite format 3\\x00" + b"0" * 32)
+
+    report = inspect_package(package)
+
+    assert report["project_variant_count"] == 1
+    assert report["inspection_summary"]["resource_counts"]["aprx_projects"] == 1
+    assert report["project_variants"][0]["compatibility"] == "ArcGIS Pro 3.x compatibility package"
+
+
 def test_inspection_reports_packaged_lyrx_data_connection(tmp_path):
     import json
 
