@@ -398,3 +398,48 @@ def test_7z_writer_factory_removes_partial_outputs(tmp_path):
     factory.remove_partial_outputs()
 
     assert not (tmp_path / "nested" / "partial.bin").exists()
+
+
+
+def test_7z_junction_members_are_rejected_during_preflight():
+    from types import SimpleNamespace
+    from main import _preflight_members
+
+    member = SimpleNamespace(
+        filename="commondata/junction",
+        is_directory=False,
+        is_file=True,
+        is_symlink=False,
+        is_junction=True,
+        is_socket=False,
+        uncompressed=0,
+        compressed=0,
+    )
+    try:
+        _preflight_members([member])
+    except ValueError as exc:
+        assert "symbolic link" in str(exc)
+    else:
+        raise AssertionError("7-Zip junctions must be rejected before extraction")
+
+
+def test_7z_socket_members_are_rejected_during_preflight():
+    from types import SimpleNamespace
+    from main import _preflight_members
+
+    member = SimpleNamespace(
+        filename="commondata/socket",
+        is_directory=False,
+        is_file=False,
+        is_symlink=False,
+        is_junction=False,
+        is_socket=True,
+        uncompressed=0,
+        compressed=0,
+    )
+    try:
+        _preflight_members([member])
+    except ValueError as exc:
+        assert "socket member" in str(exc)
+    else:
+        raise AssertionError("7-Zip socket members must be rejected before extraction")
