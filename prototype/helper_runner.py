@@ -20,7 +20,7 @@ class HelperError(RuntimeError):
 
 
 def _terminate_process_tree(process: subprocess.Popen[bytes]) -> None:
-    """Best-effort termination of the helper and its descendants."""
+    """Stop the helper; on Windows, also ask taskkill to stop its descendants."""
     if os.name == "nt":
         try:
             subprocess.run(
