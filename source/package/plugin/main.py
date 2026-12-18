@@ -114,7 +114,6 @@ def _read_archive_member(path: Path, info: Any, member: PurePosixPath, limit: in
                 path=temp_dir,
                 targets=[member.as_posix()],
                 recursive=False,
-                enable_symlink=False,
             )
         extracted = Path(temp_dir).joinpath(*member.parts)
         if not extracted.is_file() or extracted.is_symlink():
@@ -410,11 +409,11 @@ def extract_package(package: Path, destination: Path) -> dict[str, Any]:
                 extracted += 1
     else:
         # The archive has passed our cross-platform path and size preflight.
-        # py7zr applies a second size ceiling and symbolic-link creation is disabled.
+        # py7zr applies a second size ceiling; symlink and special members were rejected by preflight.
         with py7zr.SevenZipFile(
             package, mode="r", max_extract_size=MAX_UNCOMPRESSED
         ) as archive:
-            archive.extractall(path=root, enable_symlink=False)
+            archive.extractall(path=root)
         extracted = sum(1 for info, _ in members if not _member_is_dir(info))
 
     report["extracted_file_count"] = extracted
