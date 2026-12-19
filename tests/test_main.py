@@ -82,12 +82,14 @@ class MainDispatchTests(unittest.TestCase):
                 aprx.writestr(
                     "GISProject.json",
                     '{"type":"CIMProject","mapDefinitions":[{"type":"CIMMap",'
-                    '"layers":["CIMPATH=Map/Layer.json"]}]}',
+                    '"layers":["CIMPATH=Map/Layer.json"],'
+                    '"thumbnailImagePath":"CIMPATH=Thumbnails/preview.dat"}]}',
                 )
                 aprx.writestr(
                     "Map/Layer.json",
                     '{"type":"CIMFeatureLayer","name":"PRIVATE_LAYER_NAME"}',
                 )
+                aprx.writestr("Thumbnails/preview.dat", b"synthetic preview")
             package = root / "sample.ppkx"
             with zipfile.ZipFile(package, "w") as archive:
                 archive.writestr("p30/project.aprx", aprx_bytes.getvalue())
@@ -105,10 +107,14 @@ class MainDispatchTests(unittest.TestCase):
             self.assertEqual(summary["status"], "inspected")
             self.assertEqual(summary["project_count"], 1)
             self.assertEqual(summary["readable_project_count"], 1)
-            self.assertEqual(summary["total_archive_member_count"], 2)
+            self.assertEqual(summary["total_archive_member_count"], 3)
             self.assertEqual(summary["total_map_count"], 1)
             self.assertEqual(summary["total_layer_object_count"], 1)
-            self.assertEqual(summary["total_resolved_cimpath_reference_count"], 1)
+            self.assertEqual(summary["total_resolved_cimpath_reference_count"], 2)
+            self.assertEqual(summary["total_cimpath_cim_part_reference_count"], 1)
+            self.assertEqual(summary["total_cimpath_package_resource_reference_count"], 1)
+            self.assertEqual(summary["total_missing_cimpath_reference_count"], 0)
+            self.assertEqual(summary["total_invalid_cimpath_reference_count"], 0)
             self.assertEqual(summary["total_unresolved_cimpath_reference_count"], 0)
             self.assertNotIn("PRIVATE_LAYER_NAME", result["report"])
 
