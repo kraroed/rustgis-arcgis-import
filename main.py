@@ -376,12 +376,15 @@ def _verify_extracted_data(req: Request, *, include_import_plan: bool = False) -
 
         preview_status = (
             "ready"
-            if plan_statuses and all(status == "ready" for status in plan_statuses)
-            else ("partial" if plan_statuses else "no_maps")
+            if not unsupported_aprx and plan_statuses
+            and all(status == "ready" for status in plan_statuses)
+            else ("partial" if plan_statuses or unsupported_aprx else "no_maps")
         )
         report["import_plan_preview"] = {
             "status": preview_status,
-            "project_count": len(graphs),
+            "project_count": len(aprx_paths),
+            "readable_project_count": len(graphs),
+            "unsupported_project_count": unsupported_aprx,
             "plan_status_counts": dict(sorted(plan_statuses.items())),
             "counts": dict(sorted(plan_counts.items())),
             "strategy": "append_only",
