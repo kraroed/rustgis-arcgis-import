@@ -76,13 +76,24 @@ def _match_source(source: dict[str, Any], catalogs: dict[str, Any]) -> dict[str,
     feature_dataset = str(source.get("feature_dataset") or "").strip()
     if feature_dataset:
         qualified = f"{feature_dataset}/{dataset}"
-        matches = [name for name in names if _key(name) == _key(qualified)]
-        if len(matches) == 1:
-            return {"status": "matched", "catalog_name": matches[0]}
-        return {
-            "status": "unverified",
-            "reason": "feature_dataset_context_not_exposed",
-        }
+        qualified_matches = [name for name in names if _key(name) == _key(qualified)]
+        if len(qualified_matches) == 1:
+            return {"status": "matched", "catalog_name": qualified_matches[0]}
+        if len(qualified_matches) > 1:
+            return {"status": "ambiguous", "reason": "duplicate_qualified_catalog_names"}
+        # RustGIS's current native add-data selector accepts a bare dataset
+        # name. A unique match in a complete catalog is safe to select, but
+        # the feature-dataset parent relationship cannot be reconstructed.
+        bare_matches = [name for name in names if _key(name) == _key(dataset)]
+        if len(bare_matches) == 1:
+            return {
+                "status": "matched",
+                "catalog_name": bare_matches[0],
+                "feature_dataset_parent_unverified": True,
+            }
+        if len(bare_matches) > 1:
+            return {"status": "ambiguous", "reason": "duplicate_catalog_names"}
+        return {"status": "unverified", "reason": "feature_dataset_context_not_exposed"}
 
     matches = [name for name in names if _key(name) == _key(dataset)]
     if len(matches) == 1:
@@ -229,6 +240,8 @@ def build_import_plan(
             counts[f"tables_{item['action']}"] += 1
     for result in source_results:
         counts[f"data_sources_{result['status']}"] += 1
+        if result.get("feature_dataset_parent_unverified"):
+            counts["data_sources_feature_dataset_parent_unverified"] += 1
 
     ready = counts["maps_ready"] > 0 and not any(
         key.startswith(("layers_skip_", "tables_skip_"))
@@ -246,6 +259,7 @@ def build_import_plan(
             "Planning only; no layers or tables have been loaded.",
             "A catalog name match does not prove that feature rows, geometry, fields, or rendering are valid.",
             "Symbology, labels, map camera/CRS, layouts, and unsupported CIM properties are not yet translated.",
+            "A unique bare-name match for a feature-dataset member can be loaded, but its parent association is not preserved unless the catalog exposes the qualified path.",
             "Unverified, ambiguous, missing, and unreachable resources are never guessed or silently added.",
         ],
     }
