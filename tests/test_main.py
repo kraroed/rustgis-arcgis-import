@@ -258,8 +258,11 @@ class MainDispatchTests(unittest.TestCase):
             self.assertEqual(graph["total_cimpath_cim_part_edge_count"], 2)
             self.assertEqual(graph["total_data_connection_count"], 1)
             self.assertEqual(graph["workspace_resolution_counts"], {"inside_package": 1})
-            self.assertNotIn("PRIVATE_ROADS", result["report"])
-            self.assertNotIn("data.gdb", result["report"])
+            aprx_summary_text = json.dumps(summary)
+            self.assertNotIn("PRIVATE_ROADS", aprx_summary_text)
+            self.assertNotIn("data.gdb", aprx_summary_text)
+            self.assertFalse(graph["privacy"]["member_paths_included"])
+            self.assertFalse(graph["privacy"]["dataset_names_included"])
 
 
     def test_verify_extracted_data_uses_native_filegdb_catalog_without_leaking_names(self):
