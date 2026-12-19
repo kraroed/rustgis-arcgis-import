@@ -22,6 +22,51 @@ class MainDispatchTests(unittest.TestCase):
         self.assertEqual(report["formats"][".ppkx"]["status"], "resource_and_aprx_structure_inspection")
 
 
+    def test_preview_aprx_import_plan_is_read_only_and_aggregate_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "extracted"
+            root.mkdir()
+            (root / "data.gdb").mkdir()
+            aprx_path = root / "project.aprx"
+            with zipfile.ZipFile(aprx_path, "w") as aprx:
+                aprx.writestr(
+                    "GISProject.json",
+                    '{"type":"CIMProject","mapDefinitions":["CIMPATH=map/main.json"]}',
+                )
+                aprx.writestr(
+                    "map/main.json",
+                    '{"type":"CIMMap","name":"PRIVATE_MAP","layers":["CIMPATH=layers/roads.json"]}',
+                )
+                aprx.writestr(
+                    "layers/roads.json",
+                    '{"type":"CIMFeatureLayer","name":"PRIVATE_ROADS","featureTable":{'
+                    '"dataConnection":{"type":"CIMStandardDataConnection",'
+                    '"workspaceFactory":"FileGDB",'
+                    '"workspaceConnectionString":"DATABASE=./data.gdb",'
+                    '"dataset":"Roads","datasetType":"esriDTFeatureClass"}}}',
+                )
+            request = Request({
+                "kind": "command",
+                "id": "preview-aprx-import-plan",
+                "params": {"folder": str(root), "workspace_offset": 0},
+            })
+            with patch.object(main.host, "progress"), patch.object(main.host, "log"), \\
+                 patch.object(main.host, "run", return_value={"layers": ["Roads"], "leftOut": 0}) as run:
+                result = main.handle(request)
+
+            report = json.loads(result["report"])
+            preview = report["import_plan_preview"]
+            self.assertEqual(preview["status"], "ready")
+            self.assertEqual(preview["strategy"], "append_only")
+            self.assertFalse(preview["execution_available"])
+            self.assertFalse(preview["active_project_modified"])
+            self.assertEqual(preview["counts"]["maps_ready"], 1)
+            self.assertEqual(preview["counts"]["layers_add_layer"], 1)
+            self.assertNotIn("PRIVATE_MAP", result["report"])
+            self.assertNotIn("PRIVATE_ROADS", result["report"])
+            self.assertNotIn("data.gdb", result["report"])
+            run.assert_called_once()
+
     def test_package_extraction_report_is_explicit_about_conversion_status(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
