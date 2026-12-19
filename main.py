@@ -173,8 +173,18 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
         if not isinstance(relative, str) or not relative:
             unresolved_workspaces += 1
             continue
-        workspace = (root / Path(*relative.replace("\\", "/").split("/"))).resolve(strict=False)
-        if not workspace.is_relative_to(root) or not workspace.is_dir() or workspace.is_symlink():
+        workspace_candidate = root
+        unsafe_workspace = False
+        for part in relative.replace("\\", "/").split("/"):
+            if not part or part in {".", ".."}:
+                unsafe_workspace = True
+                break
+            workspace_candidate = workspace_candidate / part
+            if workspace_candidate.is_symlink():
+                unsafe_workspace = True
+                break
+        workspace = workspace_candidate.resolve(strict=False)
+        if unsafe_workspace or not workspace.is_relative_to(root) or not workspace.is_dir():
             unresolved_workspaces += 1
             continue
         workspace_key = relative.replace("\\", "/").casefold()
@@ -204,7 +214,7 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
 
     found = 0
     not_found = 0
-    unverified = missing_dataset_names
+    unverified = missing_dataset_names + unresolved_workspaces
     catalog_failed = 0
     catalog_truncated = 0
     for key, catalog in catalog_results.items():
@@ -248,7 +258,8 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
         "workspace_catalog_read_count": len(workspaces) - catalog_failed,
         "workspace_catalog_failed_count": catalog_failed,
         "unresolved_filegdb_workspace_count": unresolved_workspaces,
-        "dataset_reference_count": total_references,
+        "dataset_reference_count": total_references + unresolved_workspaces + missing_dataset_names,
+        "resolved_workspace_dataset_reference_count": total_references,
         "dataset_found_count": found,
         "dataset_not_found_count": not_found,
         "dataset_unverified_count": unverified,
