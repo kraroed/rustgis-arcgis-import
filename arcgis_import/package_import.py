@@ -71,24 +71,25 @@ def inspect_extracted_aprx(root: Path) -> dict:
     for path in paths:
         try:
             reports.append(inspect_aprx(path))
-        except (OSError, ValueError, RuntimeError):
+        except Exception:
             unsupported += 1
 
     object_counts: Counter[str] = Counter()
     for report in reports:
         object_counts.update(report["cim_object_counts"])
     readable = len(reports)
+    unparsed = sum(x["unparsed_candidate_part_count"] for x in reports)
+    unresolved = sum(x["unresolved_cimpath_reference_count"] for x in reports)
+    partial = unsupported > 0 or unparsed > 0 or unresolved > 0
     return {
-        "status": "inspected" if unsupported == 0 else "partial",
+        "status": "partial" if partial else "inspected",
         "project_count": len(paths),
         "readable_project_count": readable,
         "unsupported_project_count": unsupported,
         "total_cim_part_count": sum(x["cim_part_count"] for x in reports),
         "total_cim_xml_part_count": sum(x["cim_xml_part_count"] for x in reports),
         "total_cim_json_part_count": sum(x["cim_json_part_count"] for x in reports),
-        "total_unparsed_candidate_part_count": sum(
-            x["unparsed_candidate_part_count"] for x in reports
-        ),
+        "total_unparsed_candidate_part_count": unparsed,
         "total_map_count": sum(x["map_count"] for x in reports),
         "total_layout_count": sum(x["layout_count"] for x in reports),
         "total_layer_object_count": sum(x["layer_object_count"] for x in reports),
@@ -97,9 +98,7 @@ def inspect_extracted_aprx(root: Path) -> dict:
         "total_resolved_cimpath_reference_count": sum(
             x["resolved_cimpath_reference_count"] for x in reports
         ),
-        "total_unresolved_cimpath_reference_count": sum(
-            x["unresolved_cimpath_reference_count"] for x in reports
-        ),
+        "total_unresolved_cimpath_reference_count": unresolved,
         "cim_object_counts": dict(sorted(object_counts.items())),
         "privacy": {
             "project_names_included": False,
