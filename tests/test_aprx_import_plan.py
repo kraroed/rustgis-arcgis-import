@@ -71,7 +71,12 @@ class AprxImportPlanTests(unittest.TestCase):
         self.assertTrue(plan["requires_user_confirmation_before_execution"])
         self.assertFalse(plan["modifies_existing_project_during_planning"])
         self.assertEqual(plan["counts"]["layers_add_layer"], 2)
-        self.assertEqual(plan["counts"]["tables_add_table"], 1)
+        self.assertEqual(plan["counts"]["tables_defer_table_import"], 1)
+        self.assertEqual(plan["maps"][0]["tables"][0]["action"], "defer_table_import")
+        self.assertEqual(
+            plan["maps"][0]["tables"][0]["deferred_reason"],
+            "native_table_add_semantics_not_verified",
+        )
         self.assertEqual(plan["maps"][0]["layers"][0]["order_path"], [0])
 
     def test_missing_catalog_entry_is_skipped_not_guessed(self):
