@@ -128,3 +128,10 @@ The project compatibility variants are counted separately and are not deduplicat
 The unified plugin now includes a read-only **Verify Extracted Data** command. After extracting a PPKX package, select its extracted folder; the command queries RustGIS 0.11.0's native `info.fileLayers` FileGDB catalog API and compares APRX data-source names without basename guessing. It reports aggregate matches, missing names, ambiguous names, unreadable catalogs, non-FileGDB connections, and feature-dataset context that the catalog cannot verify. It does not modify the current project or read feature rows.
 
 The verified Windows package is built from unified PR #5 head `ba16550fcaf2045caa7709d58d9e277b5fb59c99`, CI run [50452878790](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50452878790). It contains both APRX runtime modules and the verification command. Full map/layout reconstruction remains the next milestone; the native handoff will append via `map.import`, `style.import`, and `layout.import`, never replace the current project.
+
+
+### Verify extracted project data
+
+After extracting a PPKX, run **Verify Extracted Project Data** from the Projects & Data group and select the extracted folder. The command uses RustGIS `info.fileLayers` to inspect FileGDB catalog names for APRX references. It does not add layers or alter the active project. It reports aggregate counts only. Feature-dataset references remain unverified when the catalog returns only a bare dataset name; the command will not guess the parent. It checks at most 64 distinct FileGDB workspaces per run to keep the desktop command responsive. A catalog match confirms a name in the catalog, not that the feature data has been fully read or converted.
+
+The Windows `.rgplugin` test artifact was built from code head `ba16550fcaf2045caa7709d58d9e277b5fb59c99`, passed cross-platform CI run [50452872861](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50452872861), and was inspected to confirm both APRX runtime modules and the verification command are packaged. No RustGIS desktop installation or real FileGDB validation has yet been performed.
