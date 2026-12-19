@@ -72,7 +72,7 @@ def build_execution_schedule(
     warnings: list[str] = []
     seen_map_keys: set[str] = set()
     seen_table_sources: set[tuple[str, str, str]] = set()
-    table_operations: list[dict[str, Any]] = []
+    deferred_resources: list[dict[str, Any]] = []
     map_transactions: list[dict[str, Any]] = []
 
     for map_plan in maps:
@@ -280,43 +280,29 @@ def build_execution_schedule(
         })
 
         for item in tables:
-            if not isinstance(item, dict) or item.get("action") != "add_table":
-                raise ValueError("A ready map contains a skipped or unsupported table.")
-            node_key = _required_key(item.get("node_key"), "Table")
-            workspace, catalog_name, parent_unverified = _matched_source(item, root)
-            if parent_unverified:
-                warnings.append(
-                    "A feature-dataset table was uniquely matched by bare name; its parent association will not be preserved."
-                )
-            identity = (
-                str(workspace).casefold(),
-                catalog_name.casefold(),
-                str(item.get("source", {}).get("dataset_type") or "").casefold(),
-            )
-            if identity in seen_table_sources:
+            if not isinstance(item, dict):
+                raise ValueError("A map table entry is malformed.")
+            if item.get("action") == "defer_table_import":
+                deferred_resources.append({
+                    "resource_type": "standalone_table",
+                    "map_key": map_key,
+                    "node_key": _required_key(item.get("node_key"), "Table"),
+                    "reason": "native_table_add_semantics_not_verified",
+                })
                 continue
-            seen_table_sources.add(identity)
-            table_operations.append({
-                "command": "layer.addData",
-                "map_key": map_key,
-                "node_key": node_key,
-                "path": str(workspace),
-                "layer": catalog_name,
-                "name": item.get("name") or catalog_name,
-                "project_global_table": True,
-            })
+            raise ValueError("A ready map contains a skipped or unsupported table.")
 
-    # Tables are project-global in RustGIS, so add each physical source only once.
-    operations.extend(table_operations)
     return {
         "schema_version": 2,
         "strategy": "append_only",
         "execution_enabled": False,
         "transactions": map_transactions,
         "operations": operations,
+        "deferred_resources": deferred_resources,
         "warnings": sorted(set(warnings)),
         "limitations": [
             "This is a validated command schedule only; no RustGIS command is executed.",
+            "Standalone table references are inventoried but deferred because a supported native table-add workflow is not verified.",
             "Map order follows the planner's deterministic order; original APRX map-tab order is not yet captured.",
             "Group and mixed sibling drawing order still require live RustGIS validation.",
             "Map camera/CRS, symbology, labels, visibility ranges, and layouts are not scheduled.",
