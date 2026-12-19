@@ -367,9 +367,89 @@ def inspect_extracted_aprx(root: Path) -> dict:
     }
 
 
-def inspect_package_aprx(package: Path) -> dict:
-    """Safely extract a package into a temporary folder and inspect its APRX files."""
+def inspect_package_aprx(package: Path, package_report: dict | None = None) -> dict:
+    """Inspect embedded APRX files without unpacking FileGDB component data."""
+    package = Path(package)
+    report = package_report if package_report is not None else inspect_package(package)
+    project_definitions = report.get("project_definitions", [])
+    if not isinstance(project_definitions, list):
+        project_definitions = []
+    workspace_locations = report.get("geodatabase_locations", [])
+    if not isinstance(workspace_locations, list):
+        workspace_locations = []
+
     with TemporaryDirectory(prefix="rustgis-aprx-inspection-") as temp:
-        destination = Path(temp) / "package"
-        extract_package(Path(package), destination)
-        return inspect_extracted_aprx(destination)
+        root = Path(temp) / "package"
+        root.mkdir()
+        resolved_root = root.resolve()
+
+        # Only the embedded APRX files are materialized. FileGDB roots are
+        # represented by empty directories so graph resolution can establish
+        # package membership without decompressing every geodatabase member.
+        member_lookup = {}
+        if project_definitions:
+            for info, member in _SOURCE._preflight_members(_SOURCE._archive_members(package)):
+                member_lookup[member.as_posix()] = (info, member)
+
+        materialized = 0
+        skipped = 0
+        for project in project_definitions:
+            raw_path = project.get("path") if isinstance(project, dict) else None
+            if not isinstance(raw_path, str):
+                skipped += 1
+                continue
+            try:
+                relative = _SOURCE._safe_member_name(raw_path)
+            except ValueError:
+                skipped += 1
+                continue
+            entry = member_lookup.get(relative.as_posix())
+            if entry is None:
+                skipped += 1
+                continue
+            info, member = entry
+            payload = _SOURCE._read_archive_member(
+                package, info, member, _APRX_READER.MAX_ARCHIVE_BYTES
+            )
+            if payload is None:
+                skipped += 1
+                continue
+
+            target = root.joinpath(*member.parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if target.is_symlink():
+                raise ValueError("Refusing to materialize a symbolic link during APRX inspection.")
+            resolved_parent = target.parent.resolve()
+            if not resolved_parent.is_relative_to(resolved_root):
+                raise ValueError("APRX inspection member escapes its temporary workspace.")
+            target.write_bytes(payload)
+            materialized += 1
+
+        workspace_count = 0
+        for raw_path in sorted({item for item in workspace_locations if isinstance(item, str)}):
+            try:
+                relative = _SOURCE._safe_member_name(raw_path)
+            except ValueError:
+                raise ValueError("Invalid FileGDB workspace path in package inventory.") from None
+            target = root.joinpath(*relative.parts)
+            target.mkdir(parents=True, exist_ok=True)
+            if target.is_symlink():
+                raise ValueError("Refusing to create a FileGDB placeholder through a symbolic link.")
+            if not target.resolve().is_relative_to(resolved_root) or not target.is_dir():
+                raise ValueError("FileGDB workspace placeholder is outside its temporary workspace.")
+            workspace_count += 1
+
+        result = inspect_extracted_aprx(root)
+        result["project_count"] = len(project_definitions)
+        result["unsupported_project_count"] = (
+            int(result.get("unsupported_project_count", 0)) + skipped
+        )
+        result["materialized_project_count"] = materialized
+        result["workspace_placeholder_count"] = workspace_count
+        if skipped:
+            result["status"] = "partial"
+        result.setdefault("limitations", []).append(
+            "Package inspection materializes embedded APRX files and empty FileGDB "
+            "workspace placeholders only; FileGDB component data is not extracted or read."
+        )
+        return result
