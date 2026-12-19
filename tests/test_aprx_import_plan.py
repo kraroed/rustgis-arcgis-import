@@ -134,6 +134,18 @@ class AprxImportPlanTests(unittest.TestCase):
         self.assertNotIn("layers_add_layer", plan["counts"])
         self.assertNotIn("tables_add_table", plan["counts"])
 
+    def test_each_map_has_stable_non_atomic_transaction_identity(self):
+        graph = self.graph()
+        plan = build_import_plan(graph, {"data.gdb": ["Roads", "Inspections"]})
+        transaction = plan["maps"][0]["transaction"]
+        self.assertEqual(
+            transaction["transaction_key"],
+            "aprx-map:maps/main.json::$",
+        )
+        self.assertEqual(transaction["scope"], "single_map")
+        self.assertEqual(transaction["commit_state"], "not_started")
+        self.assertFalse(transaction["atomic"])
+
     def test_empty_reachable_map_is_preserved(self):
         plan = build_import_plan({
             "nodes": [{
