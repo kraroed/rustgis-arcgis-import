@@ -151,7 +151,8 @@
         "label": "Projects & Data",
         "items": [
           "tool:inspect-ppkx",
-          "tool:extract-ppkx"
+          "tool:extract-ppkx",
+          "verify-extracted-data"
         ]
       },
       {
