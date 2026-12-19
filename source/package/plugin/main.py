@@ -538,7 +538,7 @@ class _BoundedSevenZipWriterFactory(py7zr.WriterFactory):
             current = current.parent
         target.parent.mkdir(parents=True, exist_ok=True)
         parent = target.parent.resolve()
-        if parent != self.root and self.root not in parent.parents:
+        if not _is_within_directory(self.root, parent):
             raise ValueError(f"Package path escapes destination: {filename}")
         if target.is_symlink():
             raise ValueError(f"Refusing to write through a symbolic link: {target}")
@@ -588,6 +588,10 @@ def extract_package(package: Path, destination: Path) -> dict[str, Any]:
                 if not _is_within_directory(root, resolved_parent):
                     raise ValueError(f"Package path escapes destination: {info.filename}")
                 target.parent.mkdir(parents=True, exist_ok=True)
+                # Re-resolve after directory creation to catch a link/junction
+                # introduced in the destination tree before opening the file.
+                if not _is_within_directory(root, target.parent):
+                    raise ValueError(f"Package path escapes destination: {info.filename}")
                 if target.is_symlink():
                     raise ValueError(f"Refusing to overwrite a symbolic link: {target}")
                 try:
