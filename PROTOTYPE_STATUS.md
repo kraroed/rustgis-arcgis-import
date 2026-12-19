@@ -378,3 +378,20 @@ Exact current PR #5 head `fc978eb8122a2d78876aed71a17e05439e3591ed` passed Windo
 Downloaded and inspected Windows artifact `17320737246`. Outer ZIP integrity passed; inner `.rgplugin` integrity passed; inner package contains 20 entries including `plugin.json`, `requirements.txt`, all 15 Python modules, and the Windows style/layout converter binaries. All 15 Python modules compile. Inner `.rgplugin` SHA-256: `8902df451b25cded04c95fe3e6a551a23e206bab0bad6143382a15779a00af3e`. The manifest declares ArcGIS Import `0.1.0`, minimum RustGIS `0.11.0`, process runtime ABI 1, and `files` permission only.
 
 This validates CI and package structure, not actual installation, the real private PPKX extraction, FileGDB dataset readability, or native project reconstruction. The Windows artifact is ready for the user's targeted desktop retest of the two-input **Import ArcGIS Project Package** workflow, but the private-fixture CI gate remains open. PR #5 remains draft.
+
+
+## Follow-up PPKX extraction containment regression — 2026-12-19
+
+The user retested the corrected two-input **Import ArcGIS Project Package** workflow and reported a second valid member path failure: `Package path escapes destination: esriinfo/thumbnail/thumbnail.png`.
+
+A fresh source review found a remaining legacy containment comparison after 7-Zip parent-directory creation. The earlier fix had converted the pre-creation check but had left this post-creation `Path.parents` comparison in place. The follow-up now uses the common resolved-path helper for both checks. ZIP extraction also revalidates the resolved parent after creating directories, before opening the output file, to maintain defense in depth if a link/junction appears in the destination tree.
+
+Added exact regression cases for `esriinfo/thumbnail/thumbnail.png` in both 7-Zip and ZIP archives. The existing nested FileGDB `.gdbindexes` regression remains. Archive path preflight and all existing symlink/junction, collision, special-member, and size protections are unchanged.
+
+- Code commit: `17b42f3ade195a97167f5932f98a9851fcbbbcd1`.
+- Test commit / PR branch head at update: `7dbdfdc79088bc186fdb8ffe6a82094b511541a3`.
+- Exact-head CI runs: [50516608253](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50516608253) and [50516605595](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50516605595), queued at documentation update time.
+- New Windows artifact and desktop retest: pending.
+- Private real-fixture CI remains unavailable until `ARCGIS_FIXTURES_TOKEN` is configured.
+
+Do not infer extraction success from the synthetic tests alone. The next user acceptance gate remains installation of the new verified Windows artifact, followed by the same two-input Import workflow using `Make_a_layout.ppkx` and a newly empty destination. If extraction succeeds, inspect the output tree and then verify FileGDB dataset readability separately. Full project reconstruction and fidelity remain unaccepted.
