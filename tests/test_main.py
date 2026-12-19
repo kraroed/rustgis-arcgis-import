@@ -1,5 +1,7 @@
 import json
 import tempfile
+from io import BytesIO
+import zipfile
 import unittest
 
 import py7zr
@@ -17,6 +19,7 @@ class MainDispatchTests(unittest.TestCase):
         report = json.loads(result["report"])
         self.assertEqual(report["plugin"], "ArcGIS Import")
         self.assertEqual(report["formats"][".stylx"]["status"], "supported_with_limitations")
+        self.assertEqual(report["formats"][".ppkx"]["status"], "resource_and_aprx_structure_inspection")
 
 
     def test_package_extraction_report_is_explicit_about_conversion_status(self):
@@ -63,9 +66,48 @@ class MainDispatchTests(unittest.TestCase):
 
             report = json.loads(result["report"])
             self.assertEqual(report["inspection_summary"]["archive_format"], "7-Zip")
+            self.assertEqual(report["aprx_inspection"]["status"], "no_aprx_found")
             self.assertEqual(report["entry_count"], 1)
             self.assertEqual(report["files"][0]["path"], "commondata/roads.shp")
 
+
+
+    def test_inspect_ppkx_includes_license_free_aprx_structure(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            aprx_bytes = BytesIO()
+            with zipfile.ZipFile(aprx_bytes, "w") as aprx:
+                aprx.writestr(
+                    "GISProject.json",
+                    '{"type":"CIMProject","mapDefinitions":[{"type":"CIMMap",'
+                    '"layers":["CIMPATH=Map/Layer.json"]}]}',
+                )
+                aprx.writestr(
+                    "Map/Layer.json",
+                    '{"type":"CIMFeatureLayer","name":"PRIVATE_LAYER_NAME"}',
+                )
+            package = root / "sample.ppkx"
+            with zipfile.ZipFile(package, "w") as archive:
+                archive.writestr("p30/project.aprx", aprx_bytes.getvalue())
+
+            request = Request({
+                "kind": "tool",
+                "id": "inspect-ppkx",
+                "params": {"package": str(package)},
+            })
+            with patch.object(main.host, "progress"), patch.object(main.host, "log"):
+                result = main.handle(request)
+
+            report = json.loads(result["report"])
+            summary = report["aprx_inspection"]
+            self.assertEqual(summary["status"], "inspected")
+            self.assertEqual(summary["project_count"], 1)
+            self.assertEqual(summary["readable_project_count"], 1)
+            self.assertEqual(summary["total_map_count"], 1)
+            self.assertEqual(summary["total_layer_object_count"], 1)
+            self.assertEqual(summary["total_resolved_cimpath_reference_count"], 1)
+            self.assertEqual(summary["total_unresolved_cimpath_reference_count"], 0)
+            self.assertNotIn("PRIVATE_LAYER_NAME", result["report"])
 
     def test_inspect_zip_package_remains_supported_by_unified_entry_point(self):
         with tempfile.TemporaryDirectory() as temp:
