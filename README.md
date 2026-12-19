@@ -116,7 +116,7 @@ The current unified development branch adds a local CIM object graph with typed 
 
 ### APRX project graph and dependency inventory
 
-The license-free graph analyzer now follows CIMPATH edges from CIMProject/CIMGISProject roots and inventories maps, layouts, layer/table objects, and their data connections. It can resolve exact relative FileGDB workspace directories inside the extracted package without ArcGIS Pro or ArcPy. The sanitized report contains only aggregate counts and workspace status categories; detailed names, paths, connection strings, and dataset names remain local to the conversion process.
+The license-free graph analyzer now follows CIMPATH edges from CIMProject/CIMGISProject roots and inventories maps, layouts, layer/table objects, and their data connections. It can resolve exact relative FileGDB workspace directories inside the extracted package without ArcGIS Pro or ArcPy. The APRX graph subsummary and private CI artifacts contain only aggregate counts and workspace status categories; detailed graph names, paths, connection strings, and dataset names remain local to the conversion process. The user-facing package inventory still lists package member paths so the user can inspect the extracted contents.
 
 Both supplied private PPKX fixtures were graph-analyzed in standalone importer CI. The first contains four FileGDB workspace connections, all resolving inside the package. The second contains 86 data connections, including 84 FileGDB workspaces resolving inside the package. This confirms workspace-directory discovery only; it does not yet verify that every referenced feature class/table exists or import those datasets into RustGIS.
 
