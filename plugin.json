@@ -12,15 +12,34 @@
     "version": "3.12",
     "requirements": "requirements.txt"
   },
-  "run": ["python", "main.py"],
+  "run": [
+    "python",
+    "main.py"
+  ],
   "minRustgisVersion": "0.11.0",
-  "permissions": ["files"],
+  "permissions": [
+    "files"
+  ],
   "commands": [
     {
       "id": "support-summary",
       "label": "Conversion Support Summary",
       "help": "Show the current ArcGIS format support levels and known limitations.",
       "params": "{}"
+    },
+    {
+      "id": "verify-extracted-data",
+      "label": "Verify Extracted Project Data",
+      "help": "Check embedded APRX FileGDB dataset references against RustGIS's native FileGDB catalogs. This does not add layers or convert data.",
+      "params": "{\"folder\": \"existing folder where the PPKX package was extracted\"}",
+      "form": [
+        {
+          "name": "folder",
+          "label": "Extracted PPKX folder",
+          "kind": "folder",
+          "required": true
+        }
+      ]
     }
   ],
   "tools": [
@@ -36,7 +55,9 @@
           "kind": "file",
           "mode": "path",
           "required": true,
-          "extensions": ["stylx"]
+          "extensions": [
+            "stylx"
+          ]
         },
         {
           "name": "out_path",
@@ -44,7 +65,9 @@
           "kind": "file",
           "mode": "save",
           "required": true,
-          "extensions": ["rgisstyle"],
+          "extensions": [
+            "rgisstyle"
+          ],
           "default": "imported.rgisstyle"
         }
       ]
@@ -61,7 +84,9 @@
           "kind": "file",
           "mode": "path",
           "required": true,
-          "extensions": ["pagx"]
+          "extensions": [
+            "pagx"
+          ]
         },
         {
           "name": "out_path",
@@ -69,7 +94,9 @@
           "kind": "file",
           "mode": "save",
           "required": true,
-          "extensions": ["rgislayout"],
+          "extensions": [
+            "rgislayout"
+          ],
           "default": "imported.rgislayout"
         }
       ]
@@ -86,7 +113,9 @@
           "kind": "file",
           "mode": "path",
           "required": true,
-          "extensions": ["ppkx"]
+          "extensions": [
+            "ppkx"
+          ]
         }
       ]
     },
@@ -102,7 +131,9 @@
           "kind": "file",
           "mode": "path",
           "required": true,
-          "extensions": ["ppkx"]
+          "extensions": [
+            "ppkx"
+          ]
         },
         {
           "name": "output",
@@ -118,19 +149,28 @@
     "groups": [
       {
         "label": "Projects & Data",
-        "items": ["tool:inspect-ppkx", "tool:extract-ppkx"]
+        "items": [
+          "tool:inspect-ppkx",
+          "tool:extract-ppkx"
+        ]
       },
       {
         "label": "Layouts",
-        "items": ["tool:import-arcgis-layout"]
+        "items": [
+          "tool:import-arcgis-layout"
+        ]
       },
       {
         "label": "Styles & Symbols",
-        "items": ["tool:import-arcgis-style"]
+        "items": [
+          "tool:import-arcgis-style"
+        ]
       },
       {
         "label": "Conversion Utilities",
-        "items": ["support-summary"]
+        "items": [
+          "support-summary"
+        ]
       }
     ]
   }
