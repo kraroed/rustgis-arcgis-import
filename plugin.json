@@ -77,7 +77,7 @@
     {
       "id": "inspect-ppkx",
       "name": "Inspect ArcGIS Project Package",
-      "summary": "Inventory resources, project definitions, geodatabases and dependencies inside an ArcGIS Pro .ppkx package.",
+      "summary": "Inventory a .ppkx package and inspect embedded APRX maps, layouts, layers, tables and CIM references without ArcGIS Pro or an Esri license.",
       "toolbox": "Projects & Data",
       "params": [
         {
@@ -93,7 +93,7 @@
     {
       "id": "extract-ppkx",
       "name": "Import ArcGIS Project Package",
-      "summary": "Safely extract original .ppkx resources and produce a package inventory. This stage does not yet reconstruct the .aprx project or convert every contained resource.",
+      "summary": "Safely extract original .ppkx resources and include a license-free structural summary of embedded APRX project content. This stage does not yet reconstruct the project or convert every contained resource.",
       "toolbox": "Projects & Data",
       "params": [
         {
