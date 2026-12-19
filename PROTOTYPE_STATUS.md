@@ -84,7 +84,7 @@ The PPKX inspection and extraction reports now include an embedded APRX structur
 - Vendored parser source: `source/package/plugin/aprx_reader.py`, provenance recorded in [SOURCE_PROVENANCE.md](SOURCE_PROVENANCE.md).
 - Unified adapter: `arcgis_import/package_import.py` loads the reader and produces a sanitized aggregate summary for APRX files in a package.
 - The inspect workflow uses a temporary extraction directory; the extract workflow inspects the already-extracted APRX files.
-- Reports include recognized CIM part/object counts, maps, layouts, layer objects, standalone tables, and resolved/unresolved CIMPATH counts. Project/item names, member names, paths, connection strings, and raw CIM payloads are not included in the summary.
+- Reports include APRX archive-member and recognized CIM part/object counts, maps, layouts, layer objects, standalone tables, and resolved/unresolved CIMPATH counts. Reference resolution checks all archive members, including non-CIM resources, and only uses basename fallback when unambiguous. Project/item names, member names, paths, connection strings, and raw CIM payloads are not included in the summary.
 - Unsupported APRX files and unresolved CIMPATH references are counted and reported as partial inspection; they do not cause the entire resource extraction to be represented as successful project reconstruction. The parser enforces archive/member byte limits, XML/JSON/object nesting limits, object-count limits, safe paths, symlink rejection, and XML declaration rejection.
 - This is structural inspection only. Complete project graph resolution, dependency matching, layer-source conversion, map/layout reconstruction, and RustGIS fidelity acceptance remain unimplemented.
 
