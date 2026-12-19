@@ -1,0 +1,213 @@
+"""Build a validated native-command schedule from a ready APRX import plan.
+
+This module does not execute commands. It validates local workspace paths and
+turns stable CIM object identities into an explicit, testable operation order.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+
+def _required_key(value: Any, label: str) -> str:
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"{label} is missing a stable CIM object key.")
+    return value
+
+
+def _workspace_path(root: Path, relative: Any) -> Path:
+    if not isinstance(relative, str) or not relative:
+        raise ValueError("A matched dataset has no package-relative workspace path.")
+    rel = Path(relative)
+    if rel.is_absolute() or any(part == ".." for part in rel.parts):
+        raise ValueError("A matched dataset workspace escapes the extracted package.")
+    try:
+        resolved = (root / rel).resolve(strict=True)
+    except OSError as exc:
+        raise ValueError(f"FileGDB workspace is unavailable: {relative}") from exc
+    if root != resolved and root not in resolved.parents:
+        raise ValueError("A matched dataset workspace resolves outside the extracted package.")
+    if not resolved.is_dir():
+        raise ValueError(f"FileGDB workspace is not a directory: {relative}")
+    return resolved
+
+
+def _matched_source(item: dict[str, Any], root: Path) -> tuple[Path, str, bool]:
+    source = item.get("source")
+    if not isinstance(source, dict) or source.get("status") != "matched":
+        raise ValueError("The import plan contains a data source that is not verified.")
+    catalog_name = source.get("catalog_name")
+    if not isinstance(catalog_name, str) or not catalog_name:
+        raise ValueError("A matched data source has no native catalog name.")
+    workspace = _workspace_path(root, item.get("workspace") or source.get("workspace"))
+    return workspace, catalog_name, bool(source.get("feature_dataset_parent_unverified"))
+
+
+def build_execution_schedule(
+    plan: dict[str, Any],
+    extracted_root: str | Path,
+) -> dict[str, Any]:
+    """Create an append-only RustGIS command schedule without executing it.
+
+    The schedule uses stable CIM keys internally. It refuses partial plans,
+    missing identities, unverified sources, and paths outside the extracted
+    package. Project-level tables are deduplicated by their physical source.
+    """
+    if not isinstance(plan, dict) or plan.get("strategy") != "append_only":
+        raise ValueError("Only an append-only APRX import plan can be scheduled.")
+    if plan.get("status") != "ready":
+        raise ValueError("The APRX import plan is not fully ready; execution is blocked.")
+    if plan.get("requires_user_confirmation_before_execution") is not True:
+        raise ValueError("The import plan does not declare its confirmation gate.")
+
+    root = Path(extracted_root).expanduser().resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError("The extracted package root must be a directory.")
+
+    maps = plan.get("maps")
+    if not isinstance(maps, list) or not maps:
+        raise ValueError("The ready import plan contains no maps.")
+
+    operations: list[dict[str, Any]] = []
+    warnings: list[str] = []
+    seen_map_keys: set[str] = set()
+    seen_table_sources: set[tuple[str, str, str]] = set()
+    table_operations: list[dict[str, Any]] = []
+
+    for map_plan in maps:
+        if not isinstance(map_plan, dict) or map_plan.get("action") != "ready":
+            raise ValueError("Every map must be ready before execution can be scheduled.")
+        map_key = _required_key(map_plan.get("map_key"), "Map")
+        if map_key in seen_map_keys:
+            raise ValueError("The import plan contains duplicate map identities.")
+        seen_map_keys.add(map_key)
+        map_name = map_plan.get("map_name")
+        if not isinstance(map_name, str) or not map_name.strip():
+            raise ValueError("A map has no usable name.")
+
+        layers = map_plan.get("layers")
+        tables = map_plan.get("tables")
+        if not isinstance(layers, list) or not isinstance(tables, list):
+            raise ValueError("Map layer/table inventories are malformed.")
+
+        layer_keys: set[str] = set()
+        group_items: list[dict[str, Any]] = []
+        layer_operations: list[dict[str, Any]] = []
+        for item in layers:
+            if not isinstance(item, dict):
+                raise ValueError("A map layer entry is malformed.")
+            node_key = _required_key(item.get("node_key"), "Layer/group")
+            if node_key in layer_keys:
+                raise ValueError("The import plan contains duplicate layer/group identities.")
+            layer_keys.add(node_key)
+            action = item.get("action")
+            if action == "create_group":
+                group_items.append(item)
+                continue
+            if action != "add_layer":
+                raise ValueError("A ready map contains a skipped or unsupported layer.")
+            workspace, catalog_name, parent_unverified = _matched_source(item, root)
+            if parent_unverified:
+                warnings.append(
+                    "A feature-dataset member was uniquely matched by bare name; its parent association will not be preserved."
+                )
+            layer_operations.append({
+                "command": "layer.addData",
+                "map_key": map_key,
+                "node_key": node_key,
+                "path": str(workspace),
+                "layer": catalog_name,
+                "name": item.get("name") or catalog_name,
+                "order_path": list(item.get("order_path") or []),
+            })
+
+        groups_by_key = {
+            _required_key(item.get("node_key"), "Group"): item
+            for item in group_items
+        }
+        if len(groups_by_key) != len(group_items):
+            raise ValueError("The import plan contains duplicate group identities.")
+        for item in group_items:
+            parent_key = item.get("parent_key")
+            if parent_key is not None and parent_key not in groups_by_key:
+                raise ValueError("A nested group refers to a missing parent group.")
+        for item in layers:
+            parent_key = item.get("parent_key")
+            if parent_key is not None and parent_key not in groups_by_key:
+                raise ValueError("A layer refers to a missing or non-group parent.")
+
+        operations.append({
+            "command": "map.new",
+            "map_key": map_key,
+            "name": map_name,
+        })
+        operations.extend(sorted(
+            layer_operations,
+            key=lambda op: tuple(op["order_path"]),
+        ))
+
+        # Parents must exist before their nested groups. Stable keys, not names,
+        # carry parentage; each group's direct layer members are supplied by ID
+        # only after the corresponding add-layer commands have been validated.
+        for item in sorted(group_items, key=lambda x: (int(x.get("depth") or 0), tuple(x.get("order_path") or []))):
+            node_key = _required_key(item.get("node_key"), "Group")
+            direct_layers = [
+                _required_key(child.get("node_key"), "Layer")
+                for child in layers
+                if child.get("action") == "add_layer" and child.get("parent_key") == node_key
+            ]
+            direct_layers.sort(key=lambda key: tuple(
+                next(child.get("order_path") or [] for child in layers if child.get("node_key") == key)
+            ))
+            operations.append({
+                "command": "group.add",
+                "map_key": map_key,
+                "node_key": node_key,
+                "name": item.get("name") or "Group",
+                "parent_key": item.get("parent_key"),
+                "layer_node_keys": direct_layers,
+                "order_path": list(item.get("order_path") or []),
+            })
+
+        for item in tables:
+            if not isinstance(item, dict) or item.get("action") != "add_table":
+                raise ValueError("A ready map contains a skipped or unsupported table.")
+            node_key = _required_key(item.get("node_key"), "Table")
+            workspace, catalog_name, parent_unverified = _matched_source(item, root)
+            if parent_unverified:
+                warnings.append(
+                    "A feature-dataset table was uniquely matched by bare name; its parent association will not be preserved."
+                )
+            identity = (
+                str(workspace).casefold(),
+                catalog_name.casefold(),
+                str(item.get("source", {}).get("dataset_type") or "").casefold(),
+            )
+            if identity in seen_table_sources:
+                continue
+            seen_table_sources.add(identity)
+            table_operations.append({
+                "command": "layer.addData",
+                "map_key": map_key,
+                "node_key": node_key,
+                "path": str(workspace),
+                "layer": catalog_name,
+                "name": item.get("name") or catalog_name,
+                "project_global_table": True,
+            })
+
+    # Tables are project-global in RustGIS, so add each physical source only once.
+    operations.extend(table_operations)
+    return {
+        "schema_version": 1,
+        "strategy": "append_only",
+        "execution_enabled": False,
+        "operations": operations,
+        "warnings": sorted(set(warnings)),
+        "limitations": [
+            "This is a validated command schedule only; no RustGIS command is executed.",
+            "Map order follows the planner's deterministic order; original APRX map-tab order is not yet captured.",
+            "Group and mixed sibling drawing order still require live RustGIS validation.",
+            "Map camera/CRS, symbology, labels, visibility ranges, and layouts are not scheduled.",
+        ],
+    }
