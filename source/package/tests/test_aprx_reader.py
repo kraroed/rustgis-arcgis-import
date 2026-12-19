@@ -85,6 +85,25 @@ def test_inspect_aprx_rejects_non_zip_and_non_cim_archives(tmp_path):
         inspect_aprx(unrelated)
 
 
+
+def test_inspect_aprx_rejects_excessive_cim_nesting(tmp_path):
+    path = tmp_path / "deep.aprx"
+    nested = "[" * 140 + "0" + "]" * 140
+    payload = '{"type":"CIMProject","nested":' + nested + '}'
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("GISProject.json", payload)
+    with pytest.raises(ValueError, match="no recognized CIM"):
+        inspect_aprx(path)
+
+
+def test_inspect_aprx_rejects_xml_declarations_after_long_whitespace(tmp_path):
+    path = tmp_path / "doctype.aprx"
+    payload = (" " * 5000) + '<!DOCTYPE x [<!ENTITY e "bad">]><CIMProject>&e;</CIMProject>'
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("GISProject.xml", payload)
+    with pytest.raises(ValueError, match="no recognized CIM"):
+        inspect_aprx(path)
+
 def test_inspect_aprx_rejects_unsafe_member_path(tmp_path):
     path = tmp_path / "unsafe.aprx"
     with zipfile.ZipFile(path, "w") as archive:
