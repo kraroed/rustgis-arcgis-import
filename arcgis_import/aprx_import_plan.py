@@ -18,7 +18,7 @@ def _key(value: Any) -> str:
     return str(value or "").strip().casefold()
 
 
-def _catalog_names(value: Any) -> tuple[set[str], bool]:
+def _catalog_names(value: Any) -> tuple[list[str], bool]:
     """Return exact catalog names and whether the catalog was complete.
 
     Accepted inputs are a list/tuple/set of names or a native catalog response
@@ -29,13 +29,13 @@ def _catalog_names(value: Any) -> tuple[set[str], bool]:
         items = value.get("layers", value.get("items"))
         complete = not bool(value.get("truncated") or value.get("leftOut"))
         if not isinstance(items, (list, tuple, set)):
-            return set(), False
+            return [], False
     elif isinstance(value, (list, tuple, set)):
         items, complete = value, True
     else:
-        return set(), False
+        return [], False
 
-    names: set[str] = set()
+    names: list[str] = []
     for item in items:
         if isinstance(item, str):
             name = item
@@ -44,7 +44,7 @@ def _catalog_names(value: Any) -> tuple[set[str], bool]:
         else:
             name = None
         if isinstance(name, str) and name.strip():
-            names.add(name.strip())
+            names.append(name.strip())
     return names, complete
 
 
