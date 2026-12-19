@@ -400,7 +400,7 @@ class MainDispatchTests(unittest.TestCase):
             self.assertEqual(report["dataset_found_count"], 0)
             self.assertNotIn("MISSING_ROAD_DATA", result["report"])
 
-    def test_verify_extracted_data_does_not_guess_feature_dataset_from_bare_name(self):
+    def test_verify_extracted_data_accepts_unique_bare_name_with_feature_dataset_context(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "data.gdb").mkdir()
@@ -421,12 +421,13 @@ class MainDispatchTests(unittest.TestCase):
                 with patch.object(main.host, "progress"), patch.object(main.host, "log"):
                     result = main.handle(request)
             report = json.loads(result["report"])
-            self.assertEqual(report["status"], "partial")
-            self.assertEqual(report["dataset_found_count"], 0)
-            self.assertEqual(report["dataset_unverified_count"], 1)
+            self.assertEqual(report["status"], "verified")
+            self.assertEqual(report["dataset_found_count"], 1)
+            self.assertEqual(report["dataset_unverified_count"], 0)
             self.assertEqual(report["dataset_not_found_count"], 0)
+            self.assertEqual(report["dataset_feature_dataset_unique_name_match_count"], 1)
 
-    def test_verify_extracted_data_accepts_exact_qualified_feature_dataset_name(self):
+    def test_verify_extracted_data_does_not_treat_qualified_only_name_as_native_match(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "data.gdb").mkdir()
@@ -447,8 +448,9 @@ class MainDispatchTests(unittest.TestCase):
                 with patch.object(main.host, "progress"), patch.object(main.host, "log"):
                     result = main.handle(request)
             report = json.loads(result["report"])
-            self.assertEqual(report["status"], "verified")
-            self.assertEqual(report["dataset_found_count"], 1)
+            self.assertEqual(report["status"], "partial")
+            self.assertEqual(report["dataset_found_count"], 0)
+            self.assertEqual(report["dataset_not_found_count"], 1)
             self.assertEqual(report["dataset_unverified_count"], 0)
     def test_verify_extracted_data_caps_workspace_catalog_calls(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -551,9 +553,9 @@ class MainDispatchTests(unittest.TestCase):
                 aprx.writestr(
                     "layers/roads.json",
                     '{"type":"CIMFeatureLayer","featureTable":{"type":"CIMFeatureTable",'
-                    '"dataConnection":{"type":"CIMStandardDataConnection",'
+                    '"dataConnection":{"type":"CIMFeatureDatasetDataConnection",'
                     '"workspaceFactory":"FileGDB","workspaceConnectionString":"DATABASE=./data.gdb",'
-                    '"dataset":"Roads","datasetType":"esriDTFeatureClass"}}}',
+                    '"featureDataset":"NETWORK","dataset":"Roads","datasetType":"esriDTFeatureClass"}}}',
                 )
             (root / "project.aprx").write_bytes(aprx_bytes.getvalue())
             request = Request({
