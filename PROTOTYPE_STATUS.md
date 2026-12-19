@@ -328,3 +328,17 @@ Unified PR #5 head `e358c1c31bab8e2842f7bd77256449f1cec871c4` passed Windows, Li
 Windows artifact `17318627195` was downloaded and inspected. Outer ZIP SHA-256: `180b0a06241fb02fd1f49f3d31b3c7fb37b7f6f4d439e44cfdffd9deb2d701b7`; inner `.rgplugin` SHA-256: `dcb07854cd9ac6183e22bb156f3442a20572c74d798c30f598e311c66fd863de`. The inner package passed ZIP integrity checks, contains 20 entries, and all 15 packaged Python files compile. Manifest: ArcGIS Import `0.1.0`, minimum RustGIS `0.11.0`, `files` permission only. This is a structurally verified test artifact, **not** a fix candidate for user installation while the real-fixture failure remains unresolved.
 
 **Next required action:** configure a repository Actions secret named `ARCGIS_FIXTURES_TOKEN` with read-only access to the private fixture repository, then rerun PR #5 CI. Do not paste the token into chat. Until that run executes both private-fixture tests, the real-package extraction gate remains blocked.
+
+## Selective APRX inspection implementation and verification — 2026-12-19
+
+The user-reported failure occurred on **Inspect ArcGIS Project Package**. The adapter previously invoked full package extraction into a temporary directory, unnecessarily decompressing every FileGDB component. Inspection now uses the package inventory and full member preflight, materializes only embedded APRX files, and creates empty placeholders for the exact in-package FileGDB workspace roots. The APRX parser and graph analyzer can therefore resolve package membership without extracting or reading `.freelist`, table, index, or other FileGDB component data.
+
+The explicit **Extract** operation remains a separate full-extraction workflow using the bounded 7-Zip writer. This change does not claim that full extraction or FileGDB dataset verification has passed. The inspection summary explicitly states that empty workspace placeholders establish membership only.
+
+Archive preflight was also hardened: symlink, junction, socket, and other special-member rejection now occurs before the directory-entry fast path. This closes a case where a directory-marked link could bypass the preflight rejection. Regression coverage includes directory symlinks and junctions.
+
+**Exact PR-head CI:** [run 50511679413](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50511679413) passed Windows, Linux, and macOS on code head `34698a4c1647d9ee9b7171017e8fb6f2185995fb`. The preserved package test suite reported 58 passed and 1 warning on each platform. The synthetic selective-inspection regression passed; the private real-fixture inspection test was skipped on every platform because the unified repository's `ARCGIS_FIXTURES_TOKEN` secret is not configured. The skip is not a real-fixture pass.
+
+**Windows artifact:** PR artifact `17319865062` was downloaded and inspected. Outer ZIP SHA-256: `7267208e50eb27320923715b6391b774c7b2bca96674fe25393a6bd94fdadd12`; inner `.rgplugin` SHA-256: `fb877856b3144bedbc91c524d5e4be8e03a0bdb9338917053b4b32e727dd20c8`. ZIP integrity checks passed; the plugin contains 20 entries and all 15 Python files compile. Manifest: ArcGIS Import `0.1.0`, minimum RustGIS `0.11.0`, `files` permission only.
+
+**Still pending:** configure `ARCGIS_FIXTURES_TOKEN` with read-only access to the private fixture repository and rerun the real-fixture inspection test; user installation and desktop retest of Inspect; and separate real-fixture validation of the explicit full Extract operation. PR #5 remains draft. No runtime acceptance is claimed.
