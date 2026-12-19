@@ -11,7 +11,7 @@ from typing import Any, Iterable
 
 
 _RESOLVED = {"resolved", "resolved_inline"}
-_FILEGDB_TYPES = {"filegdb", "filegeodatabase", "esrifilegdb"}
+_FILEGDB_TYPES = {"filegdb", "filegeodatabase", "file geodatabase", "esrifilegdb"}
 
 
 def _key(value: Any) -> str:
