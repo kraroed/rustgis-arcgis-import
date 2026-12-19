@@ -161,15 +161,20 @@ def build_import_plan(
             "layers": [],
             "tables": [],
         })
+        cim_type = str(ref.get("layer_type") or "")
+        is_group = cim_type == "CIMGroupLayer"
         layer = {
             "name": ref.get("layer_name"),
-            "cim_type": ref.get("layer_type"),
+            "cim_type": cim_type,
             "order_path": list(ref.get("layer_order_path") or []),
             "depth": int(ref.get("layer_depth") or 0),
             "parent_name": None,
             "reference_status": ref.get("reference_status"),
-            "source": resource(ref.get("data_source_indexes", [])),
-            "action": "add_layer",
+            "source": (
+                {"status": "not_required", "reason": "structural_group"}
+                if is_group else resource(ref.get("data_source_indexes", []))
+            ),
+            "action": "create_group" if is_group else "add_layer",
         }
         if ref.get("parent_layer_object_path"):
             parent = next((
@@ -182,7 +187,7 @@ def build_import_plan(
             layer["parent_name"] = parent
         if ref.get("reference_status") not in _RESOLVED:
             layer["action"] = "skip_unresolved_reference"
-        elif layer["source"]["status"] != "matched":
+        elif not is_group and layer["source"]["status"] != "matched":
             layer["action"] = "skip_unverified_source"
         entry["layers"].append(layer)
 
@@ -233,8 +238,12 @@ def build_import_plan(
         counts["maps_total"] += 1
         counts[f"maps_{entry['action']}"] += 1
         for item in entry["layers"]:
-            counts["layers_total"] += 1
-            counts[f"layers_{item['action']}"] += 1
+            if item["action"] == "create_group":
+                counts["groups_total"] += 1
+                counts["groups_create_group"] += 1
+            else:
+                counts["layers_total"] += 1
+                counts[f"layers_{item['action']}"] += 1
         for item in entry["tables"]:
             counts["tables_total"] += 1
             counts[f"tables_{item['action']}"] += 1
@@ -244,7 +253,7 @@ def build_import_plan(
             counts["data_sources_feature_dataset_parent_unverified"] += 1
 
     ready = counts["maps_ready"] > 0 and not any(
-        key.startswith(("layers_skip_", "tables_skip_"))
+        key.startswith(("layers_skip_", "tables_skip_", "groups_skip_"))
         for key in counts
     )
     return {
