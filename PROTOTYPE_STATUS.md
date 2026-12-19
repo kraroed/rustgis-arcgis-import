@@ -288,3 +288,11 @@ The active native planner now carries stable local keys for maps, layer/group no
 Exact PR #5 head `d78d0a18f96225ec1847ceba888d79e9a0844cea` passed all Windows, macOS, and Linux jobs in [CI run 50458668434](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50458668434). Artifacts: Windows `17297507835`, macOS `17297887063`, Linux `17298440539`. Each outer and inner ZIP passed CRC validation; each package contains 19 entries, the root dispatcher, planner, preview manifest command, and platform converter binaries; all 14 Python sources compile.
 
 This is exact-head CI and package verification only. The command is still read-only; no RustGIS desktop installation, live FileGDB read, native group creation, transaction rollback, or conversion fidelity is verified. PR #5 remains draft and unmerged.
+
+### Stable CIM object identity and exact-head CI — 2026-12-19
+
+Planner output now includes stable local object keys derived from each CIM part and object path for maps, layers, groups, and tables. Parent references use those keys, not potentially duplicated names. Added a regression test with two same-named groups to ensure nested children remain associated with the correct group.
+
+Exact head `d78d0a18f96225ec1847ceba888d79e9a0844cea` passed all Windows, macOS, and Linux jobs in [CI run 50458668434](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50458668434). Artifacts inspected: Windows `17297507835`, macOS `17297887063`, Linux `17298440539`. All outer and inner ZIP CRC checks passed; each inner package contains 19 entries, the APRX planner, dispatcher, and preview command, and all 14 packaged Python files compile.
+
+No RustGIS desktop/runtime, FileGDB, native reconstruction, or rollback test is implied. Preview remains read-only; PR #5 remains draft and unmerged.
