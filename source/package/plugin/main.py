@@ -6,6 +6,7 @@ This deliberately does not claim to reconstruct .aprx projects yet.
 from __future__ import annotations
 
 import json
+import os
 import re
 import stat
 import tempfile
@@ -492,6 +493,17 @@ class _BoundedSevenZipWriter(py7zr.Py7zIO):
             self.stream.close()
 
 
+def _is_within_directory(root: Path, candidate: Path) -> bool:
+    """Compare resolved paths using platform-native case and separator rules."""
+    root_text = os.path.normcase(str(Path(root).resolve()))
+    candidate_text = os.path.normcase(str(Path(candidate).resolve()))
+    try:
+        return os.path.commonpath((root_text, candidate_text)) == root_text
+    except ValueError:
+        # Different Windows drives (or otherwise incomparable roots) are outside.
+        return False
+
+
 class _BoundedSevenZipWriterFactory(py7zr.WriterFactory):
     """Create safe member writers with per-file and aggregate runtime limits."""
 
@@ -517,7 +529,7 @@ class _BoundedSevenZipWriterFactory(py7zr.WriterFactory):
         relative = _safe_member_name(filename)
         target = self.root.joinpath(*relative.parts)
         parent = target.parent.resolve()
-        if parent != self.root and self.root not in parent.parents:
+        if not _is_within_directory(self.root, parent):
             raise ValueError(f"Package path escapes destination: {filename}")
         missing_parents = []
         current = target.parent
@@ -573,7 +585,7 @@ def extract_package(package: Path, destination: Path) -> dict[str, Any]:
             for info, relative in members:
                 target = root.joinpath(*relative.parts)
                 resolved_parent = target.parent.resolve()
-                if root != resolved_parent and root not in resolved_parent.parents:
+                if not _is_within_directory(root, resolved_parent):
                     raise ValueError(f"Package path escapes destination: {info.filename}")
                 target.parent.mkdir(parents=True, exist_ok=True)
                 if target.is_symlink():
