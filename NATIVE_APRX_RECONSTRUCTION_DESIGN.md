@@ -115,3 +115,8 @@ Before writing a runtime host-mutation path, update the pure plan/schedule contr
 The implementation now adds a stable transaction key to each planned map, derived from the CIM `map_key`, never the display name. The generated command schedule is schema version 2 and includes one transaction record per map with operation start/end offsets, planned state, `map.import` as the proposed commit operation, non-atomic semantics, and cleanup limited to a staging map created by that transaction. A later map failure preserves earlier successful map commits.
 
 This is still a pure schedule contract. The executor makes no host calls, the schedule remains `execution_enabled: false`, and no runtime commit state is reported as successful. New synthetic tests cover duplicate map display names and distinct stable transaction identities. Exact-head CI is pending; no test pass is claimed yet.
+
+
+## Schedule contract clarification — 2026-12-19
+
+Standalone table references may remain in the structural inventory, but the current planner/scheduler must mark resolved references as deferred with reason `native_table_add_semantics_not_verified`. They must not generate `layer.addData` operations or enter a map transaction's operation range. Unresolved or unverified references remain blocked. This reflects the explicit Phase 5 deferral above; it does not imply a native table-add capability. The schedule remains non-executing.
