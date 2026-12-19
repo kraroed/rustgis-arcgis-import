@@ -9,7 +9,7 @@ helper-protocol CI workflow was added on 2026-12-17.
 | ArcGIS Style Converter | https://github.com/kraroed/rustgis-arcgis-style-importer | 4532decc4a4f0e76c5500a4b4c1fb0cd70273645 |
 | ArcGIS Layout Converter | https://github.com/kraroed/rustgis-arcgis-layout-importer | b4e189294d6e3e7b4fa984918f0b06224c9264e9 |
 | ArcGIS Project Package Importer | https://github.com/kraroed/rustgis-arcgis-project-importer | ce4e9ccb4dafee4f9427a33eee3e4d08eb556e31 |
-| License-free APRX CIM reader | https://github.com/kraroed/rustgis-arcgis-project-importer | a23824630cb637b79552f0dbcec44060e7119c24 (standalone importer PR #2 exact tested head) |
+| License-free APRX CIM reader | https://github.com/kraroed/rustgis-arcgis-project-importer | ef864db3cc3a04a669672c001580128e867087e6 (standalone importer PR #1 exact tested head) |
 | APRX object graph and data-source analyzer | https://github.com/kraroed/rustgis-arcgis-project-importer | d94127f4faaa0ee965bf5d697b5982fb6fe5b691 (standalone importer PR #3 exact tested head) |
 
 The package importer files are vendored under `source/package/` from the
@@ -32,14 +32,14 @@ The original repositories are not modified by this project.
 
 ## APRX resolver integration pin (2026-12-19)
 
-- Standalone source: `kraroed/rustgis-arcgis-project-importer`, branch `feature/cimpath-target-classification`, exact tested head `a23824630cb637b79552f0dbcec44060e7119c24` (28 tests and real-fixture sanitized inventory in run [50450098879](https://github.com/kraroed/rustgis-arcgis-project-importer/actions/runs/50450098879)).
+- Standalone source: `kraroed/rustgis-arcgis-project-importer`, branch `feature/sanitized-real-fixture-inventory`, exact tested head `ef864db3cc3a04a669672c001580128e867087e6` (28 tests and real-fixture sanitized inventory in run [50451389253](https://github.com/kraroed/rustgis-arcgis-project-importer/actions/runs/50451389253)).
 - Unified vendored parser: `source/package/plugin/aprx_reader.py`; based on the standalone reader and adds the adapter-required `archive_member_count` field. The unified focused test asserts the contract.
-- Current unified PR #5 head `d80e27f9ab151b84fb202d2638480c7113a3ecf7`; exact-head cross-platform CI run [50450806336](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50450806336) is in progress. Do not pin a new release or call the integration accepted until that run passes and its `.rgplugin` artifact is inspected.
+- Current unified PR #5 head `993977d8174f16bf18c5e9d049d46a2f1a948795`; exact-head cross-platform CI run [50451891115](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50451891115) is pending. Do not call the integration accepted until all platform jobs pass and the `.rgplugin` artifact contains both runtime modules.
 
 
 ### Package inclusion requirement
 
-The unified runtime adapter `arcgis_import/package_import.py` dynamically loads `source/package/plugin/aprx_reader.py`. This parser file is a mandatory runtime dependency, not merely a test/source file. The first passing cross-platform package build omitted it; fix commit `67a9c0bb24a410048582c984b2f206ba692d3319` adds it to `prototype/package_plugin.py`'s required package list. The next `.rgplugin` must be inspected to verify the reader is present before installation.
+The unified runtime adapter `arcgis_import/package_import.py` dynamically loads `source/package/plugin/aprx_reader.py`. This parser file is a mandatory runtime dependency, not merely a test/source file. The first passing cross-platform package build omitted it; fix commit `67a9c0bb24a410048582c984b2f206ba692d3319` adds it to `prototype/package_plugin.py`'s required package list. A later verified Windows artifact contains the reader; the graph analyzer is now also a required runtime file. The next `.rgplugin` must be inspected to verify both modules are present before installation.
 
 
 ### APRX graph analyzer source port — 2026-12-19
