@@ -111,6 +111,32 @@ class MainDispatchTests(unittest.TestCase):
             self.assertEqual(summary["total_unresolved_cimpath_reference_count"], 0)
             self.assertNotIn("PRIVATE_LAYER_NAME", result["report"])
 
+
+    def test_inspect_ppkx_marks_unresolved_cimpath_as_partial(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            aprx_bytes = BytesIO()
+            with zipfile.ZipFile(aprx_bytes, "w") as aprx:
+                aprx.writestr(
+                    "GISProject.json",
+                    '{"type":"CIMProject","layers":["CIMPATH=Missing/Layer.json"]}',
+                )
+            package = root / "partial.ppkx"
+            with zipfile.ZipFile(package, "w") as archive:
+                archive.writestr("p30/project.aprx", aprx_bytes.getvalue())
+
+            request = Request({
+                "kind": "tool",
+                "id": "inspect-ppkx",
+                "params": {"package": str(package)},
+            })
+            with patch.object(main.host, "progress"), patch.object(main.host, "log"):
+                result = main.handle(request)
+
+            summary = json.loads(result["report"])["aprx_inspection"]
+            self.assertEqual(summary["status"], "partial")
+            self.assertEqual(summary["total_unresolved_cimpath_reference_count"], 1)
+
     def test_inspect_zip_package_remains_supported_by_unified_entry_point(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
