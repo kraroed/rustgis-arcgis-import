@@ -2,7 +2,7 @@ name: helper-protocol-ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/**', 'improvement/**', 'hardening/**']
     paths:
       - '.github/workflows/ci.yml'
       - 'main.py'
@@ -14,7 +14,7 @@ on:
       - 'tests/**'
       - 'source/package/**'
   pull_request:
-    branches: [main, hardening/ppkx-7z-runtime-extraction-limits]
+    branches: [main, hardening/ppkx-7z-runtime-extraction-limits, improvement/ppkx-inspection-coverage-report]
     paths:
       - '.github/workflows/ci.yml'
       - 'main.py'
