@@ -215,3 +215,10 @@ PR #5 head `2e6508137245dc412370e23828d64029fb234448` passed Linux, Windows, and
 
 
 The import planner distinguishes structural `CIMGroupLayer` nodes from data-bearing layers. Groups are planned for native group creation even though they have no FileGDB data source; nested children retain their parent/order relationships. Actual group creation is not yet executed. This planner correction awaits exact-head cross-platform CI.
+
+
+### Exact-head APRX import-plan build — 2026-12-19
+
+PR #5 head `9f0127f5fab28ad35340655a17365ca75bc58d8a` passed all Windows, macOS, and Linux jobs in [CI run 50457888488](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50457888488). All three platform packages were downloaded and inspected. Each outer ZIP and inner `.rgplugin` passed CRC validation; each inner package contains 19 entries, the root dispatcher, `arcgis_import/aprx_import_plan.py`, the manifest command **Preview Native APRX Import Plan**, and the matching platform's style/layout converter binaries. All 14 packaged Python files compile on inspection.
+
+This validates cross-platform CI and package structure only. No RustGIS desktop installation, command execution, live FileGDB catalog read, native map/group/layer/table reconstruction, or conversion fidelity is claimed. PR #5 remains draft and unmerged. The next step is to implement and test a transaction-safe native reconstruction executor without introducing any ArcGIS Pro, ArcPy, or Esri-license prerequisite.
