@@ -373,6 +373,15 @@ class MainDispatchTests(unittest.TestCase):
             self.assertEqual(graph["map_table_reference_status_counts"], {"resolved": 1})
             self.assertEqual(graph["total_data_connection_count"], 2)
             self.assertEqual(graph["workspace_resolution_counts"], {"inside_package": 2})
+            plan = summary["aprx_import_plan"]
+            self.assertEqual(plan["status"], "ready")
+            self.assertEqual(plan["total_map_count"], 1)
+            self.assertEqual(plan["total_layer_tree_node_count"], 2)
+            self.assertEqual(plan["total_group_layer_count"], 1)
+            self.assertEqual(plan["total_eligible_feature_layer_count"], 1)
+            self.assertEqual(plan["total_project_standalone_table_count"], 1)
+            self.assertEqual(plan["total_eligible_standalone_table_count"], 1)
+            self.assertEqual(plan["total_unsupported_or_unverified_layer_count"], 0)
             summary_text = json.dumps(summary)
             for private_value in ("PRIVATE_MAP", "PRIVATE_GROUP", "PRIVATE_ROADS", "PRIVATE_TABLE", "PRIVATE_INSPECTIONS", "data.gdb"):
                 self.assertNotIn(private_value, summary_text)
