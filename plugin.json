@@ -30,14 +30,21 @@
     {
       "id": "verify-extracted-data",
       "label": "Verify Extracted Project Data",
-      "help": "Check embedded APRX FileGDB dataset references against RustGIS's native FileGDB catalogs. This does not add layers or convert data.",
-      "params": "{\"folder\": \"existing folder where the PPKX package was extracted\"}",
+      "help": "Check embedded APRX FileGDB dataset references against RustGIS's native FileGDB catalogs in batches. This does not add layers or convert data.",
+      "params": "{\"folder\": \"existing folder where the PPKX package was extracted\", \"workspace_offset\": 0}",
       "form": [
         {
           "name": "folder",
           "label": "Extracted PPKX folder",
           "kind": "folder",
           "required": true
+        },
+        {
+          "name": "workspace_offset",
+          "label": "Workspace batch offset",
+          "help": "Start at 0 for the first batch. If the report gives a next offset, enter that value to check the next batch.",
+          "kind": "number",
+          "default": 0
         }
       ]
     }
