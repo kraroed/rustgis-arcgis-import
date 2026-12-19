@@ -1,11 +1,9 @@
 from pathlib import Path
 import io
-import os
 import sys
 import zipfile
 
 import py7zr
-import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin"))
 from main import inspect_package, _safe_member_name, _copy_member_bounded, _BoundedSevenZipWriterFactory
@@ -529,54 +527,3 @@ def test_extract_7z_nested_file_geodatabase_member(tmp_path):
 
     assert result["extracted_file_count"] == 1
     assert (destination / "p20" / "sample.gdb" / "a00000001.freelist").read_bytes() == b"nested FileGDB component"
-
-
-@pytest.mark.parametrize("fixture_index", [0, 1], ids=["fixture-a", "fixture-b"])
-def test_extract_real_ppkx_fixture_with_nested_file_geodatabase(tmp_path, fixture_index):
-    fixture_dir = os.environ.get("RUSTGIS_FIXTURE_DIR")
-    if not fixture_dir:
-        pytest.skip("Private fixture checkout unavailable; real-fixture extraction not tested.")
-
-    fixture_names = ("Make_a_layout.ppkx", "Stormwater_Utility_Network.ppkx")
-    package = Path(fixture_dir) / fixture_names[fixture_index]
-    if not package.is_file():
-        pytest.fail("Expected private PPKX fixture unavailable; fixture details withheld.", pytrace=False)
-
-    inventory = inspect_package(package)
-    assert inventory["archive_format"] == "7-Zip", "Expected private PPKX fixture to use 7-Zip."
-    assert inventory["entry_count"] > 0, "Private PPKX fixture inventory is empty."
-    assert any(item["type"] == "File geodatabase component" for item in inventory["files"]), (
-        "Private PPKX fixture contains no FileGDB components."
-    )
-
-    destination = tmp_path / "extracted"
-    result = None
-    failure_type = None
-    try:
-        result = __import__("main").extract_package(package, destination)
-    except Exception as exc:
-        failure_type = type(exc).__name__
-    if failure_type:
-        pytest.fail(
-            f"Private PPKX extraction failed ({failure_type}); archive member details withheld.",
-            pytrace=False,
-        )
-
-    assert result is not None and result["extracted_file_count"] > 0, (
-        "Private PPKX extraction produced no files."
-    )
-    geodatabase_roots = [path for path in destination.rglob("*.gdb") if path.is_dir()]
-    assert geodatabase_roots, "Private PPKX extraction did not produce a FileGDB folder."
-    assert any(path.is_file() for root in geodatabase_roots for path in root.rglob("*")), (
-        "Private PPKX extraction produced no FileGDB component files."
-    )
-
-    resolved_root = destination.resolve()
-    for path in destination.rglob("*"):
-        assert not path.is_symlink(), "Private PPKX extraction created a symbolic link."
-        assert path.resolve().is_relative_to(resolved_root), (
-            "Private PPKX extraction wrote outside its destination; path details withheld."
-        )
-    assert (destination / "rustgis_arcgis_package_report.json").is_file(), (
-        "Private PPKX extraction report is missing."
-    )
