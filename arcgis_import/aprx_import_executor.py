@@ -202,7 +202,15 @@ def build_execution_schedule(
                 and tuple((sibling.get("order_path") or [])[:-1]) == tuple((item.get("order_path") or [])[:-1])
             ]
             siblings.sort(key=lambda sibling: tuple(sibling.get("order_path") or []))
-            position = next(i for i, sibling in enumerate(siblings) if sibling.get("node_key") == node_key)
+            positions = [
+                i for i, sibling in enumerate(siblings)
+                if sibling.get("node_key") == node_key
+            ]
+            if len(positions) != 1:
+                raise ValueError(
+                    "A group is missing from, or duplicated in, its declared sibling outline."
+                )
+            position = positions[0]
             next_sibling = siblings[position + 1] if position + 1 < len(siblings) else None
             before_key = None
             if next_sibling is not None:
