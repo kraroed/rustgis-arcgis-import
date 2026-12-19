@@ -113,9 +113,53 @@ class AprxExecutionScheduleTests(unittest.TestCase):
         }
         schedule = build_execution_schedule(plan, self.root)
         parent_ops = [op for op in schedule["operations"] if op["command"] == "group.setParent"]
-        self.assertEqual(len(parent_ops), 1)
-        self.assertEqual(parent_ops[0]["group_node_key"], child)
-        self.assertEqual(parent_ops[0]["parent_node_key"], parent)
+        self.assertEqual(len(parent_ops), 2)
+        child_op = next(op for op in parent_ops if op["group_node_key"] == child)
+        self.assertEqual(child_op["parent_node_key"], parent)
+        self.assertIsNone(child_op["before_node_key"])
+
+    def test_mixed_outline_order_anchors_group_before_following_layer(self):
+        group = "groups/roads::$"
+        first = "layers/roads::$"
+        following = "layers/parcels::$"
+        plan = {
+            "strategy": "append_only", "status": "ready",
+            "requires_user_confirmation_before_execution": True,
+            "maps": [{
+                "action": "ready", "map_key": "map::$", "map_name": "Map",
+                "layers": [
+                    {"node_key": group, "parent_key": None, "name": "Roads", "action": "create_group", "depth": 0, "order_path": [0]},
+                    {"node_key": first, "parent_key": group, "name": "Roads", "action": "add_layer", "order_path": [0, 0], "workspace": "data.gdb", "source": self.matched("Roads")},
+                    {"node_key": following, "parent_key": None, "name": "Parcels", "action": "add_layer", "order_path": [1], "workspace": "data.gdb", "source": self.matched("Parcels")},
+                ],
+                "tables": [],
+            }],
+        }
+        schedule = build_execution_schedule(plan, self.root)
+        op = next(op for op in schedule["operations"] if op["command"] == "group.setParent")
+        self.assertEqual(op["group_node_key"], group)
+        self.assertIsNone(op["parent_node_key"])
+        self.assertEqual(op["before_node_key"], following)
+
+    def test_empty_next_group_is_rejected_when_order_cannot_be_anchored(self):
+        first = "groups/first::$"
+        empty = "groups/empty::$"
+        layer = "layers/roads::$"
+        plan = {
+            "strategy": "append_only", "status": "ready",
+            "requires_user_confirmation_before_execution": True,
+            "maps": [{
+                "action": "ready", "map_key": "map::$", "map_name": "Map",
+                "layers": [
+                    {"node_key": first, "parent_key": None, "name": "First", "action": "create_group", "depth": 0, "order_path": [0]},
+                    {"node_key": layer, "parent_key": first, "name": "Roads", "action": "add_layer", "order_path": [0, 0], "workspace": "data.gdb", "source": self.matched("Roads")},
+                    {"node_key": empty, "parent_key": None, "name": "Empty", "action": "create_group", "depth": 0, "order_path": [1]},
+                ],
+                "tables": [],
+            }],
+        }
+        with self.assertRaisesRegex(ValueError, "next group is empty"):
+            build_execution_schedule(plan, self.root)
 
     def test_cyclic_group_parent_relationship_is_rejected(self):
         first = "groups/first::$"
