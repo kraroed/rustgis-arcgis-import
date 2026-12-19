@@ -467,11 +467,6 @@ class MainDispatchTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "non-negative whole number"):
                         main.handle(request)
 
-if __name__ == "__main__":
-    unittest.main()
-
-
-
     def test_verify_extracted_data_reports_duplicate_dataset_names_as_ambiguous(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -510,3 +505,7 @@ if __name__ == "__main__":
             self.assertEqual(report["dataset_unverified_count"], 1)
             self.assertEqual(report["dataset_not_found_count"], 0)
             self.assertEqual(report["status"], "partial")
+
+
+if __name__ == "__main__":
+    unittest.main()
