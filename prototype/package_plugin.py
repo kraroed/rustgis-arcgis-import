@@ -49,7 +49,8 @@ def main() -> None:
     include = list(required)
     include.extend(
         path.relative_to(root).as_posix()
-        for path in sorted((root / "arcgis_import").rglob("*.py"))
+        for source_dir in (root / "arcgis_import", root / "source" / "package" / "plugin")
+        for path in sorted(source_dir.rglob("*.py"))
         if path.relative_to(root).as_posix() not in include
     )
 
