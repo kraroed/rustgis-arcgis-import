@@ -166,7 +166,7 @@ class AprxImportPlanTests(unittest.TestCase):
                 "layer_object_path": "$/groupLayerDefinition",
                 "layer_depth": 0,
                 "reference_status": "resolved",
-                "data_source_indexes": [0],
+                "data_source_indexes": [],
             },
             {
                 "map_part": "maps/main.json",
@@ -184,7 +184,11 @@ class AprxImportPlanTests(unittest.TestCase):
             },
         ]
         plan = build_import_plan(graph, {"data.gdb": ["Roads", "Inspections"]})
-        child = plan["maps"][0]["layers"][1]
+        group, child = plan["maps"][0]["layers"]
+        self.assertEqual(group["action"], "create_group")
+        self.assertEqual(group["source"]["status"], "not_required")
+        self.assertEqual(plan["counts"]["groups_create_group"], 1)
+        self.assertEqual(plan["counts"]["layers_add_layer"], 1)
         self.assertEqual(child["order_path"], [0, 2])
         self.assertEqual(child["parent_name"], "Group")
 
