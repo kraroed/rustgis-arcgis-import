@@ -107,3 +107,8 @@ The embedded APRX reader uses exact archive-root CIMPATH matching. References ar
 
 
 The APRX reader is a runtime dependency of the package adapter and must be present in the generated `.rgplugin`. Cross-platform CI passed on code head `bb2069b2a78bcc7b767bff4694876df741250d0e`, but manual artifact inspection found the reader was omitted from the package. The packager now requires it; a fresh package build and artifact inspection are pending. Do not install an earlier artifact.
+
+
+### APRX object graph and data-source inventory
+
+The current unified development branch adds a local CIM object graph with typed project/map/layout/layer/table nodes, explicit CIMPATH reference edges, and layer/table data-connection records. Relative FileGDB workspace paths are resolved only when an exact directory exists inside the extracted package; no basename matching is used. CI reports contain aggregate counts only, not names, member paths, workspace paths, connection strings, dataset names, or raw CIM. This is dependency inventory, not dataset validation: an existing FileGDB folder does not prove that a referenced feature class/table exists or is readable. Full conversion and RustGIS project reconstruction remain future milestones.
