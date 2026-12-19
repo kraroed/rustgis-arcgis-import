@@ -51,7 +51,7 @@ def build_execution_schedule(
 
     The schedule uses stable CIM keys internally. It refuses partial plans,
     missing identities, unverified sources, and paths outside the extracted
-    package. Project-level tables are deduplicated by their physical source.
+    package. Standalone tables remain explicit deferred inventory.
     """
     if not isinstance(plan, dict) or plan.get("strategy") != "append_only":
         raise ValueError("Only an append-only APRX import plan can be scheduled.")
@@ -71,7 +71,6 @@ def build_execution_schedule(
     operations: list[dict[str, Any]] = []
     warnings: list[str] = []
     seen_map_keys: set[str] = set()
-    seen_table_sources: set[tuple[str, str, str]] = set()
     deferred_resources: list[dict[str, Any]] = []
     map_transactions: list[dict[str, Any]] = []
 
