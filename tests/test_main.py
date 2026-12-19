@@ -407,9 +407,60 @@ class MainDispatchTests(unittest.TestCase):
             self.assertEqual(report["filegdb_workspace_count"], 65)
             self.assertEqual(report["workspace_catalog_read_count"], 64)
             self.assertEqual(report["workspace_catalog_skipped_count"], 1)
+            self.assertEqual(report["workspace_catalog_offset"], 0)
+            self.assertEqual(report["workspace_catalog_remaining_count"], 1)
+            self.assertEqual(report["workspace_catalog_next_offset"], 64)
             self.assertEqual(report["dataset_reference_count"], 65)
             self.assertEqual(report["dataset_unverified_count"], 1)
             self.assertEqual(report["status"], "partial")
+
+    def test_verify_extracted_data_checks_next_workspace_batch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            sources = []
+            for index in range(65):
+                workspace = f"gdb_{index:03}.gdb"
+                (root / workspace).mkdir()
+                sources.append({
+                    "workspace_factory": "FileGDB",
+                    "workspace_status": "inside_package",
+                    "resolved_workspace_relative": workspace,
+                    "dataset": f"dataset_{index}",
+                })
+            (root / "project.aprx").write_bytes(b"mocked APRX")
+            request = Request({
+                "kind": "command",
+                "id": "verify-extracted-data",
+                "params": {"folder": str(root), "workspace_offset": 64},
+            })
+            with patch.object(main, "analyze_aprx_graph", return_value={"data_sources": sources}):
+                with patch.object(main.host, "run", return_value={"count": 1, "layers": ["dataset_64"]}) as native_list:
+                    with patch.object(main.host, "progress"), patch.object(main.host, "log"):
+                        result = main.handle(request)
+            report = json.loads(result["report"])
+            self.assertEqual(native_list.call_count, 1)
+            self.assertEqual(report["workspace_catalog_offset"], 64)
+            self.assertEqual(report["workspace_catalog_read_count"], 1)
+            self.assertEqual(report["workspace_catalog_remaining_count"], 0)
+            self.assertIsNone(report["workspace_catalog_next_offset"])
+            self.assertEqual(report["dataset_found_count"], 1)
+            self.assertEqual(report["dataset_unverified_count"], 64)
+            self.assertEqual(report["status"], "partial")
+
+    def test_verify_extracted_data_rejects_invalid_workspace_batch_offsets(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "data.gdb").mkdir()
+            (root / "project.aprx").write_bytes(b"mocked APRX")
+            for invalid in (-1, 1.5, True, "not-a-number"):
+                request = Request({
+                    "kind": "command",
+                    "id": "verify-extracted-data",
+                    "params": {"folder": str(root), "workspace_offset": invalid},
+                })
+                with self.subTest(invalid=invalid):
+                    with self.assertRaisesRegex(ValueError, "non-negative whole number"):
+                        main.handle(request)
 
 if __name__ == "__main__":
     unittest.main()
