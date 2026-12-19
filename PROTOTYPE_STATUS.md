@@ -478,3 +478,8 @@ A design-only document was added at [NATIVE_APRX_RECONSTRUCTION_DESIGN.md](NATIV
 **No runtime reconstruction code was enabled or changed.** The existing `arcgis_import/aprx_import_executor.py` remains a pure schedule builder; it does not execute host commands. The user's successful extraction and FileGDB catalog verification remain the latest real-package evidence and do not establish dataset loading or project reconstruction.
 
 Current PR #5 head before this documentation-only addition was `ebf4e3754c3beed6fff8a99634da0cabb10f3bf7`; exact-head CI run [50555410372](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50555410372) was still in progress at review. The earlier run [50555205852](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50555205852) was cancelled after its platform jobs completed; private fixture checkout was skipped because the token was unavailable, so it is not private-fixture acceptance. Recheck CI for the new PR head before relying on it.
+
+
+### Design documentation synchronization — 2026-12-19
+
+The reconstruction design is linked from the repository README. The latest PR #5 head is now `55794cf0a6280c67ec64ae83d540da848e953f0f`; this commit changes documentation only. No workflow run for this exact head was visible at the time of review. Run 50555603527 is queued for the preceding documentation head `741bfc4ec70c10e89565bd41d80cbaebc54cf7a9`; it is not exact-head evidence for the README update. The preceding run 50555573758 was cancelled. Keep automated acceptance pending until a suitable exact-head run completes.
