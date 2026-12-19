@@ -140,3 +140,10 @@ The Windows `.rgplugin` test artifact was built from code head `ba16550fcaf2045c
 
 
 Latest Windows test artifact: `17295516504` from CI run [50452878790](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50452878790), built from code head `ba16550fcaf2045caa7709d58d9e277b5fb59c99`. Inner `.rgplugin` SHA-256: `15611e05b58db0fc1205316e12adfdbbec70924f8a52c7245fd03647319a847f`. All three platform jobs passed; the package was inspected and contains both APRX runtime modules, both Windows converters, the package adapter, and the `verify-extracted-data` folder-picker command. All 12 packaged Python sources compile. This remains a test build, not a release; live RustGIS desktop and real FileGDB verification remain pending.
+
+
+### Batched FileGDB verification build — 2026-12-19
+
+The verification command now supports a workspace batch offset. It checks up to 64 distinct FileGDB catalogs per invocation and returns the next offset when more remain. Each report is independent; use the returned offset for the next batch. Invalid negative, fractional, boolean, and nonnumeric offsets are rejected. Feature-dataset parent paths are not exposed by the current native catalog API, so bare-name matches for those references remain unverified.
+
+Exact PR #5 head `42a6c5d999b1d5707a2e708931e77c39391ef920` passed all three platform jobs in [run 50453347326](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50453347326). Windows artifact `17295712420` was downloaded and inspected. Outer artifact SHA-256: `fff0fed8da89763fc96a67c255ff9f4284d9db1dc80e40142eb00c3f1ed6ddf6`; inner `.rgplugin` SHA-256: `cd8b013ef75c779078fa5047d208a87219d5652ee8626f73f37200d356c80a8e`. It contains both APRX modules, the batch-enabled command and form, the package adapter, and both Windows converter binaries. All 12 packaged Python files compile. This is an installable test build, not a release; desktop installation and real FileGDB catalog validation remain pending.
