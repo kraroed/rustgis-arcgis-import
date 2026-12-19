@@ -497,3 +497,8 @@ Regression tests were added for stable transaction identity and two maps with id
 The pure APRX planner now marks resolved standalone-table references as `defer_table_import`, with reason `native_table_add_semantics_not_verified`. The schedule builder emits these as explicit `deferred_resources`; it no longer creates `layer.addData` operations for tables or includes them in map transaction operation ranges. Unresolved or unverified table references remain blocked rather than being relabelled as deferred successes. The executable schedule remains disabled and no RustGIS host mutation is performed.
 
 Regression coverage was updated to assert that table references produce no executable table operations and are retained in the deferred inventory. Cross-platform CI and exact-head review remain pending; no test pass is claimed until the current head's run completes. The next engineering gate remains validation of transaction identity/ranges followed by a fake-host adapter with deterministic failure injection. Keep PR #5 draft.
+
+
+### Planner-level table deferral regression — 2026-12-19
+
+The planner regression now verifies that a resolved standalone table is counted as `tables_defer_table_import`, carries `native_table_add_semantics_not_verified`, and does not appear as an add-table action. The executor test separately verifies that deferred references appear in `deferred_resources` and no table operation is emitted. Removed obsolete table-source deduplication logic from the non-executing scheduler. CI for the updated code head is pending; no test result is inferred from earlier runs.
