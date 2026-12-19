@@ -96,6 +96,45 @@ class AprxExecutionScheduleTests(unittest.TestCase):
         self.assertEqual(groups[1]["node_key"], child)
         self.assertEqual(groups[1]["parent_key"], parent)
 
+    def test_nested_group_emits_set_parent_by_stable_keys(self):
+        parent = "groups/parent::$"
+        child = "groups/child::$"
+        plan = {
+            "strategy": "append_only", "status": "ready",
+            "requires_user_confirmation_before_execution": True,
+            "maps": [{
+                "action": "ready", "map_key": "map::$", "map_name": "Map",
+                "layers": [
+                    {"node_key": parent, "parent_key": None, "name": "Outer", "action": "create_group", "depth": 0, "order_path": [0]},
+                    {"node_key": child, "parent_key": parent, "name": "Inner", "action": "create_group", "depth": 1, "order_path": [0, 0]},
+                ],
+                "tables": [],
+            }],
+        }
+        schedule = build_execution_schedule(plan, self.root)
+        parent_ops = [op for op in schedule["operations"] if op["command"] == "group.setParent"]
+        self.assertEqual(len(parent_ops), 1)
+        self.assertEqual(parent_ops[0]["group_node_key"], child)
+        self.assertEqual(parent_ops[0]["parent_node_key"], parent)
+
+    def test_cyclic_group_parent_relationship_is_rejected(self):
+        first = "groups/first::$"
+        second = "groups/second::$"
+        plan = {
+            "strategy": "append_only", "status": "ready",
+            "requires_user_confirmation_before_execution": True,
+            "maps": [{
+                "action": "ready", "map_key": "map::$", "map_name": "Map",
+                "layers": [
+                    {"node_key": first, "parent_key": second, "name": "First", "action": "create_group", "depth": 1, "order_path": [0, 0]},
+                    {"node_key": second, "parent_key": first, "name": "Second", "action": "create_group", "depth": 0, "order_path": [0]},
+                ],
+                "tables": [],
+            }],
+        }
+        with self.assertRaisesRegex(ValueError, "cyclic group-parent"):
+            build_execution_schedule(plan, self.root)
+
     def test_partial_plan_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "not fully ready"):
             build_execution_schedule({
