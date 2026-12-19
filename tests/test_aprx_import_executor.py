@@ -249,6 +249,38 @@ class AprxExecutionScheduleTests(unittest.TestCase):
         self.assertFalse(schedule["execution_enabled"])
         self.assertEqual(schedule["schema_version"], 2)
 
+    def test_mismatched_transaction_identity_is_rejected(self):
+        plan = {
+            "strategy": "append_only", "status": "ready",
+            "requires_user_confirmation_before_execution": True,
+            "maps": [{
+                "action": "ready", "map_key": "map::$", "map_name": "Map",
+                "transaction": {
+                    "transaction_key": "aprx-map:wrong-map::$",
+                    "scope": "single_map", "atomic": False,
+                },
+                "layers": [], "tables": [],
+            }],
+        }
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            build_execution_schedule(plan, self.root)
+
+    def test_atomic_or_wrong_scope_transaction_is_rejected(self):
+        plan = {
+            "strategy": "append_only", "status": "ready",
+            "requires_user_confirmation_before_execution": True,
+            "maps": [{
+                "action": "ready", "map_key": "map::$", "map_name": "Map",
+                "transaction": {
+                    "transaction_key": "aprx-map:map::$",
+                    "scope": "project", "atomic": True,
+                },
+                "layers": [], "tables": [],
+            }],
+        }
+        with self.assertRaisesRegex(ValueError, "single-map, non-atomic"):
+            build_execution_schedule(plan, self.root)
+
     def test_partial_plan_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "not fully ready"):
             build_execution_schedule({
