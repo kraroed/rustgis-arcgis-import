@@ -39,3 +39,11 @@ The original repositories are not modified by this project.
 ### Package inclusion requirement
 
 The unified runtime adapter `arcgis_import/package_import.py` dynamically loads `source/package/plugin/aprx_reader.py`. This parser file is a mandatory runtime dependency, not merely a test/source file. The first passing cross-platform package build omitted it; fix commit `67a9c0bb24a410048582c984b2f206ba692d3319` adds it to `prototype/package_plugin.py`'s required package list. The next `.rgplugin` must be inspected to verify the reader is present before installation.
+
+
+### APRX graph analyzer source port — 2026-12-19
+
+- Standalone source repository: `kraroed/rustgis-arcgis-project-importer`, draft PR #3, branch `feature/aprx-project-graph-inventory`, exact current head `b198c2b089a6aca9f5983d513b26afaf20de27e3`.
+- Ported files: `plugin/aprx_graph.py` → unified `source/package/plugin/aprx_graph.py`; `tests/test_aprx_graph.py` → unified `source/package/tests/test_aprx_graph.py`.
+- The unified `arcgis_import/package_import.py` loads the graph module with the shared APRX reader, aggregates `summarize_aprx_graph` output, and never persists the detailed graph. The package builder requires `source/package/plugin/aprx_graph.py` as a runtime file.
+- The unified branch adds a dispatcher regression test for an embedded CIMGISProject, map, feature layer, and in-package FileGDB workspace. CI and packaged-artifact verification are pending on the current unified head.
