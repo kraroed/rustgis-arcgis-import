@@ -262,5 +262,74 @@ class MainDispatchTests(unittest.TestCase):
             self.assertNotIn("data.gdb", result["report"])
 
 
+    def test_verify_extracted_data_uses_native_filegdb_catalog_without_leaking_names(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "commondata" / "data.gdb").mkdir(parents=True)
+            aprx_bytes = BytesIO()
+            with zipfile.ZipFile(aprx_bytes, "w") as aprx:
+                aprx.writestr("GISProject.json", '{"type":"CIMGISProject","mapDefinitions":["CIMPATH=map/main.json"]}')
+                aprx.writestr("map/main.json", '{"type":"CIMMap","layers":["CIMPATH=layers/roads.json"]}')
+                aprx.writestr(
+                    "layers/roads.json",
+                    '{"type":"CIMFeatureLayer","name":"PRIVATE_ROADS","featureTable":{'
+                    '"type":"CIMFeatureTable","dataConnection":{'
+                    '"type":"CIMStandardDataConnection","workspaceFactory":"FileGDB",'
+                    '"workspaceConnectionString":"DATABASE=./commondata/data.gdb",'
+                    '"dataset":"PRIVATE_ROADS","datasetType":"esriDTFeatureClass"}}}',
+                )
+            (root / "project.aprx").write_bytes(aprx_bytes.getvalue())
+            request = Request({
+                "kind": "command",
+                "id": "verify-extracted-data",
+                "params": {"folder": str(root)},
+            })
+            with patch.object(main.host, "run", return_value={"count": 1, "layers": ["PRIVATE_ROADS"]}) as native_list:
+                with patch.object(main.host, "progress"), patch.object(main.host, "log"):
+                    result = main.handle(request)
+
+            report = json.loads(result["report"])
+            self.assertEqual(report["status"], "verified")
+            self.assertEqual(report["filegdb_workspace_count"], 1)
+            self.assertEqual(report["workspace_catalog_read_count"], 1)
+            self.assertEqual(report["dataset_reference_count"], 1)
+            self.assertEqual(report["dataset_found_count"], 1)
+            self.assertEqual(report["dataset_not_found_count"], 0)
+            self.assertEqual(native_list.call_args.args[0], "info.fileLayers")
+            self.assertNotIn("PRIVATE_ROADS", result["report"])
+            self.assertNotIn("data.gdb", result["report"])
+
+    def test_verify_extracted_data_reports_missing_dataset_without_guessing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "data.gdb").mkdir()
+            aprx_bytes = BytesIO()
+            with zipfile.ZipFile(aprx_bytes, "w") as aprx:
+                aprx.writestr("GISProject.json", '{"type":"CIMGISProject","mapDefinitions":["CIMPATH=map/main.json"]}')
+                aprx.writestr("map/main.json", '{"type":"CIMMap","layers":["CIMPATH=layers/roads.json"]}')
+                aprx.writestr(
+                    "layers/roads.json",
+                    '{"type":"CIMFeatureLayer","featureTable":{'
+                    '"type":"CIMFeatureTable","dataConnection":{'
+                    '"type":"CIMStandardDataConnection","workspaceFactory":"FileGDB",'
+                    '"workspaceConnectionString":"DATABASE=./data.gdb",'
+                    '"dataset":"MISSING_ROAD_DATA","datasetType":"esriDTFeatureClass"}}}',
+                )
+            (root / "project.aprx").write_bytes(aprx_bytes.getvalue())
+            request = Request({
+                "kind": "command",
+                "id": "verify-extracted-data",
+                "params": {"folder": str(root)},
+            })
+            with patch.object(main.host, "run", return_value={"count": 1, "layers": ["OTHER_DATASET"]}):
+                with patch.object(main.host, "progress"), patch.object(main.host, "log"):
+                    result = main.handle(request)
+            report = json.loads(result["report"])
+            self.assertEqual(report["status"], "partial")
+            self.assertEqual(report["dataset_not_found_count"], 1)
+            self.assertEqual(report["dataset_found_count"], 0)
+            self.assertNotIn("MISSING_ROAD_DATA", result["report"])
+
+
 if __name__ == "__main__":
     unittest.main()
