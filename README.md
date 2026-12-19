@@ -257,3 +257,19 @@ The Inspect action now materializes only embedded APRX files and empty placehold
 Preflight also rejects symlink/junction directory entries before skipping directory records. Exact PR-head CI [50511679413](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50511679413) passed Windows, Linux, and macOS; synthetic selective-inspection and archive-safety tests passed. The private real-fixture inspection test was skipped because `ARCGIS_FIXTURES_TOKEN` is not configured in this repository, so the real-package gate remains open. The verified Windows test artifact is not yet desktop-tested.
 
 **User desktop test passed:** On 2026-12-19, the user ran **Inspect ArcGIS Project Package** on the previously failing `Make_a_layout.ppkx` in RustGIS and reported: `Completed — Inspected Make_a_layout.ppkx: 113 resource file(s) found.` This confirms the selective Inspect workflow works on that real package. It does not mean the 113 resources were extracted or dataset-verified. The next separate test is the explicit **Extract ArcGIS Project Package** action against the same fixture.
+
+### User desktop extraction failure and containment correction — 2026-12-19
+
+The user ran the two-input **Import ArcGIS Project Package** workflow with `Make_a_layout.ppkx` and an empty destination. It failed with:
+
+```
+Package path escapes destination: p20/make_a_layout.gdb/a00000001.gdbindexes
+```
+
+This is distinct from the already-passed selective Inspect action. The member is a nested FileGDB index component; its archive-relative path is expected to remain beneath the chosen destination. The failure occurred in the bounded 7-Zip writer's resolved-parent containment check. The exact platform-specific cause of the false rejection is not yet proven.
+
+The writer and ZIP extraction path now use a shared containment predicate based on resolved paths plus `os.path.commonpath` and `os.path.normcase`, including a fail-closed response for incomparable roots such as different Windows drives. The checks still resolve symlinks/junctions before writing and reject any candidate whose common path is not the destination root. Archive preflight, member normalization, collision checks, symlink/junction/special-member rejection, and decompression budgets are unchanged.
+
+Added a synthetic 7-Zip regression that extracts `p20/make_a_layout.gdb/a00000001.gdbindexes`. Source commit: `719d9c804c043e1d0134775060c9f7676f9517ba`; regression-test commit: `2449ff35ac8d984334800952d9380fec571e8127`. Exact-head Windows/Linux/macOS CI and Windows artifact inspection are pending. The real private fixture CI remains skipped until `ARCGIS_FIXTURES_TOKEN` is configured. Do not ask the user to retest until exact-head CI passes and the Windows artifact is inspected.
+
+The user's UI has two required inputs on **Import ArcGIS Project Package**: the `.ppkx` package and an empty destination folder. Do not instruct the user to locate a separate Extract action. The failed run is the extraction/import workflow; Inspect acceptance remains separate and passed for this fixture only.
