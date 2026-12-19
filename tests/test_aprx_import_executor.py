@@ -1,0 +1,142 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from arcgis_import.aprx_import_executor import build_execution_schedule
+
+
+class AprxExecutionScheduleTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        (self.root / "data.gdb").mkdir()
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def matched(self, name, dataset_type="esriDTFeatureClass", parent_unverified=False):
+        return {
+            "status": "matched",
+            "catalog_name": name,
+            "dataset_type": dataset_type,
+            "workspace": "data.gdb",
+            "feature_dataset_parent_unverified": parent_unverified,
+        }
+
+    def test_schedule_uses_stable_keys_for_duplicate_group_names_and_dedupes_tables(self):
+        group_a = "layers/a.json::$/group"
+        group_b = "layers/b.json::$/group"
+        layer_a = "layers/a-roads.json::$/layer"
+        layer_b = "layers/b-roads.json::$/layer"
+        table_a = "tables/inspections.json::$/table"
+        plan = {
+            "strategy": "append_only",
+            "status": "ready",
+            "requires_user_confirmation_before_execution": True,
+            "maps": [
+                {
+                    "action": "ready",
+                    "map_key": "maps/one.json::$",
+                    "map_name": "Main",
+                    "layers": [
+                        {"node_key": group_a, "parent_key": None, "name": "Group", "action": "create_group", "depth": 0, "order_path": [0]},
+                        {"node_key": layer_a, "parent_key": group_a, "name": "Roads", "action": "add_layer", "order_path": [0, 0], "workspace": "data.gdb", "source": self.matched("Roads")},
+                        {"node_key": group_b, "parent_key": None, "name": "Group", "action": "create_group", "depth": 0, "order_path": [1]},
+                        {"node_key": layer_b, "parent_key": group_b, "name": "Roads", "action": "add_layer", "order_path": [1, 0], "workspace": "data.gdb", "source": self.matched("Roads")},
+                    ],
+                    "tables": [
+                        {"node_key": table_a, "name": "Inspections", "action": "add_table", "workspace": "data.gdb", "source": self.matched("Inspections", "esriDTTable")},
+                    ],
+                },
+                {
+                    "action": "ready",
+                    "map_key": "maps/two.json::$",
+                    "map_name": "Second",
+                    "layers": [],
+                    "tables": [
+                        {"node_key": "tables/inspections-2.json::$/table", "name": "Inspections", "action": "add_table", "workspace": "data.gdb", "source": self.matched("Inspections", "esriDTTable")},
+                    ],
+                },
+            ],
+        }
+        schedule = build_execution_schedule(plan, self.root)
+        ops = schedule["operations"]
+        groups = [op for op in ops if op["command"] == "group.add"]
+        tables = [op for op in ops if op.get("project_global_table")]
+        self.assertEqual(len(groups), 2)
+        self.assertEqual([op["name"] for op in groups], ["Group", "Group"])
+        self.assertEqual(groups[0]["node_key"], group_a)
+        self.assertEqual(groups[1]["node_key"], group_b)
+        self.assertEqual(groups[0]["layer_node_keys"], [layer_a])
+        self.assertEqual(groups[1]["layer_node_keys"], [layer_b])
+        self.assertEqual(len(tables), 1)
+        self.assertEqual(tables[0]["layer"], "Inspections")
+        self.assertFalse(schedule["execution_enabled"])
+
+    def test_nested_group_parent_uses_key_not_display_name(self):
+        parent = "groups/parent::$"
+        child = "groups/child::$"
+        layer = "layers/roads::$"
+        plan = {
+            "strategy": "append_only", "status": "ready",
+            "requires_user_confirmation_before_execution": True,
+            "maps": [{
+                "action": "ready", "map_key": "map::$", "map_name": "Map",
+                "layers": [
+                    {"node_key": parent, "parent_key": None, "name": "Same", "action": "create_group", "depth": 0, "order_path": [0]},
+                    {"node_key": child, "parent_key": parent, "name": "Same", "action": "create_group", "depth": 1, "order_path": [0, 0]},
+                    {"node_key": layer, "parent_key": child, "name": "Roads", "action": "add_layer", "order_path": [0, 0, 0], "workspace": "data.gdb", "source": self.matched("Roads")},
+                ],
+                "tables": [],
+            }],
+        }
+        schedule = build_execution_schedule(plan, self.root)
+        groups = [op for op in schedule["operations"] if op["command"] == "group.add"]
+        self.assertEqual(groups[0]["node_key"], parent)
+        self.assertEqual(groups[1]["node_key"], child)
+        self.assertEqual(groups[1]["parent_key"], parent)
+
+    def test_partial_plan_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "not fully ready"):
+            build_execution_schedule({
+                "strategy": "append_only", "status": "partial",
+                "requires_user_confirmation_before_execution": True, "maps": [],
+            }, self.root)
+
+    def test_workspace_path_traversal_is_rejected(self):
+        plan = {
+            "strategy": "append_only", "status": "ready",
+            "requires_user_confirmation_before_execution": True,
+            "maps": [{
+                "action": "ready", "map_key": "map::$", "map_name": "Map",
+                "layers": [{
+                    "node_key": "layer::$", "parent_key": None, "name": "Roads",
+                    "action": "add_layer", "order_path": [0], "workspace": "../outside.gdb",
+                    "source": self.matched("Roads"),
+                }],
+                "tables": [],
+            }],
+        }
+        with self.assertRaisesRegex(ValueError, "escapes"):
+            build_execution_schedule(plan, self.root)
+
+    def test_missing_parent_group_is_rejected(self):
+        plan = {
+            "strategy": "append_only", "status": "ready",
+            "requires_user_confirmation_before_execution": True,
+            "maps": [{
+                "action": "ready", "map_key": "map::$", "map_name": "Map",
+                "layers": [{
+                    "node_key": "layer::$", "parent_key": "missing-group::$",
+                    "name": "Roads", "action": "add_layer", "order_path": [0],
+                    "workspace": "data.gdb", "source": self.matched("Roads"),
+                }],
+                "tables": [],
+            }],
+        }
+        with self.assertRaisesRegex(ValueError, "missing or non-group"):
+            build_execution_schedule(plan, self.root)
+
+
+if __name__ == "__main__":
+    unittest.main()
