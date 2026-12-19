@@ -127,6 +127,19 @@ def build_import_plan(
     layer_refs = graph.get("map_layer_references", [])
     table_refs = graph.get("map_table_references", [])
     maps: dict[tuple[str, str], dict[str, Any]] = {}
+    # Preserve reachable maps even when they contain no layer/table references.
+    for node in graph.get("nodes", []):
+        if node.get("type") != "CIMMap":
+            continue
+        key = (str(node.get("part_path") or ""), str(node.get("object_path") or ""))
+        maps[key] = {
+            "map_name": node.get("name"),
+            "map_part": key[0],
+            "map_object_path": key[1],
+            "reachable": key[0] in set(graph.get("reachable_parts", [])),
+            "layers": [],
+            "tables": [],
+        }
     for ref in layer_refs:
         key = (str(ref.get("map_part") or ""), str(ref.get("map_object_path") or ""))
         entry = maps.setdefault(key, {
