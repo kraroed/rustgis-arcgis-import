@@ -607,6 +607,14 @@ def summarize_aprx_graph(graph: dict[str, Any]) -> dict[str, Any]:
             if item.get("layer_depth", 0) > 0
         ),
         "map_table_reference_count": len(graph.get("map_table_references", [])),
+        "reachable_map_table_reference_count": sum(
+            1 for item in graph.get("map_table_references", []) if item.get("map_reachable")
+        ),
+        "reachable_map_table_resolved_reference_count": sum(
+            1 for item in graph.get("map_table_references", [])
+            if item.get("map_reachable")
+            and item.get("reference_status") in {"resolved", "resolved_inline"}
+        ),
         "map_table_resolved_reference_count": sum(
             1 for item in graph.get("map_table_references", [])
             if item.get("reference_status") in {"resolved", "resolved_inline"}
