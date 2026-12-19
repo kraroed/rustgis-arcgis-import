@@ -237,3 +237,8 @@ The import planner now retains stable local CIM identities (part plus object pat
 Exact head `d78d0a18f96225ec1847ceba888d79e9a0844cea` passed Windows, macOS, and Linux in [CI run 50458668434](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50458668434). All three artifacts were downloaded and inspected: Windows `17297507835`, macOS `17297887063`, Linux `17298440539`. Outer ZIP and inner `.rgplugin` CRC checks passed for every platform; each inner package has 19 entries, includes the planner, dispatcher and preview command, and all 14 packaged Python files compile.
 
 This remains a read-only import-plan milestone. No desktop installation, live FileGDB read, native resource creation, rollback, or fidelity claim is made. PR #5 remains draft.
+
+
+### APRX execution schedule (validation only)
+
+The importer now builds a symbolic native-command schedule from a fully ready append-only APRX plan. It validates stable CIM identities, package-contained FileGDB paths, and parent-group references; schedules data-layer additions before group construction; emits explicit `group.setParent` operations for nested groups; rejects cyclic group-parent relationships; and deduplicates project-global standalone-table sources. This is still a schedule, not a command runner: it does not invoke RustGIS mutation commands, and execution remains disabled. Group sibling/drawing order, empty-group behavior, returned native IDs, table inventory diffs, transaction rollback, and desktop runtime behavior remain unverified.
