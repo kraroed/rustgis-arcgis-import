@@ -99,3 +99,8 @@ RustGIS process plugins are not sandboxed and do not run in the web app.
 ### APRX relationship inspection
 
 The embedded APRX reader parses ZIP-contained CIM XML/JSON parts without ArcGIS Pro, ArcPy, or an Esri license. CIMPATH references are resolved against exact archive-root member paths, not guessed from filenames. The report separately counts references to parsed CIM parts, other package resources, missing targets, and invalid paths. Unsafe traversal/absolute paths and duplicate normalized archive members are rejected. The report remains aggregate-only and does not expose private names or paths. This is structural inspection, not complete project-graph reconstruction or conversion.
+
+
+### APRX relationship inspection and conversion status
+
+The embedded APRX reader uses exact archive-root CIMPATH matching. References are categorized as parsed CIM parts, other package resources, missing targets, or invalid paths. The package report is aggregate-only and omits project/item names, member paths, connection strings and raw CIM payloads. This is still inspection: it does not yet reconstruct a native RustGIS project, resolve all layer data sources, or translate layouts. The next conversion milestone is to build the project relationship graph and map supported content into RustGIS's existing `.rgis` Project/Map/Layer/Dataset/Layout schema, reusing native FileGDB readers.
