@@ -70,3 +70,8 @@ Exact code head `ba16550fcaf2045caa7709d58d9e277b5fb59c99` passed cross-platform
 ### Final packaged artifact verification — 2026-12-19
 
 CI run `50452878790` passed on code head `ba16550fcaf2045caa7709d58d9e277b5fb59c99`. Windows artifact ID `17295516504` was downloaded. Inner `.rgplugin` SHA-256: `15611e05b58db0fc1205316e12adfdbbec70924f8a52c7245fd03647319a847f`. It contains 17 entries, including `source/package/plugin/aprx_reader.py`, `source/package/plugin/aprx_graph.py`, `arcgis_import/package_import.py`, `main.py`, `plugin.json`, and both Windows converter binaries. Manifest has the `verify-extracted-data` command with a folder picker and requests only `files`. All 12 Python source files compile. No ArcPy/Esri runtime is present. This is a test artifact, not a release.
+
+
+### Batched verification command artifact — 2026-12-19
+
+Unified code head `42a6c5d999b1d5707a2e708931e77c39391ef920` passed all platform jobs in CI run `50453347326`. Windows artifact `17295712420` contains 17 entries, including both APRX runtime modules, the graph adapter, and the folder/batch-offset verification command. Outer ZIP SHA-256 `fff0fed8da89763fc96a67c255ff9f4284d9db1dc80e40142eb00c3f1ed6ddf6`; inner `.rgplugin` SHA-256 `cd8b013ef75c779078fa5047d208a87219d5652ee8626f73f37200d356c80a8e`. All 12 packaged Python files compile. The command uses only the existing `files` permission and has no ArcPy/Esri runtime dependency. This is a test artifact, not a published release; no desktop install or live catalog validation has occurred.
