@@ -411,7 +411,10 @@ class MainDispatchTests(unittest.TestCase):
             self.assertEqual(report["workspace_catalog_remaining_count"], 1)
             self.assertEqual(report["workspace_catalog_next_offset"], 64)
             self.assertEqual(report["dataset_reference_count"], 65)
-            self.assertEqual(report["dataset_unverified_count"], 1)
+            self.assertEqual(report["dataset_reference_count_in_batch"], 64)
+            self.assertEqual(report["dataset_reference_count_outside_batch"], 1)
+            self.assertEqual(report["dataset_not_found_count"], 64)
+            self.assertEqual(report["dataset_unverified_count"], 0)
             self.assertEqual(report["status"], "partial")
 
     def test_verify_extracted_data_checks_next_workspace_batch(self):
@@ -444,7 +447,9 @@ class MainDispatchTests(unittest.TestCase):
             self.assertEqual(report["workspace_catalog_remaining_count"], 0)
             self.assertIsNone(report["workspace_catalog_next_offset"])
             self.assertEqual(report["dataset_found_count"], 1)
-            self.assertEqual(report["dataset_unverified_count"], 64)
+            self.assertEqual(report["dataset_reference_count_in_batch"], 1)
+            self.assertEqual(report["dataset_reference_count_outside_batch"], 64)
+            self.assertEqual(report["dataset_unverified_count"], 0)
             self.assertEqual(report["status"], "partial")
 
     def test_verify_extracted_data_rejects_invalid_workspace_batch_offsets(self):
@@ -464,3 +469,44 @@ class MainDispatchTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+    def test_verify_extracted_data_reports_duplicate_dataset_names_as_ambiguous(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "data.gdb").mkdir()
+            aprx_bytes = BytesIO()
+            with zipfile.ZipFile(aprx_bytes, "w") as aprx:
+                aprx.writestr(
+                    "GISProject.json",
+                    '{"type":"CIMGISProject","mapDefinitions":["CIMPATH=map/main.json"]}',
+                )
+                aprx.writestr(
+                    "map/main.json",
+                    '{"type":"CIMMap","layers":["CIMPATH=layers/roads.json"]}',
+                )
+                aprx.writestr(
+                    "layers/roads.json",
+                    '{"type":"CIMFeatureLayer","featureTable":{"type":"CIMFeatureTable",'
+                    '"dataConnection":{"type":"CIMStandardDataConnection",'
+                    '"workspaceFactory":"FileGDB","workspaceConnectionString":"DATABASE=./data.gdb",'
+                    '"dataset":"Roads","datasetType":"esriDTFeatureClass"}}}',
+                )
+            (root / "project.aprx").write_bytes(aprx_bytes.getvalue())
+            request = Request({
+                "kind": "command",
+                "id": "verify-extracted-data",
+                "params": {"folder": str(root)},
+            })
+            with patch.object(main.host, "run", return_value={
+                "count": 2, "layers": ["Roads", "Roads"]
+            }):
+                with patch.object(main.host, "progress"), patch.object(main.host, "log"):
+                    result = main.handle(request)
+            report = json.loads(result["report"])
+            self.assertEqual(report["dataset_found_count"], 0)
+            self.assertEqual(report["dataset_ambiguous_count"], 1)
+            self.assertEqual(report["dataset_unverified_count"], 1)
+            self.assertEqual(report["dataset_not_found_count"], 0)
+            self.assertEqual(report["status"], "partial")
