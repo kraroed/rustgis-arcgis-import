@@ -213,5 +213,54 @@ class MainDispatchTests(unittest.TestCase):
             self.assertTrue(destination.is_file())
 
 
+    def test_inspect_ppkx_includes_aprx_object_graph_and_filegdb_inventory(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            aprx_bytes = BytesIO()
+            with zipfile.ZipFile(aprx_bytes, "w") as aprx:
+                aprx.writestr(
+                    "GISProject.json",
+                    '{"type":"CIMGISProject","mapDefinitions":["CIMPATH=map/main.json"]}',
+                )
+                aprx.writestr(
+                    "map/main.json",
+                    '{"type":"CIMMap","layers":["CIMPATH=layers/roads.json"]}',
+                )
+                aprx.writestr(
+                    "layers/roads.json",
+                    '{"type":"CIMFeatureLayer","name":"PRIVATE_ROADS","featureTable":{'
+                    '"type":"CIMFeatureTable","dataConnection":{'
+                    '"type":"CIMStandardDataConnection","workspaceFactory":"FileGDB",'
+                    '"workspaceConnectionString":"DATABASE=./commondata/data.gdb",'
+                    '"dataset":"PRIVATE_ROADS","datasetType":"esriDTFeatureClass"}}}',
+                )
+            package = root / "graph.ppkx"
+            with zipfile.ZipFile(package, "w") as archive:
+                archive.writestr("p30/project.aprx", aprx_bytes.getvalue())
+                archive.writestr("commondata/data.gdb/a00000001.gdbtable", b"synthetic")
+            request = Request({
+                "kind": "tool",
+                "id": "inspect-ppkx",
+                "params": {"package": str(package)},
+            })
+            with patch.object(main.host, "progress"), patch.object(main.host, "log"):
+                result = main.handle(request)
+
+            report = json.loads(result["report"])
+            summary = report["aprx_inspection"]
+            graph = summary["aprx_graph"]
+            self.assertEqual(summary["status"], "inspected")
+            self.assertEqual(graph["project_count"], 1)
+            self.assertTrue(graph["all_projects_analyzed"])
+            self.assertEqual(graph["total_project_object_count"], 1)
+            self.assertEqual(graph["total_map_object_count"], 1)
+            self.assertEqual(graph["total_layer_object_count"], 1)
+            self.assertEqual(graph["total_cimpath_cim_part_edge_count"], 2)
+            self.assertEqual(graph["total_data_connection_count"], 1)
+            self.assertEqual(graph["workspace_resolution_counts"], {"inside_package": 1})
+            self.assertNotIn("PRIVATE_ROADS", result["report"])
+            self.assertNotIn("data.gdb", result["report"])
+
+
 if __name__ == "__main__":
     unittest.main()
