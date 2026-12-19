@@ -216,7 +216,7 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
     not_found = 0
     unverified = missing_dataset_names + unresolved_workspaces
     catalog_failed = 0
-    catalog_truncated = 0
+    catalog_truncated_workspaces: set[str] = set()
     for key, catalog in catalog_results.items():
         if catalog is None:
             catalog_failed += 1
@@ -230,23 +230,36 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
             for name in catalog.get("layers", [])
             if isinstance(name, str)
         }
-        candidates = {dataset.replace("\\", "/").strip("/").casefold()}
+        dataset_key = dataset.replace("\\", "/").strip("/").casefold()
         if feature_dataset:
-            candidates.add(
+            qualified_key = (
                 f"{feature_dataset.replace('\\', '/').strip('/')}/"
                 f"{dataset.replace('\\', '/').strip('/')}".casefold()
             )
-        if candidates & layer_names:
+            if qualified_key in layer_names:
+                found += 1
+            elif dataset_key in layer_names:
+                # info.fileLayers lists catalog names, not their parent feature dataset.
+                # A bare-name match cannot prove that the referenced feature dataset is correct.
+                unverified += 1
+            elif int(catalog.get("leftOut") or 0) > 0:
+                catalog_truncated_workspaces.add(workspace_key)
+                unverified += 1
+            else:
+                not_found += 1
+        elif dataset_key in layer_names:
             found += 1
         elif int(catalog.get("leftOut") or 0) > 0:
-            catalog_truncated += 1
+            catalog_truncated_workspaces.add(workspace_key)
             unverified += 1
         else:
             not_found += 1
 
     total_references = len(references)
-    if unsupported_aprx or unresolved_workspaces or non_filegdb_connections or missing_dataset_names or catalog_failed or catalog_truncated or not_found:
+    if unsupported_aprx or unresolved_workspaces or non_filegdb_connections or missing_dataset_names or catalog_failed or catalog_truncated_workspaces or not_found or unverified:
         status = "partial"
+    elif total_references == 0:
+        status = "no_filegdb_references"
     else:
         status = "verified"
     report = {
@@ -257,16 +270,16 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
         "filegdb_workspace_count": len(workspaces),
         "workspace_catalog_read_count": len(workspaces) - catalog_failed,
         "workspace_catalog_failed_count": catalog_failed,
-        "unresolved_filegdb_workspace_count": unresolved_workspaces,
+        "unresolved_filegdb_connection_count": unresolved_workspaces,
         "dataset_reference_count": total_references + unresolved_workspaces + missing_dataset_names,
         "resolved_workspace_dataset_reference_count": total_references,
         "dataset_found_count": found,
         "dataset_not_found_count": not_found,
         "dataset_unverified_count": unverified,
         "dataset_name_missing_count": missing_dataset_names,
-        "catalog_truncated_workspace_count": catalog_truncated,
+        "catalog_truncated_workspace_count": len(catalog_truncated_workspaces),
         "non_filegdb_connection_count": non_filegdb_connections,
-        "verification_method": "RustGIS info.fileLayers native FileGDB catalog reader",
+        "verification_method": "RustGIS info.fileLayers (native FileGDB reader with supported GDAL fallback)",
         "privacy": {
             "project_names_included": False,
             "workspace_paths_included": False,
@@ -278,6 +291,7 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
             "This verifies catalog names only; it does not load or convert datasets into map layers.",
             "Non-FileGDB connections are counted but not validated by this command.",
             "A catalog truncated by the native reader is reported as unverified, not missing.",
+            "The catalog command does not expose feature-dataset parent paths; a bare dataset-name match under a feature dataset is unverified unless a qualified name is returned.",
         ],
     }
     host.log(
