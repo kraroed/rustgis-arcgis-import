@@ -194,6 +194,56 @@ class AprxExecutionScheduleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cyclic group-parent"):
             build_execution_schedule(plan, self.root)
 
+    def test_schedule_has_per_map_transaction_ranges_and_partial_commit_semantics(self):
+        plan = {
+            "strategy": "append_only", "status": "ready",
+            "requires_user_confirmation_before_execution": True,
+            "maps": [
+                {
+                    "action": "ready", "map_key": "maps/one::$", "map_name": "Duplicate",
+                    "transaction": {
+                        "transaction_key": "aprx-map:maps/one::$",
+                        "scope": "single_map", "commit_state": "not_started", "atomic": False,
+                    },
+                    "layers": [], "tables": [],
+                },
+                {
+                    "action": "ready", "map_key": "maps/two::$", "map_name": "Duplicate",
+                    "transaction": {
+                        "transaction_key": "aprx-map:maps/two::$",
+                        "scope": "single_map", "commit_state": "not_started", "atomic": False,
+                    },
+                    "layers": [], "tables": [],
+                },
+            ],
+        }
+        schedule = build_execution_schedule(plan, self.root)
+        transactions = schedule["transactions"]
+        self.assertEqual(len(transactions), 2)
+        self.assertNotEqual(
+            transactions[0]["transaction_key"],
+            transactions[1]["transaction_key"],
+        )
+        self.assertEqual(
+            [item["map_key"] for item in transactions],
+            ["maps/one::$", "maps/two::$"],
+        )
+        self.assertEqual(
+            [item["state"] for item in transactions],
+            ["planned", "planned"],
+        )
+        self.assertEqual(
+            [item["commit_operation"] for item in transactions],
+            ["map.import", "map.import"],
+        )
+        self.assertTrue(all(item["atomic"] is False for item in transactions))
+        self.assertEqual(transactions[0]["operation_start"], 0)
+        self.assertEqual(transactions[0]["operation_end"], 1)
+        self.assertEqual(transactions[1]["operation_start"], 1)
+        self.assertEqual(transactions[1]["operation_end"], 2)
+        self.assertFalse(schedule["execution_enabled"])
+        self.assertEqual(schedule["schema_version"], 2)
+
     def test_partial_plan_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "not fully ready"):
             build_execution_schedule({
