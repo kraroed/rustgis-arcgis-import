@@ -395,3 +395,19 @@ Added exact regression cases for `esriinfo/thumbnail/thumbnail.png` in both 7-Zi
 - Private real-fixture CI remains unavailable until `ARCGIS_FIXTURES_TOKEN` is configured.
 
 Do not infer extraction success from the synthetic tests alone. The next user acceptance gate remains installation of the new verified Windows artifact, followed by the same two-input Import workflow using `Make_a_layout.ppkx` and a newly empty destination. If extraction succeeds, inspect the output tree and then verify FileGDB dataset readability separately. Full project reconstruction and fidelity remain unaccepted.
+
+
+## Follow-up containment regression CI and Windows artifact — 2026-12-19
+
+The exact regression-test commit `7dbdfdc79088bc186fdb8ffe6a82094b511541a3` passed all three platform jobs in [CI run 50516605595](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50516605595).
+
+- Windows preserved package importer tests: **61 passed, 1 expected duplicate-member warning**.
+- Windows unified plugin foundation: **50 passed, 1 skipped** (private real-PPKX inspection unavailable).
+- Windows helper protocol: 13 tests ran; five POSIX-only fixture tests skipped, while Windows process-tree timeout/termination tests passed.
+- Windows style/layout converter builds, helper protocol, package importer, plugin foundation, and `.rgplugin` packaging all succeeded.
+- Linux and macOS jobs also passed; their platform-specific helper skips are expected.
+- The private fixture checkout was skipped on every platform because `ARCGIS_FIXTURES_TOKEN` is unset. This is not real-fixture acceptance.
+
+Downloaded and inspected Windows artifact `17320853753`. Outer ZIP SHA-256: `ed31c6470cc48416d7ceaf2853693896b17eb891bc842a59a9eee8c48230636e`; inner `.rgplugin` SHA-256: `d1126d0029c48cbdddc09948b290823ccaebe88770949e12d61a49254474e93b`. Both ZIP integrity checks passed. The inner plugin has 20 entries; all 15 Python modules compile. Manifest: ArcGIS Import `0.1.0`, minimum RustGIS `0.11.0`, process ABI 1, permission `files` only.
+
+This is CI and package-structure acceptance, not desktop installation, real PPKX extraction, FileGDB readability, native project reconstruction, or fidelity validation. The artifact is ready for the user's targeted Windows retest. The next criterion is successful extraction of `Make_a_layout.ppkx` through the same two-input **Import ArcGIS Project Package** action into a new empty destination. If it succeeds, inspect the extracted tree and separately run **Verify Extracted Project Data**. PR #5 remains draft.
