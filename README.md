@@ -222,3 +222,10 @@ The import planner distinguishes structural `CIMGroupLayer` nodes from data-bear
 PR #5 head `9f0127f5fab28ad35340655a17365ca75bc58d8a` passed all Windows, macOS, and Linux jobs in [CI run 50457888488](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50457888488). All three platform packages were downloaded and inspected. Each outer ZIP and inner `.rgplugin` passed CRC validation; each inner package contains 19 entries, the root dispatcher, `arcgis_import/aprx_import_plan.py`, the manifest command **Preview Native APRX Import Plan**, and the matching platform's style/layout converter binaries. All 14 packaged Python files compile on inspection.
 
 This validates cross-platform CI and package structure only. No RustGIS desktop installation, command execution, live FileGDB catalog read, native map/group/layer/table reconstruction, or conversion fidelity is claimed. PR #5 remains draft and unmerged. The next step is to implement and test a transaction-safe native reconstruction executor without introducing any ArcGIS Pro, ArcPy, or Esri-license prerequisite.
+
+
+### Stable CIM identities for nested group planning — 2026-12-19
+
+The native import plan now carries stable internal object keys for each map, layer/group, table, and parent-group reference, built from the CIM part path and object path rather than display names. This is necessary because duplicate group names are valid and must not cause a child layer to be attached to the wrong parent. The preview remains aggregate-only; these internal keys are not exposed in the report.
+
+Exact PR #5 head `d78d0a18f96225ec1847ceba888d79e9a0844cea` passed Windows, macOS, and Linux in [CI run 50458668434](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50458668434). All three platform artifacts were inspected: Windows `17297507835`, macOS `17297887063`, Linux `17298440539`. Each outer ZIP and inner `.rgplugin` passed CRC validation, contains 19 entries including the planner and preview command, and has all 14 packaged Python files compile. This validates the read-only planner and package structure only; no native reconstruction or desktop runtime acceptance is claimed.
