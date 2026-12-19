@@ -182,3 +182,12 @@ Current draft PR #5 head ef5d179f9521dcab5500ecb3f079deba8d74024e passed Windows
 The graph now preserves ordered map-layer references, nested group/subtype hierarchy, parent relationships, map-owned standalone tables and source indexes. Corrected private fixture results: 12/12 and 72/72 map-layer references resolved; fixture 2 also has 14/14 map-owned standalone-table references resolved. Latest upstream RustGIS main adds a 512-entry FileGDB catalog cap with a leftOut count; the verifier detects this and treats affected references as unverified rather than missing.
 
 This is an installable test artifact, not a published release. No RustGIS desktop installation, live native catalog verification, map reconstruction, or conversion fidelity is claimed. Keep PR #5 draft; no merge or release without explicit approval.
+
+
+### Current integrated APRX relationship report build — 2026-12-19
+
+The package adapter now exposes aggregate top-level/nested map-layer counts, map-owned standalone-table counts, reachability, and resolved/unresolved statuses in Inspect/Extract reports. Names, paths, dataset names, connection strings and raw CIM remain excluded. Real-fixture evidence: fixture 1 has 12/12 map-layer references resolved; fixture 2 has 72/72 map-layer references (26 top-level + 46 nested) and 14/14 map-owned standalone-table references resolved.
+
+Unified code head 4254d297cfe9a11ad614e7e5129122da17edf733 passed Windows/Linux/macOS in run 50455195467. Each platform ran 13 helper-protocol tests and 25 unified plugin tests. Windows artifact 17296348265 was inspected: outer ZIP SHA-256 471d1a813fab2c9210f5f93580a10864d60baa8b9d6e30fbfafd1b4d277ef67a; inner .rgplugin SHA-256 b47941817bb73bca3da6b3c3ef31f39e01916e6263fdedc8d04228e3254809aa. It contains both APRX modules, the aggregate adapter, batch/ambiguity-aware verifier and Windows converter binaries; all packaged Python files compile. This is a test build, not a published release. No desktop install, live FileGDB read, map reconstruction or conversion fidelity is claimed.
+
+Next: native append-only map/layer/table reconstruction using RustGIS v0.11.0 APIs, followed by desktop acceptance. The PR remains draft and unmerged.
