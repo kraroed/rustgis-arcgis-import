@@ -28,7 +28,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: arcgis-import-${{ github.ref }}
+  group: arcgis-import-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
