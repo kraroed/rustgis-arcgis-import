@@ -119,3 +119,8 @@ The pinned preserved package-importer source revision remains unchanged. The uni
 The vendored snapshot `source/package/plugin/main.py` has one documented local security hardening delta: `_preflight_members` rejects symlink/junction directory entries and special members before the directory-entry skip path. `source/package/tests/test_package.py` contains synthetic regression coverage for nested FileGDB member extraction and directory-link rejection. Unified adapter tests exercise selective APRX inspection and discover private fixture files without embedding their names in public source.
 
 These changes do not introduce ArcGIS Pro, ArcPy, or an Esri runtime dependency. They do not establish full Extract acceptance or FileGDB dataset verification.
+
+
+### Native APRX reconstruction design (2026-12-19)
+
+Added `NATIVE_APRX_RECONSTRUCTION_DESIGN.md` as a design artifact based on the published RustGIS v0.11.0 command/API audit recorded in the suite's `NATIVE_CAPABILITY_AUDIT.md`. This document does not import or vendor new runtime code and does not alter the pinned APRX reader/graph source revisions. Runtime host mutations remain disabled pending pure-plan, fake-host lifecycle, fault-injection, and desktop acceptance gates.
