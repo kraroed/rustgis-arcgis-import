@@ -47,6 +47,27 @@
           "default": 0
         }
       ]
+    },
+    {
+      "id": "preview-aprx-import-plan",
+      "label": "Preview Native APRX Import Plan",
+      "help": "Build a read-only, append-only preview of which APRX maps, layers, and tables can be matched to the extracted package's FileGDB datasets. This does not add data or modify the current project.",
+      "params": "{\"folder\":\"existing folder where the PPKX package was extracted\",\"workspace_offset\":0}",
+      "form": [
+        {
+          "name": "folder",
+          "label": "Extracted PPKX folder",
+          "kind": "folder",
+          "required": true
+        },
+        {
+          "name": "workspace_offset",
+          "label": "Workspace batch offset",
+          "help": "Start at 0. If the report gives a next offset, enter that value to preview the next batch.",
+          "kind": "number",
+          "default": 0
+        }
+      ]
     }
   ],
   "tools": [
@@ -159,7 +180,8 @@
         "items": [
           "tool:inspect-ppkx",
           "tool:extract-ppkx",
-          "verify-extracted-data"
+          "verify-extracted-data",
+          "preview-aprx-import-plan"
         ]
       },
       {
