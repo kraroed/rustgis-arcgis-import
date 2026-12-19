@@ -120,3 +120,6 @@ This is still a pure schedule contract. The executor makes no host calls, the sc
 ## Schedule contract clarification — 2026-12-19
 
 Standalone table references may remain in the structural inventory, but the current planner/scheduler must mark resolved references as deferred with reason `native_table_add_semantics_not_verified`. They must not generate `layer.addData` operations or enter a map transaction's operation range. Unresolved or unverified references remain blocked. This reflects the explicit Phase 5 deferral above; it does not imply a native table-add capability. The schedule remains non-executing.
+
+
+The planner regression also asserts the explicit deferred action/reason in its plan counts and table inventory; the scheduler regression asserts that deferred entries are emitted separately and produce no host command. This is contract coverage only, not a native table-import implementation.
