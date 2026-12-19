@@ -69,8 +69,13 @@ class AprxExecutionScheduleTests(unittest.TestCase):
         self.assertEqual(groups[1]["node_key"], group_b)
         self.assertEqual(groups[0]["layer_node_keys"], [layer_a])
         self.assertEqual(groups[1]["layer_node_keys"], [layer_b])
-        self.assertEqual(len(tables), 1)
-        self.assertEqual(tables[0]["layer"], "Inspections")
+        self.assertEqual(len(tables), 0)
+        self.assertEqual(len(schedule["deferred_resources"]), 2)
+        self.assertTrue(all(
+            item["resource_type"] == "standalone_table"
+            and item["reason"] == "native_table_add_semantics_not_verified"
+            for item in schedule["deferred_resources"]
+        ))
         self.assertFalse(schedule["execution_enabled"])
 
     def test_nested_group_parent_uses_key_not_display_name(self):
