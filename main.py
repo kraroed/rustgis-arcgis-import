@@ -11,7 +11,9 @@ from typing import Any
 from rustgis_plugin import Request, host, serve
 
 from arcgis_import.helpers import invoke_helper
-from arcgis_import.package_import import extract_package, inspect_package
+from arcgis_import.package_import import (
+    extract_package, inspect_package, inspect_package_aprx, inspect_extracted_aprx,
+)
 from arcgis_import.reports import conversion_report, utc_now
 from arcgis_import.validation import (
     require_empty_destination,
@@ -94,6 +96,7 @@ def _inspect_package(req: Request) -> dict[str, Any]:
     package = _package_path(req)
     host.progress(f"Inspecting {package.name}…")
     report = inspect_package(package)
+    report["aprx_inspection"] = inspect_package_aprx(package)
     report["workflow_status"] = "inspected"
     report["conversion_status"] = "not_started"
     host.log(f"Inspected {package.name}: {report['entry_count']} resource file(s) found.")
@@ -109,6 +112,7 @@ def _extract_package(req: Request) -> dict[str, Any]:
     except Exception:
         shutil.rmtree(destination, ignore_errors=True)
         raise
+    report["aprx_inspection"] = inspect_extracted_aprx(destination)
     report["workflow_status"] = "resources_extracted"
     report["converted_resource_count"] = 0
     report["project_reconstructed"] = False
@@ -135,11 +139,11 @@ def _support_summary() -> dict[str, Any]:
             "notes": "Supported page, map-frame, text, graphic, legend and scale elements are converted; unsupported CIM elements are reported.",
         },
         ".ppkx": {
-            "status": "inspection_and_extraction",
-            "workflow": "Inspect or safely extract package resources",
-            "notes": "The .aprx project is not reconstructed and extracted resources are not all automatically converted yet.",
+            "status": "resource_and_aprx_structure_inspection",
+            "workflow": "Inspect APRX CIM structure or safely extract package resources",
+            "notes": "The license-free reader reports maps, layouts, layer objects, tables, and CIM references. It does not yet reconstruct the project or convert every contained resource.",
         },
-        ".aprx": {"status": "not_yet_supported", "notes": "Project reconstruction remains a later migration stage."},
+        ".aprx": {"status": "embedded_structure_inspection_only", "notes": "Standalone APRX import and full project reconstruction remain future work."},
         ".mxd": {"status": "not_yet_supported", "notes": "ArcMap document migration remains a later migration stage."},
         ".lyr/.lyrx": {"status": "not_yet_supported", "notes": "Layer-file migration is not yet integrated."},
         ".gdb": {
