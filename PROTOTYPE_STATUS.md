@@ -296,3 +296,8 @@ Planner output now includes stable local object keys derived from each CIM part 
 Exact head `d78d0a18f96225ec1847ceba888d79e9a0844cea` passed all Windows, macOS, and Linux jobs in [CI run 50458668434](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50458668434). Artifacts inspected: Windows `17297507835`, macOS `17297887063`, Linux `17298440539`. All outer and inner ZIP CRC checks passed; each inner package contains 19 entries, the APRX planner, dispatcher, and preview command, and all 14 packaged Python files compile.
 
 No RustGIS desktop/runtime, FileGDB, native reconstruction, or rollback test is implied. Preview remains read-only; PR #5 remains draft and unmerged.
+
+
+### Nested group schedule correction — 2026-12-19
+
+The validation-only APRX schedule now emits symbolic `group.setParent` operations after all `group.add` operations, using stable CIM node keys rather than display names. It also rejects cyclic group-parent relationships before producing a schedule. Two focused regression tests cover nested parent mapping and cycle rejection. The schedule remains non-executing (`execution_enabled: false`); no RustGIS commands are called. Mixed sibling order, empty groups, runtime ID resolution, inventory-diff behavior, table cleanup, rollback, and desktop validation remain open. Exact-head cross-platform CI must pass before this change is considered validated.
