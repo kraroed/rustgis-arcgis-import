@@ -1,0 +1,235 @@
+"""Conservative APRX-to-RustGIS import planning.
+
+This module turns the internal APRX graph into a deterministic, non-destructive
+plan. It does not call RustGIS, load data, or claim that a dataset is readable.
+Only exact dataset-name matches from a supplied native catalog are accepted.
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+from typing import Any, Iterable
+
+
+_RESOLVED = {"resolved", "resolved_inline"}
+_FILEGDB_TYPES = {"filegdb", "filegeodatabase", "esrifilegdb"}
+
+
+def _key(value: Any) -> str:
+    return str(value or "").strip().casefold()
+
+
+def _catalog_names(value: Any) -> tuple[set[str], bool]:
+    """Return exact catalog names and whether the catalog was complete.
+
+    Accepted inputs are a list/tuple/set of names or a native catalog response
+    with a 'layers'/'items' collection and optional truncation metadata.
+    Unknown response shapes are deliberately treated as incomplete.
+    """
+    if isinstance(value, dict):
+        items = value.get("layers", value.get("items"))
+        complete = not bool(value.get("truncated") or value.get("leftOut"))
+        if not isinstance(items, (list, tuple, set)):
+            return set(), False
+    elif isinstance(value, (list, tuple, set)):
+        items, complete = value, True
+    else:
+        return set(), False
+
+    names: set[str] = set()
+    for item in items:
+        if isinstance(item, str):
+            name = item
+        elif isinstance(item, dict):
+            name = item.get("name") or item.get("dataset") or item.get("layer")
+        else:
+            name = None
+        if isinstance(name, str) and name.strip():
+            names.add(name.strip())
+    return names, complete
+
+
+def _match_source(source: dict[str, Any], catalogs: dict[str, Any]) -> dict[str, Any]:
+    factory = _key(source.get("workspace_factory"))
+    if factory not in _FILEGDB_TYPES:
+        return {"status": "unsupported_workspace", "reason": "non_filegdb_source"}
+    if source.get("workspace_status") != "inside_package":
+        return {
+            "status": "unverified",
+            "reason": str(source.get("workspace_status") or "workspace_unresolved"),
+        }
+
+    workspace = str(source.get("resolved_workspace_relative") or "")
+    if not workspace or workspace not in catalogs:
+        return {"status": "unverified", "reason": "workspace_catalog_not_supplied"}
+
+    names, complete = _catalog_names(catalogs[workspace])
+    if not complete:
+        return {"status": "unverified", "reason": "catalog_incomplete"}
+
+    dataset = str(source.get("dataset") or "").strip()
+    if not dataset:
+        return {"status": "unverified", "reason": "dataset_name_missing"}
+
+    # A catalog may return a qualified feature-dataset path. Never collapse it
+    # to a basename: feature-dataset context must be verified exactly.
+    feature_dataset = str(source.get("feature_dataset") or "").strip()
+    if feature_dataset:
+        qualified = f"{feature_dataset}/{dataset}"
+        matches = [name for name in names if _key(name) == _key(qualified)]
+        if len(matches) == 1:
+            return {"status": "matched", "catalog_name": matches[0]}
+        return {
+            "status": "unverified",
+            "reason": "feature_dataset_context_not_exposed",
+        }
+
+    matches = [name for name in names if _key(name) == _key(dataset)]
+    if len(matches) == 1:
+        return {"status": "matched", "catalog_name": matches[0]}
+    if len(matches) > 1:
+        return {"status": "ambiguous", "reason": "duplicate_catalog_names"}
+    return {"status": "missing", "reason": "exact_dataset_name_not_found"}
+
+
+def build_import_plan(
+    graph: dict[str, Any],
+    workspace_catalogs: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build an append-only map/layer/table plan from a parsed APRX graph.
+
+    workspace_catalogs maps each exact package-relative .gdb directory to a
+    native RustGIS FileGDB catalog result. Without catalogs, all data sources
+    remain unverified. The returned structure is local conversion data and
+    must not be uploaded to sanitized CI artifacts.
+    """
+    catalogs = workspace_catalogs or {}
+    sources = graph.get("data_sources", [])
+    source_results = [_match_source(item, catalogs) for item in sources]
+
+    def resource(data_source_indexes: Iterable[int]) -> dict[str, Any]:
+        indexes = list(data_source_indexes or [])
+        if not indexes:
+            return {"status": "unverified", "reason": "no_data_connection"}
+        if len(indexes) != 1:
+            return {"status": "unverified", "reason": "multiple_data_connections"}
+        index = indexes[0]
+        if not isinstance(index, int) or index < 0 or index >= len(sources):
+            return {"status": "unverified", "reason": "invalid_data_source_index"}
+        source = sources[index]
+        result = dict(source_results[index])
+        result["source_index"] = index
+        result["dataset_type"] = source.get("dataset_type")
+        result["dataset_name"] = source.get("dataset")
+        result["workspace"] = source.get("resolved_workspace_relative")
+        return result
+
+    layer_refs = graph.get("map_layer_references", [])
+    table_refs = graph.get("map_table_references", [])
+    maps: dict[tuple[str, str], dict[str, Any]] = {}
+    for ref in layer_refs:
+        key = (str(ref.get("map_part") or ""), str(ref.get("map_object_path") or ""))
+        entry = maps.setdefault(key, {
+            "map_name": ref.get("map_name"),
+            "map_part": key[0],
+            "map_object_path": key[1],
+            "reachable": bool(ref.get("map_reachable")),
+            "layers": [],
+            "tables": [],
+        })
+        layer = {
+            "name": ref.get("layer_name"),
+            "cim_type": ref.get("layer_type"),
+            "order_path": list(ref.get("layer_order_path") or []),
+            "depth": int(ref.get("layer_depth") or 0),
+            "parent_name": None,
+            "reference_status": ref.get("reference_status"),
+            "source": resource(ref.get("data_source_indexes", [])),
+            "action": "add_layer",
+        }
+        if ref.get("parent_layer_object_path"):
+            parent = next((
+                candidate.get("layer_name") for candidate in layer_refs
+                if candidate.get("map_part") == ref.get("map_part")
+                               and candidate.get("map_object_path") == ref.get("map_object_path")
+                               and candidate.get("layer_part") == ref.get("parent_layer_part")
+                               and candidate.get("layer_object_path") == ref.get("parent_layer_object_path")
+            ), None)
+            layer["parent_name"] = parent
+        if ref.get("reference_status") not in _RESOLVED:
+            layer["action"] = "skip_unresolved_reference"
+        elif layer["source"]["status"] != "matched":
+            layer["action"] = "skip_unverified_source"
+        entry["layers"].append(layer)
+
+    for ref in table_refs:
+        key = (str(ref.get("map_part") or ""), str(ref.get("map_object_path") or ""))
+        entry = maps.setdefault(key, {
+            "map_name": ref.get("map_name"),
+            "map_part": key[0],
+            "map_object_path": key[1],
+            "reachable": bool(ref.get("map_reachable")),
+            "layers": [],
+            "tables": [],
+        })
+        table = {
+            "name": ref.get("table_name"),
+            "order": ref.get("table_order"),
+            "reference_status": ref.get("reference_status"),
+            "source": resource(ref.get("data_source_indexes", [])),
+            "action": "add_table",
+        }
+        if ref.get("reference_status") not in _RESOLVED:
+            table["action"] = "skip_unresolved_reference"
+        elif table["source"]["status"] != "matched":
+            table["action"] = "skip_unverified_source"
+        entry["tables"].append(table)
+
+    ordered_maps = []
+    for entry in maps.values():
+        entry["layers"].sort(key=lambda item: tuple(item["order_path"]))
+        entry["tables"].sort(key=lambda item: (
+            item["order"] if isinstance(item["order"], int) else -1
+        ))
+        layer_actions = [item["action"] for item in entry["layers"]]
+        table_actions = [item["action"] for item in entry["tables"]]
+        if not entry["reachable"]:
+            entry["action"] = "skip_unreachable_map"
+        elif any(action.startswith("skip_") for action in layer_actions + table_actions):
+            entry["action"] = "partial"
+        else:
+            entry["action"] = "ready"
+        ordered_maps.append(entry)
+    ordered_maps.sort(key=lambda item: (item["map_part"].casefold(), item["map_object_path"]))
+
+    counts = defaultdict(int)
+    for entry in ordered_maps:
+        counts["maps_total"] += 1
+        counts[f"maps_{entry['action']}"] += 1
+        for item in entry["layers"]:
+            counts["layers_total"] += 1
+            counts[f"layers_{item['action']}"] += 1
+        for item in entry["tables"]:
+            counts["tables_total"] += 1
+            counts[f"tables_{item['action']}"] += 1
+    for result in source_results:
+        counts[f"data_sources_{result['status']}"] += 1
+
+    ready = counts["maps_ready"] > 0 and not any(
+        key.startswith(("layers_skip_", "tables_skip_"))
+        for key in counts
+    )
+    return {
+        "schema_version": 1,
+        "strategy": "append_only",
+        "requires_user_confirmation_before_execution": True,
+        "modifies_existing_project_during_planning": False,
+        "maps": ordered_maps,
+        "counts": dict(sorted(counts.items())),
+        "status": "ready" if ready else ("partial" if ordered_maps else "no_maps"),
+        "limitations": [
+            "Planning only; no layers or tables have been loaded.",
+            "A catalog name match does not prove that feature rows, geometry, fields, or rendering are valid.",
+            "Symbology, labels, map camera/CRS, layouts, and unsupported CIM properties are not yet translated.",
+            "Unverified, ambiguous, missing, and unreachable resources are never guessed or silently added.",
+        ],
+    }
