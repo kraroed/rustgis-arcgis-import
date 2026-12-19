@@ -44,35 +44,72 @@ def _load_aprx_reader():
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
+    sys.modules["aprx_reader"] = module
+    return module
+
+
+def _load_aprx_graph():
+    source = (
+        Path(__file__).resolve().parents[1]
+        / "source"
+        / "package"
+        / "plugin"
+        / "aprx_graph.py"
+    )
+    if not source.is_file():
+        raise RuntimeError("The APRX object-graph analyzer is missing from this plugin.")
+    spec = importlib.util.spec_from_file_location("_arcgis_aprx_graph", source)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("Could not load the APRX object-graph analyzer.")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
     return module
 
 
 _SOURCE = _load_preserved_source()
 _APRX_READER = _load_aprx_reader()
+_APRX_GRAPH = _load_aprx_graph()
 inspect_package = _SOURCE.inspect_package
 extract_package = _SOURCE.extract_package
 inspect_aprx = _APRX_READER.inspect_aprx
+analyze_aprx_graph = _APRX_GRAPH.analyze_aprx_graph
+summarize_aprx_graph = _APRX_GRAPH.summarize_aprx_graph
 
 
 def inspect_extracted_aprx(root: Path) -> dict:
-    """Return an aggregate, name-free inspection summary for APRX files in a tree."""
-    paths = sorted(p for p in Path(root).rglob("*") if p.is_file() and p.suffix.lower() == ".aprx")
+    """Return aggregate, name-free APRX structure and dependency summaries."""
+    root = Path(root)
+    paths = sorted(p for p in root.rglob("*") if p.is_file() and p.suffix.lower() == ".aprx")
     if not paths:
         return {
             "status": "no_aprx_found",
             "project_count": 0,
             "readable_project_count": 0,
             "unsupported_project_count": 0,
+            "aprx_graph": {
+                "project_count": 0,
+                "all_projects_analyzed": True,
+                "total_data_connection_count": 0,
+            },
             "privacy": {"project_names_included": False, "paths_included": False},
         }
 
     reports = []
+    graph_reports = []
     unsupported = 0
+    graph_unsupported = 0
     for path in paths:
         try:
             reports.append(inspect_aprx(path))
         except Exception:
             unsupported += 1
+            continue
+        try:
+            graph = analyze_aprx_graph(path, package_root=root)
+            graph_reports.append(summarize_aprx_graph(graph))
+        except Exception:
+            graph_unsupported += 1
 
     object_counts: Counter[str] = Counter()
     for report in reports:
@@ -85,7 +122,27 @@ def inspect_extracted_aprx(root: Path) -> dict:
     missing_refs = sum(x["missing_cimpath_reference_count"] for x in reports)
     invalid_refs = sum(x["invalid_cimpath_reference_count"] for x in reports)
     unresolved = sum(x["unresolved_cimpath_reference_count"] for x in reports)
-    partial = unsupported > 0 or unparsed > 0 or unresolved > 0
+
+    factory_counts: Counter[str] = Counter()
+    dataset_type_counts: Counter[str] = Counter()
+    connection_type_counts: Counter[str] = Counter()
+    workspace_counts: Counter[str] = Counter()
+    for report in graph_reports:
+        factory_counts.update(report["workspace_factory_counts"])
+        dataset_type_counts.update(report["dataset_type_counts"])
+        connection_type_counts.update(report["connection_type_counts"])
+        workspace_counts.update(report["workspace_resolution_counts"])
+
+    graph_missing = sum(x["cimpath_missing_edge_count"] for x in graph_reports)
+    graph_invalid = sum(x["cimpath_invalid_edge_count"] for x in graph_reports)
+    workspace_unresolved = sum(
+        count for status, count in workspace_counts.items()
+        if status in {"missing", "external", "relative_unresolved", "missing_path"}
+    )
+    partial = (
+        unsupported > 0 or graph_unsupported > 0 or unparsed > 0 or unresolved > 0
+        or graph_missing > 0 or graph_invalid > 0 or workspace_unresolved > 0
+    )
     return {
         "status": "partial" if partial else "inspected",
         "project_count": len(paths),
@@ -108,6 +165,37 @@ def inspect_extracted_aprx(root: Path) -> dict:
         "total_invalid_cimpath_reference_count": invalid_refs,
         "total_unresolved_cimpath_reference_count": unresolved,
         "cim_object_counts": dict(sorted(object_counts.items())),
+        "aprx_graph": {
+            "project_count": len(graph_reports),
+            "all_projects_analyzed": len(graph_reports) == len(paths) and graph_unsupported == 0,
+            "unsupported_graph_count": graph_unsupported,
+            "total_archive_member_count": sum(x["archive_member_count"] for x in graph_reports),
+            "total_cim_part_count": sum(x["cim_part_count"] for x in graph_reports),
+            "total_project_object_count": sum(x["project_object_count"] for x in graph_reports),
+            "total_map_object_count": sum(x["map_object_count"] for x in graph_reports),
+            "total_layout_object_count": sum(x["layout_object_count"] for x in graph_reports),
+            "total_layer_object_count": sum(x["layer_object_count"] for x in graph_reports),
+            "total_standalone_table_object_count": sum(x["standalone_table_object_count"] for x in graph_reports),
+            "total_cimpath_reference_count": sum(x["cimpath_reference_count"] for x in graph_reports),
+            "total_cimpath_cim_part_edge_count": sum(x["cimpath_cim_part_edge_count"] for x in graph_reports),
+            "total_cimpath_package_resource_edge_count": sum(x["cimpath_package_resource_edge_count"] for x in graph_reports),
+            "total_cimpath_missing_edge_count": graph_missing,
+            "total_cimpath_invalid_edge_count": graph_invalid,
+            "total_data_connection_count": sum(x["data_connection_count"] for x in graph_reports),
+            "workspace_factory_counts": dict(sorted(factory_counts.items())),
+            "dataset_type_counts": dict(sorted(dataset_type_counts.items())),
+            "connection_type_counts": dict(sorted(connection_type_counts.items())),
+            "workspace_resolution_counts": dict(sorted(workspace_counts.items())),
+            "privacy": {
+                "project_names_included": False,
+                "item_names_included": False,
+                "member_paths_included": False,
+                "workspace_paths_included": False,
+                "connection_strings_included": False,
+                "dataset_names_included": False,
+                "raw_cim_included": False,
+            },
+        },
         "privacy": {
             "project_names_included": False,
             "member_names_included": False,
@@ -117,8 +205,8 @@ def inspect_extracted_aprx(root: Path) -> dict:
             "cim_payloads_included": False,
         },
         "limitations": [
-            "Structural inspection only; the APRX project is not reconstructed.",
-            "Unresolved CIMPATH references require further project-graph analysis.",
+            "Structural and dependency inventory only; the APRX project is not reconstructed.",
+            "FileGDB workspace resolution confirms an exact package directory only; it does not verify dataset existence or read its contents.",
             "Unknown or unsupported CIM structures are not converted.",
         ],
     }
