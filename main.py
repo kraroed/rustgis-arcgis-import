@@ -16,6 +16,9 @@ from arcgis_import.package_import import (
     analyze_aprx_graph,
 )
 from arcgis_import.reports import conversion_report, utc_now
+MAX_FILEGDB_CATALOGS_PER_COMMAND = 64
+
+
 from arcgis_import.validation import (
     require_empty_destination,
     require_new_output_file,
@@ -163,7 +166,7 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
 
     for source in sources:
         factory = str(source.get("workspace_factory") or "").casefold()
-        if factory not in {"filegdb", "filegeodatabase", "esrifilegdb"}:
+        if factory not in {"filegdb", "filegeodatabase", "file geodatabase", "esrifilegdb"}:
             non_filegdb_connections += 1
             continue
         if source.get("workspace_status") != "inside_package":
@@ -200,9 +203,15 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
             dataset.strip().casefold(),
         ))
 
-    catalog_results: dict[str, dict[str, Any] | None] = {}
-    for index, (key, workspace) in enumerate(sorted(workspaces.items()), start=1):
-        host.progress(f"Checking FileGDB catalog {index} of {len(workspaces)}…")
+    selected_workspaces = dict(sorted(workspaces.items())[:MAX_FILEGDB_CATALOGS_PER_COMMAND])
+    skipped_workspace_count = len(workspaces) - len(selected_workspaces)
+    catalog_results: dict[str, dict[str, Any] | None] = {
+        key: None for key in workspaces
+    }
+    for index, (key, workspace) in enumerate(selected_workspaces.items(), start=1):
+        host.progress(
+            f"Checking FileGDB catalog {index} of {len(selected_workspaces)}…"
+        )
         try:
             result = host.run("info.fileLayers", {"path": str(workspace)})
             if not isinstance(result, dict) or not isinstance(result.get("layers"), list):
@@ -215,11 +224,10 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
     found = 0
     not_found = 0
     unverified = missing_dataset_names + unresolved_workspaces
-    catalog_failed = 0
+    catalog_failed = sum(
+        1 for key in selected_workspaces if catalog_results.get(key) is None
+    )
     catalog_truncated_workspaces: set[str] = set()
-    for key, catalog in catalog_results.items():
-        if catalog is None:
-            catalog_failed += 1
     for workspace_key, feature_dataset, dataset in references:
         catalog = catalog_results.get(workspace_key)
         if catalog is None:
@@ -256,7 +264,7 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
             not_found += 1
 
     total_references = len(references)
-    if unsupported_aprx or unresolved_workspaces or non_filegdb_connections or missing_dataset_names or catalog_failed or catalog_truncated_workspaces or not_found or unverified:
+    if unsupported_aprx or unresolved_workspaces or non_filegdb_connections or missing_dataset_names or catalog_failed or catalog_truncated_workspaces or skipped_workspace_count or not_found or unverified:
         status = "partial"
     elif total_references == 0:
         status = "no_filegdb_references"
@@ -268,7 +276,8 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
         "readable_aprx_count": len(aprx_paths) - unsupported_aprx,
         "unsupported_aprx_count": unsupported_aprx,
         "filegdb_workspace_count": len(workspaces),
-        "workspace_catalog_read_count": len(workspaces) - catalog_failed,
+        "workspace_catalog_read_count": len(selected_workspaces) - catalog_failed,
+        "workspace_catalog_skipped_count": skipped_workspace_count,
         "workspace_catalog_failed_count": catalog_failed,
         "unresolved_filegdb_connection_count": unresolved_workspaces,
         "dataset_reference_count": total_references + unresolved_workspaces + missing_dataset_names,
@@ -291,6 +300,7 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
             "This verifies catalog names only; it does not load or convert datasets into map layers.",
             "Non-FileGDB connections are counted but not validated by this command.",
             "A catalog truncated by the native reader is reported as unverified, not missing.",
+            "At most 64 FileGDB workspace catalogs are checked per command; remaining are reported unverified.",
             "The catalog command does not expose feature-dataset parent paths; a bare dataset-name match under a feature dataset is unverified unless a qualified name is returned.",
         ],
     }
