@@ -29,6 +29,7 @@ def main() -> None:
         "arcgis_import/reports.py",
         "arcgis_import/validation.py",
         "arcgis_import/package_import.py",
+        "arcgis_import/aprx_import_plan.py",
         "source/package/plugin/main.py",
         "source/package/plugin/aprx_reader.py",
         "source/package/plugin/aprx_graph.py",
