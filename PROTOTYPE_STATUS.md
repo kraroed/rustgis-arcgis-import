@@ -301,3 +301,8 @@ No RustGIS desktop/runtime, FileGDB, native reconstruction, or rollback test is 
 ### Nested group schedule correction — 2026-12-19
 
 The validation-only APRX schedule now emits symbolic `group.setParent` operations after all `group.add` operations, using stable CIM node keys rather than display names. It also rejects cyclic group-parent relationships before producing a schedule. Two focused regression tests cover nested parent mapping and cycle rejection. The schedule remains non-executing (`execution_enabled: false`); no RustGIS commands are called. Mixed sibling order, empty groups, runtime ID resolution, inventory-diff behavior, table cleanup, rollback, and desktop validation remain open. Exact-head cross-platform CI must pass before this change is considered validated.
+
+
+### Mixed outline order scheduling — 2026-12-19
+
+The symbolic schedule now includes `group.setParent` placement operations for top-level and nested groups, with a stable-key `before_node_key` for the next sibling in the mixed layer/group outline. It explicitly rejects a next-sibling empty group when RustGIS cannot resolve that group as an anchor. Tests cover mixed group/layer order and this empty-group limitation. No native commands are executed; transaction ID resolution, runtime ordering, rollback, and desktop validation remain open.
