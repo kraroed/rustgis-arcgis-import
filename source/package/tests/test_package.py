@@ -514,6 +514,28 @@ def test_7z_writer_cleanup_removes_created_nested_directories(tmp_path):
     assert not (tmp_path / "nested").exists()
 
 
+def test_7z_writer_factory_serializes_concurrent_nested_parent_creation(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    factory = _BoundedSevenZipWriterFactory(
+        tmp_path, max_file_bytes=10, max_total_bytes=100
+    )
+
+    def create_member(index):
+        writer = factory.create(f"p20/sample.gdb/shared/a{index}.bin")
+        try:
+            writer.write(b"x")
+        finally:
+            writer.close()
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        list(executor.map(create_member, range(32)))
+
+    assert len(factory.paths) == 32
+    assert all(path.read_bytes() == b"x" for path in factory.paths)
+    assert (tmp_path / "p20" / "sample.gdb" / "shared").is_dir()
+
+
 
 def test_extract_7z_nested_file_geodatabase_member(tmp_path):
     source = tmp_path / "source.freelist"
