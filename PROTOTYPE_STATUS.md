@@ -121,3 +121,10 @@ Unified PR #5 exact head `ba16550fcaf2045caa7709d58d9e277b5fb59c99` passed Windo
 The graph analyzer inventories project/map/layout/layer/table objects, CIMPATH relationships, data connections, and exact FileGDB workspace directories. `verify-extracted-data` uses RustGIS v0.11.0 `info.fileLayers` to compare dataset names with native FileGDB catalogs. It does not modify the project. Feature-dataset parent context remains unverified when the native catalog exposes only bare table names. The command has passed mocked-host CI tests but has not yet been run in the desktop app.
 
 This is still structural inspection and catalog-name verification, not full project reconstruction. Next: use native `layer.addData`/`map.save` to stage supported datasets, then append maps/styles/layouts with `map.import`, `style.import`, and `layout.import`. Do not use project replacement. No installation or desktop acceptance is claimed.
+
+
+### FileGDB catalog verification batching — 2026-12-19
+
+The read-only verify-extracted-data command now supports a workspace_offset parameter so large packages can be checked in repeatable batches of up to 64 FileGDB workspaces. The report returns the current offset, batch limit, number read, number not checked in this run, remaining workspaces, and workspace_catalog_next_offset. The user can pass that next offset to run the following batch. Invalid, negative, fractional, and boolean offsets are rejected. Each batch report remains aggregate-only and does not persist or combine results from earlier runs; users must compare the batch reports themselves.
+
+Added regression coverage for the first batch, the next batch, and invalid offsets. Current branch head 58a239884f9bfb7f831117e4fec2a11975be94d0 includes implementation, tests, and manifest form changes. Exact-head cross-platform CI and new artifact inspection are pending. The previously verified Windows package from ba16550fcaf2045caa7709d58d9e277b5fb59c99 does not include this batching enhancement and must not be offered as the updated build.
