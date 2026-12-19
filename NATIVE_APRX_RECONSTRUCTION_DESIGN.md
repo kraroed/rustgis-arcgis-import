@@ -1,0 +1,110 @@
+# Native APRX Reconstruction Design
+
+**Status:** Design and acceptance contract; no runtime reconstruction is implemented by this document.
+**Target:** Published RustGIS v0.11.0 plugin contract and native commands.
+**Scope:** Non-destructive reconstruction of supported APRX map/layer/group content from an already extracted PPKX. This does not authorize project replacement or expand the approved suite scope.
+
+## 1. Evidence boundary
+
+The current importer can parse APRX CIM structure, build a typed relationship/data-source graph, and verify FileGDB catalog names through the read-only `verify-extracted-data` command. A user also confirmed extraction of 113 resources and a separate live catalog verification with two APRX files, two FileGDB workspaces, and four of four referenced datasets found. These results establish extraction and catalog-name verification only. They do not establish dataset loading, feature-content validity, map reconstruction, table import, or visual fidelity.
+
+The active PR #5 remains draft. Its current head is recorded in the master workflow/checklist; its current CI is still in progress at the time this design was written. No runtime importer should be enabled on the basis of the existing schedule builder.
+
+## 2. Native capability constraints
+
+Use only capabilities present in the published RustGIS v0.11.0 release, tag commit `277d8b3f0a659a79931e0eb1a58276c92b3691a7`.
+
+- `info.fileLayers`: read-only FileGDB catalog listing. Catalog completeness/truncation must be retained.
+- `info.project`: snapshot current project map names, active map, active map layers/groups, and project-level tables. Use the smallest response that still supports rollback/inventory checks.
+- `map.new` / `map.remove` / `map.activate`: create, clean up, and select maps. Never remove a pre-existing map.
+- `layer.addData`: load an exact selected dataset from the extracted `.gdb` directory using RustGIS's native reader. It selects by bare dataset name; it does not disambiguate duplicate names by feature-dataset parent.
+- `layer.move`, `layer.group`, `group.add`, `group.setParent`, `group.set`, `group.scaleRange`, and `group.move`: construct and order supported layer/group hierarchy.
+- `map.save` / `map.import`: save a constructed map to native `.rgismap` and append it to the active project. `map.import` is append-only; it is not project replacement.
+- `style.import` and `layout.import`: native append/import commands for supported native outputs. Their ArcGIS-specific mapping and fidelity remain separate work.
+
+Do not call `project.open` or `project.openText`: project replacement is prohibited by the process-plugin contract. Do not depend on unreleased upstream package Add Data support. Do not duplicate the native FileGDB reader.
+
+## 3. Proposed execution architecture
+
+The first implementation should be a command workflow, not a tool, because the process-plugin tool SDK cannot issue host requests. The command should require the existing `files` permission and provide a clear user-facing explanation that it reads extracted package data and appends supported content to the current project. Keep the original `.ppkx` and extracted resources unchanged.
+
+### Phase A — preflight (read-only)
+
+1. Resolve the selected extraction root and verify it is a real directory.
+2. Rebuild the APRX graph from the extracted project definitions; do not trust a stale serialized plan.
+3. Read native catalogs for each distinct in-package FileGDB workspace in bounded batches.
+4. Build an append-only plan using stable CIM object keys, exact workspace paths, exact dataset names, and original order paths.
+5. Reject unsafe/escaping paths, incomplete catalogs, duplicate native dataset names, unresolved references, unsupported workspace types, malformed group trees, and incomplete map plans. Unsupported items may be reported and skipped only under an explicit partial-import policy shown to the user.
+6. Read `info.project` and record a minimal before-state inventory: existing map identities/names, active map, active map layer/group identities where exposed, and project-level table identities.
+7. Present a summary and require explicit confirmation before any mutation.
+
+### Phase B — staging map construction
+
+For each ready APRX map:
+
+1. Call `map.new` with a collision-safe destination name. Record the returned identity immediately as transaction-created.
+2. Add only catalog-verified, unambiguous FileGDB datasets with `layer.addData`, passing the exact extracted `.gdb` directory and exact bare catalog name.
+3. Capture the resulting layer IDs from the host response or a fresh `info.project` inventory. Never infer IDs from names or list positions.
+4. Create groups parent-first, then assign layers and nested groups using returned IDs. Apply order only after all relevant sibling IDs exist.
+5. Apply only understood visibility, transparency, and scale-range values. Preserve unsupported CIM properties as structured warning counts/reasons; do not approximate silently.
+6. After each mutation, verify the host response and re-read the affected map inventory when needed. Stop on the first unexpected result.
+
+A dataset is eligible only if its native catalog is complete and its bare name is unique across the entire catalog. Feature-dataset parent association is not represented by the current native selector; if the selector's uniqueness cannot be proven, skip it as ambiguous. Never pass a qualified `FeatureDataset/Dataset` string unless a released native API is separately proven to support it.
+
+### Phase C — commit to the current project
+
+The initial safe design should stage and validate a complete map before appending it:
+
+1. Save the staging map to a unique temporary `.rgismap` file in a plugin-controlled, validated temporary location.
+2. Verify the file exists, is within the controlled location, and passes native document/schema validation where available.
+3. Remove only the staging map created by this transaction and verify its removal.
+4. Call `map.import` on the saved native map file to append the finished map to the user's current project.
+5. Verify the appended map and its layers/groups through `info.project`; record the returned destination identity.
+6. Clean up the temporary file only after successful verification. On failure, retain it only if needed for recovery and disclose the location safely in the local UI; do not expose private source paths in telemetry or sanitized reports.
+
+This sequence avoids leaving a half-built staging map in the active project when final import succeeds. It is not an atomic multi-map transaction: each appended map is a separate commit point. A later map failure must not silently roll back earlier successfully appended maps. Report exactly which maps committed and which did not.
+
+## 4. Rollback and fault containment
+
+RustGIS v0.11.0 does not expose a general multi-command transaction or rollback primitive for this workflow. Therefore:
+
+- Snapshot before-state and maintain an in-memory transaction ledger of every map/layer/group identity created by this run.
+- Before each destructive cleanup, prove the target identity belongs to the transaction ledger. Never delete by display name alone.
+- During staging, a failure may remove only the staging map created by the current transaction. Since `map.remove` removes its children, never use it against a pre-existing map.
+- After a map has been appended, do not attempt broad rollback by deleting similarly named resources. If cleanup is supported, delete only exact transaction-created identities and only after verifying ownership.
+- Restore the user's original active map after failure where the host API permits it and the original map still exists.
+- If rollback or active-map restoration fails, return a distinct partial/cleanup-failed status with a recovery summary.
+- Never claim atomicity. Record the exact last successful operation and the remaining state.
+
+Fault-injection tests must cover failures after map creation, each dataset add, group creation, group parenting/order, map save, staging-map removal, final map import, post-import verification, and temporary-file cleanup. Include host timeouts, malformed responses, and process termination.
+
+## 5. Explicitly deferred capabilities
+
+The first implementation must not claim or silently attempt:
+
+- Standalone table import: the existing graph resolves map-owned standalone-table references, but the current capability audit has not established a supported native table-add command with verified source semantics.
+- Duplicate FileGDB dataset names or feature-dataset-parent disambiguation.
+- Raster loading unless a separate native API and test prove the exact workflow.
+- ArcGIS symbology, labeling, definition queries, joins/relates, selections, time settings, elevation, blend modes, or advanced scale behavior.
+- Map CRS/camera/extent transfer until the APRX spatial reference and extent transformation are validated against RustGIS's coordinate conventions.
+- Layout reconstruction until a license-free APRX CIM layout wrapper and element-by-element mapping are tested against the existing PAGX converter and native layout model.
+- Full-project atomicity across multiple maps, styles, tables, and layouts.
+
+These items should be counted and described in the conversion report. Do not serialize raw CIM, private names, workspace paths, connection strings, or credentials into sanitized artifacts.
+
+## 6. Implementation sequence and acceptance gates
+
+1. **Design gate (this document):** native API limits, permission model, preflight, append-only staging, rollback ledger, partial-commit semantics, and fault cases reviewed.
+2. **Pure planner gate:** deterministic plan schema with exact source identity, operation dependencies, stable keys, unsupported-reason taxonomy, and no host mutations. Unit tests cover duplicate names, truncated catalogs, unsafe paths, malformed group trees, and ordering.
+3. **Host adapter gate:** isolated fake-host tests for command requests/responses, IDs, timeouts, malformed replies, and fault injection. No real mutations.
+4. **Staging map gate:** implement map/layer/group construction against a disposable test project; prove cleanup never affects pre-existing maps.
+5. **Append gate:** save/import/verify one complete map into a project containing existing user content; prove existing maps/layers remain unchanged and active-map behavior is correct.
+6. **Real package gate:** use the already tested package only after synthetic host tests pass; compare loaded dataset identities/counts with the verified plan. Do not expose private fixture contents.
+7. **Desktop fidelity gate:** inspect map/layer order, group nesting, visibility, data rendering, CRS/camera, and warnings in RustGIS v0.11.0. Record each supported/unsupported element.
+8. **Multi-map gate:** prove partial-commit reporting and recovery across multiple maps before enabling multi-map imports by default.
+
+CI success, plan generation, catalog-name verification, or a staging artifact is not equivalent to desktop conversion acceptance.
+
+## 7. Immediate next engineering task
+
+Before writing a runtime host-mutation path, update the pure plan/schedule contract and tests so the plan can represent a transaction boundary and a per-map commit result without relying on display names. Then implement a fake-host command adapter with deterministic fault injection. Keep actual `host.run` mutation calls disabled until the fake-host lifecycle and rollback tests pass and the permission/command workflow is verified against the published v0.11.0 plugin contract.
