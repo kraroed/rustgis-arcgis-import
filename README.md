@@ -252,3 +252,5 @@ Schedule hardening follow-up (2026-12-19): APRX schedule input now validates lay
 
 ### PPKX nested FileGDB extraction regression
 A real-world PPKX inspection regression is under investigation: temporary extraction during embedded APRX inspection can fail at the 7-Zip destination-containment check for a nested File Geodatabase member. The current branch adds synthetic and conditional private-fixture extraction regression tests, with archive paths withheld from CI failure messages. The root cause and production fix are not yet verified. Private-fixture tests are acceptance evidence only when CI confirms the private repository checkout occurred; a skipped fixture test is not a pass.
+
+**Latest CI status:** Exact-head run [50510095346](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50510095346) passed Windows, Linux, and macOS, including the synthetic nested FileGDB regression. Both real-fixture tests were skipped because the unified repository does not have the `ARCGIS_FIXTURES_TOKEN` Actions secret configured. The real-package defect is therefore still unresolved; the test artifact is not a candidate for retesting in RustGIS yet.
