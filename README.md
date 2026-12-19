@@ -14,7 +14,7 @@ https://github.com/kraroed/rustgis-arcgis-interoperability-suite
 ## Current workflows
 
 - **Projects & Data**
-  - Inspect ArcGIS Pro .ppkx package contents and dependencies.
+  - Inspect ArcGIS Pro .ppkx package contents and embedded APRX CIM structure (maps, layouts, layer objects, tables, and internal references) without ArcGIS Pro, ArcPy, or an Esri license.
   - Safely extract original package resources to an empty destination folder.
   - Project reconstruction and automatic conversion of all contained resources
     are not yet implemented; extraction is not represented as a completed
@@ -47,7 +47,7 @@ the native capability audit and fidelity tests justify the work.
   regression references.
 - Consolidate their working code; do not rewrite functioning conversion logic.
 - Reuse RustGIS native readers and writers instead of duplicating them.
-- Keep .ppkx as a dedicated package-aware workflow.
+- Keep .ppkx as a dedicated package-aware workflow. Its APRX reader uses bounded ZIP/CIM XML/JSON parsing and requires no Esri runtime.
 - Report unsupported and approximated content explicitly; never imply that
   extraction alone is a successful project conversion.
 - Refuse destructive output overwrite and require an empty extraction folder.
@@ -94,3 +94,158 @@ SOURCE_PROVENANCE.md for pinned source revisions.
 
 This is a process plugin for the RustGIS desktop application and command line.
 RustGIS process plugins are not sandboxed and do not run in the web app.
+
+
+### APRX relationship inspection
+
+The embedded APRX reader parses ZIP-contained CIM XML/JSON parts without ArcGIS Pro, ArcPy, or an Esri license. CIMPATH references are resolved against exact archive-root member paths, not guessed from filenames. The report separately counts references to parsed CIM parts, other package resources, missing targets, and invalid paths. Unsafe traversal/absolute paths and duplicate normalized archive members are rejected. The report remains aggregate-only and does not expose private names or paths. This is structural inspection, not complete project-graph reconstruction or conversion.
+
+
+### APRX relationship inspection and conversion status
+
+The embedded APRX reader uses exact archive-root CIMPATH matching. References are categorized as parsed CIM parts, other package resources, missing targets, or invalid paths. The package report is aggregate-only and omits project/item names, member paths, connection strings and raw CIM payloads. This is still inspection: it does not yet reconstruct a native RustGIS project, resolve all layer data sources, or translate layouts. The next conversion milestone is to build the project relationship graph and map supported content into RustGIS's existing `.rgis` Project/Map/Layer/Dataset/Layout schema, reusing native FileGDB readers.
+
+
+The APRX reader is a runtime dependency of the package adapter and must be present in the generated `.rgplugin`. Cross-platform CI passed on code head `bb2069b2a78bcc7b767bff4694876df741250d0e`, but manual artifact inspection found the reader was omitted from the package. The packager now requires it; a fresh package build and artifact inspection are pending. Do not install an earlier artifact.
+
+
+### APRX object graph and data-source inventory
+
+The current unified development branch adds a local CIM object graph with typed project/map/layout/layer/table nodes, explicit CIMPATH reference edges, and layer/table data-connection records. Relative FileGDB workspace paths are resolved only when an exact directory exists inside the extracted package; no basename matching is used. CI reports contain aggregate counts only, not names, member paths, workspace paths, connection strings, dataset names, or raw CIM. This is dependency inventory, not dataset validation: an existing FileGDB folder does not prove that a referenced feature class/table exists or is readable. Full conversion and RustGIS project reconstruction remain future milestones.
+
+
+### APRX project graph and dependency inventory
+
+The license-free graph analyzer now follows CIMPATH edges from CIMProject/CIMGISProject roots and inventories maps, layouts, layer/table objects, and their data connections. It can resolve exact relative FileGDB workspace directories inside the extracted package without ArcGIS Pro or ArcPy. The APRX graph subsummary and private CI artifacts contain only aggregate counts and workspace status categories; detailed graph names, paths, connection strings, and dataset names remain local to the conversion process. The user-facing package inventory still lists package member paths so the user can inspect the extracted contents.
+
+Both supplied private PPKX fixtures were graph-analyzed in standalone importer CI. The first contains four FileGDB workspace connections, all resolving inside the package. The second contains 86 data connections, including 84 FileGDB workspaces resolving inside the package. This confirms workspace-directory discovery only; it does not yet verify that every referenced feature class/table exists or import those datasets into RustGIS.
+
+The project compatibility variants are counted separately and are not deduplicated yet. Unreachable CIM parts are reported but are not assumed unused. Full native project reconstruction, data conversion, symbology/layout translation, and fidelity validation remain future work.
+
+
+### Native APRX data-source verification
+
+The unified plugin now includes a read-only **Verify Extracted Data** command. After extracting a PPKX package, select its extracted folder; the command queries RustGIS 0.11.0's native `info.fileLayers` FileGDB catalog API and compares APRX data-source names without basename guessing. It reports aggregate matches, missing names, unverified references, unreadable catalogs, non-FileGDB connections, and feature-dataset context that the catalog cannot verify. It does not modify the current project or read feature rows.
+
+The command checks at most 64 workspaces per run. For larger packages, the report provides workspace_catalog_next_offset; enter that value in the Workspace batch offset field to check the next batch. Batch reports are independent and are not automatically combined. The batch-offset enhancement is implemented on the current draft branch but its exact-head cross-platform CI and artifact inspection are pending; the previously verified Windows artifact does not contain this enhancement.
+
+The verified Windows package with batched catalog verification is built from unified PR #5 head `e5eb62cc114fd285bc2288405438a8728e1a273e`, CI run [50453948232](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50453948232). Windows, Linux, and macOS jobs passed. The Windows `.rgplugin` was inspected and contains both APRX runtime modules, the verification command, and its workspace-offset form field. Its SHA-256 is `b70635c2942dc8ed1712a295a190d45ed0aec357ffd8f1746df2242d7bf12489`. Full map/layout reconstruction remains the next milestone; the native handoff will append via `map.import`, `style.import`, and `layout.import`, never replace the current project.
+
+
+### Verify extracted project data
+
+After extracting a PPKX, run **Verify Extracted Project Data** from the Projects & Data group and select the extracted folder. The command uses RustGIS `info.fileLayers` to inspect FileGDB catalog names for APRX references. It does not add layers or alter the active project. It reports aggregate counts only. Feature-dataset references remain unverified when the catalog returns only a bare dataset name; the command will not guess the parent. It checks at most 64 distinct FileGDB workspaces per run to keep the desktop command responsive. A catalog match confirms a name in the catalog, not that the feature data has been fully read or converted.
+
+The Windows `.rgplugin` test artifact was built from code head `ba16550fcaf2045caa7709d58d9e277b5fb59c99`, passed cross-platform CI run [50452872861](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50452872861), and was inspected to confirm both APRX runtime modules and the verification command are packaged. No RustGIS desktop installation or real FileGDB validation has yet been performed.
+
+
+Latest Windows test artifact: `17295516504` from CI run [50452878790](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50452878790), built from code head `ba16550fcaf2045caa7709d58d9e277b5fb59c99`. Inner `.rgplugin` SHA-256: `15611e05b58db0fc1205316e12adfdbbec70924f8a52c7245fd03647319a847f`. All three platform jobs passed; the package was inspected and contains both APRX runtime modules, both Windows converters, the package adapter, and the `verify-extracted-data` folder-picker command. All 12 packaged Python sources compile. This remains a test build, not a release; live RustGIS desktop and real FileGDB verification remain pending.
+
+
+### Batched FileGDB verification build — 2026-12-19
+
+The verification command now supports a workspace batch offset. It checks up to 64 distinct FileGDB catalogs per invocation and returns the next offset when more remain. Each report is independent; use the returned offset for the next batch. Invalid negative, fractional, boolean, and nonnumeric offsets are rejected. Feature-dataset parent paths are not exposed by the current native catalog API, so bare-name matches for those references remain unverified.
+
+Exact PR #5 head `42a6c5d999b1d5707a2e708931e77c39391ef920` passed all three platform jobs in [run 50453347326](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50453347326). Windows artifact `17295712420` was downloaded and inspected. Outer artifact SHA-256: `fff0fed8da89763fc96a67c255ff9f4284d9db1dc80e40142eb00c3f1ed6ddf6`; inner `.rgplugin` SHA-256: `cd8b013ef75c779078fa5047d208a87219d5652ee8626f73f37200d356c80a8e`. It contains both APRX modules, the batch-enabled command and form, the package adapter, and both Windows converter binaries. All 12 packaged Python files compile. This is an installable test build, not a release; desktop installation and real FileGDB catalog validation remain pending.
+
+
+### Batch verification refinement — 2026-12-19
+
+The verification command now reports batch-local dataset counts separately from package-wide totals and references outside the selected batch. Duplicate bare dataset names are classified as ambiguous/unverified because RustGIS's current FileGDB reader selects by name and cannot disambiguate duplicates across feature datasets. Feature-dataset parent identity remains unverified when the catalog exposes only a bare name. This avoids both false positives and misleading repeated unverified counts when running subsequent batches.
+
+Unified PR #5 head `e5eb62cc114fd285bc2288405438a8728e1a273e` passed Windows, Linux and macOS in [run 50453948232](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50453948232). Windows artifact `17295628539` was downloaded and inspected. Outer ZIP SHA-256 `540a4de47e0a818839a6c409d330a514d2d78f6b58a3fb7849c90b35601288cb`; inner `.rgplugin` SHA-256 `b70635c2942dc8ed1712a295a190d45ed0aec357ffd8f1746df2242d7bf12489`. The 17-entry package includes both APRX modules, batch-offset form, ambiguity checks, and both Windows converters; all 12 Python sources compile. This is an installable draft test build, not a release. No RustGIS desktop installation or live FileGDB catalog read has occurred.
+
+
+### Latest batch-verification test build — 2026-12-19
+
+The verifier now reports duplicate dataset names as ambiguous/unverified rather than treating any matching name as proof. The report distinguishes package-wide dataset reference totals from references assessed in the current batch and includes the count outside the selected batch. Feature-dataset parent-path ambiguity remains explicit. Exact PR #5 head `e5eb62cc114fd285bc2288405438a8728e1a273e` passed Windows, Linux, and macOS in [run 50453948232](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50453948232); each platform ran 13 helper tests and 24 unified plugin tests. Windows artifact `17295628539` was inspected. Inner `.rgplugin` SHA-256: `b70635c2942dc8ed1712a295a190d45ed0aec357ffd8f1746df2242d7bf12489`. It contains 17 entries, both APRX modules, the package adapter, and the batched ambiguity-aware verifier; all 12 Python sources compile. It is a test build, not a release. No desktop installation or live FileGDB read is claimed.
+
+
+### Nested map/layer/table relationship graph
+
+The APRX graph analyzer resolves ordered CIMMap layer references, recursively expands nested CIMGroupLayer and subtype-group layer references, and resolves map-owned standalone-table references to their table objects and data-source indexes. The unified Inspect/Extract package report now exposes aggregate top-level/nested layer counts, table counts, reachability, and resolved/unresolved status counts; names, paths, dataset names, connection strings and raw CIM remain excluded. Standalone real-fixture evidence: fixture 1 has 12/12 map-layer references resolved; fixture 2 has 72/72 map-layer references resolved (26 top-level + 46 nested) and 14/14 map-owned standalone-table references resolved.
+
+Unified code head `4254d297cfe9a11ad614e7e5129122da17edf733` passed Windows/Linux/macOS in [run 50455195467](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50455195467). Each platform ran 13 helper-protocol tests and 25 unified plugin tests. Windows artifact `17296348265` was downloaded and inspected: outer ZIP SHA-256 `471d1a813fab2c9210f5f93580a10864d60baa8b9d6e30fbfafd1b4d277ef67a`; inner `.rgplugin` SHA-256 `b47941817bb73bca3da6b3c3ef31f39e01916e6263fdedc8d04228e3254809aa`. It contains both APRX modules, aggregate graph adapter, batch/ambiguity-aware verifier, and Windows converter binaries; all packaged Python files compile. This is a test build, not a published release. No desktop install, live FileGDB query, map reconstruction or conversion fidelity is claimed.
+
+
+### Corrected APRX map/table graph test build — 2026-12-19
+
+The CIM standalone-table reference resolver now uses the exact property spelling from the parsed map object when matching its CIMPATH edge. This fixes the case where a `standaloneTables` reference was counted but not connected to its `CIMStandaloneTable` object. The standalone analyzer's sanitized real-fixture report now shows fixture 2 has 14/14 map-table references resolved and 72/72 map-layer references resolved (46 nested); fixture 1 has 12/12 map-layer references resolved and no map-table references.
+
+Unified PR #5 head `ef5d179f9521dcab5500ecb3f079deba8d74024e` passed Windows/Linux/macOS in [run 50454866672](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50454866672), with 13 helper tests and 24 unified tests per platform. Windows artifact `17296630917` was inspected; inner `.rgplugin` SHA-256 `a4199d8112c845486d41aa4767edacc476c2d4ecfe9acd6b3d1d9461db98ebf1`. Both APRX modules, the graph adapter, batched/ambiguity-aware verifier, and command manifest are present; all 12 Python sources compile. This is an installable test build, not a release. No desktop installation or live FileGDB catalog verification is claimed.
+
+
+### Ordered APRX graph and verified cross-platform test build — 2026-12-19
+
+Current draft PR #5 head ef5d179f9521dcab5500ecb3f079deba8d74024e passed Windows, Linux, and macOS in CI run 50454866672. Each platform ran 13 helper protocol tests and 24 unified plugin tests. Windows artifact 17296630917 was downloaded and inspected: outer ZIP SHA-256 567157c35a72c95806b63fc349c64a9c85d1c9af9362908ef0b9f0c0d6397508; inner .rgplugin SHA-256 a4199d8112c845486d41aa4767edacc476c2d4ecfe9acd6b3d1d9461db98ebf1. It contains 17 entries, both APRX modules, the package adapter, verifier and manifest; all 12 Python files compile.
+
+The graph now preserves ordered map-layer references, nested group/subtype hierarchy, parent relationships, map-owned standalone tables and source indexes. Corrected private fixture results: 12/12 and 72/72 map-layer references resolved; fixture 2 also has 14/14 map-owned standalone-table references resolved. Latest upstream RustGIS main adds a 512-entry FileGDB catalog cap with a leftOut count; the verifier detects this and treats affected references as unverified rather than missing.
+
+This is an installable test artifact, not a published release. No RustGIS desktop installation, live native catalog verification, map reconstruction, or conversion fidelity is claimed. Keep PR #5 draft; no merge or release without explicit approval.
+
+
+### Current integrated APRX relationship report build — 2026-12-19
+
+The package adapter now exposes aggregate top-level/nested map-layer counts, map-owned standalone-table counts, reachability, and resolved/unresolved statuses in Inspect/Extract reports. Names, paths, dataset names, connection strings and raw CIM remain excluded. Real-fixture evidence: fixture 1 has 12/12 map-layer references resolved; fixture 2 has 72/72 map-layer references (26 top-level + 46 nested) and 14/14 map-owned standalone-table references resolved.
+
+Unified code head 4254d297cfe9a11ad614e7e5129122da17edf733 passed Windows/Linux/macOS in run 50455195467. Each platform ran 13 helper-protocol tests and 25 unified plugin tests. Windows artifact 17296348265 was inspected: outer ZIP SHA-256 471d1a813fab2c9210f5f93580a10864d60baa8b9d6e30fbfafd1b4d277ef67a; inner .rgplugin SHA-256 b47941817bb73bca3da6b3c3ef31f39e01916e6263fdedc8d04228e3254809aa. It contains both APRX modules, the aggregate adapter, batch/ambiguity-aware verifier and Windows converter binaries; all packaged Python files compile. This is a test build, not a published release. No desktop install, live FileGDB read, map reconstruction or conversion fidelity is claimed.
+
+Next: native append-only map/layer/table reconstruction using RustGIS v0.11.0 APIs, followed by desktop acceptance. The PR remains draft and unmerged.
+
+
+### Native APRX import-plan preview
+
+The Projects & Data group now includes **Preview Native APRX Import Plan**.
+After extracting a PPKX package, select its extracted folder and run the
+preview. It uses RustGIS's native FileGDB catalog in batches of up to 64
+workspaces, then produces aggregate counts for maps, ordered/nested layers,
+and standalone tables that are ready, skipped, ambiguous, missing, or
+unverified. The preview is read-only, does not modify the active project, and
+does not yet execute any map or layer creation. Dataset rows, geometry, fields,
+CRS, symbology, labels, layouts, and visual fidelity are not validated by a
+catalog-name match.
+
+The preview report omits project, map, layer, table, dataset and workspace
+names/paths. It remains independent of ArcGIS Pro, ArcPy and Esri licensing.
+
+
+### Latest APRX import-plan preview build — 2026-12-19
+
+PR #5 head `2e6508137245dc412370e23828d64029fb234448` passed Linux, Windows, and macOS in [CI run 50457171899](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50457171899). The Windows artifact was inspected: its `.rgplugin` archive passes ZIP integrity validation, contains the APRX import planner and manifest command, and includes the platform converter binaries. This is a verified CI package, not proof of installation or execution in RustGIS. The import-plan preview remains read-only; native project reconstruction is not yet implemented. PR #5 remains draft.
+
+
+The import planner distinguishes structural `CIMGroupLayer` nodes from data-bearing layers. Groups are planned for native group creation even though they have no FileGDB data source; nested children retain their parent/order relationships. Actual group creation is not yet executed. This planner correction awaits exact-head cross-platform CI.
+
+
+### Exact-head APRX import-plan build — 2026-12-19
+
+PR #5 head `9f0127f5fab28ad35340655a17365ca75bc58d8a` passed all Windows, macOS, and Linux jobs in [CI run 50457888488](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50457888488). All three platform packages were downloaded and inspected. Each outer ZIP and inner `.rgplugin` passed CRC validation; each inner package contains 19 entries, the root dispatcher, `arcgis_import/aprx_import_plan.py`, the manifest command **Preview Native APRX Import Plan**, and the matching platform's style/layout converter binaries. All 14 packaged Python files compile on inspection.
+
+This validates cross-platform CI and package structure only. No RustGIS desktop installation, command execution, live FileGDB catalog read, native map/group/layer/table reconstruction, or conversion fidelity is claimed. PR #5 remains draft and unmerged. The next step is to implement and test a transaction-safe native reconstruction executor without introducing any ArcGIS Pro, ArcPy, or Esri-license prerequisite.
+
+
+### Stable CIM identities for nested group planning — 2026-12-19
+
+The native import plan now carries stable internal object keys for each map, layer/group, table, and parent-group reference, built from the CIM part path and object path rather than display names. This is necessary because duplicate group names are valid and must not cause a child layer to be attached to the wrong parent. The preview remains aggregate-only; these internal keys are not exposed in the report.
+
+Exact PR #5 head `d78d0a18f96225ec1847ceba888d79e9a0844cea` passed Windows, macOS, and Linux in [CI run 50458668434](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50458668434). All three platform artifacts were inspected: Windows `17297507835`, macOS `17297887063`, Linux `17298440539`. Each outer ZIP and inner `.rgplugin` passed CRC validation, contains 19 entries including the planner and preview command, and has all 14 packaged Python files compile. This validates the read-only planner and package structure only; no native reconstruction or desktop runtime acceptance is claimed.
+
+### Stable CIM identity and duplicate group-name regression — 2026-12-19
+
+The import planner now retains stable local CIM identities (part plus object path) for maps, layer nodes, parent groups, and tables. Nested parent relationships no longer depend on display names, which may be duplicated. A regression test covers two same-named groups and confirms their children retain distinct parent identities.
+
+Exact head `d78d0a18f96225ec1847ceba888d79e9a0844cea` passed Windows, macOS, and Linux in [CI run 50458668434](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50458668434). All three artifacts were downloaded and inspected: Windows `17297507835`, macOS `17297887063`, Linux `17298440539`. Outer ZIP and inner `.rgplugin` CRC checks passed for every platform; each inner package has 19 entries, includes the planner, dispatcher and preview command, and all 14 packaged Python files compile.
+
+This remains a read-only import-plan milestone. No desktop installation, live FileGDB read, native resource creation, rollback, or fidelity claim is made. PR #5 remains draft.
+
+
+### APRX execution schedule (validation only)
+
+The importer now builds a symbolic native-command schedule from a fully ready append-only APRX plan. It validates stable CIM identities, package-contained FileGDB paths, and parent-group references; schedules data-layer additions before group construction; emits explicit `group.setParent` operations for nested groups; rejects cyclic group-parent relationships; and deduplicates project-global standalone-table sources. This is still a schedule, not a command runner: it does not invoke RustGIS mutation commands, and execution remains disabled. Group sibling/drawing order, empty-group behavior, returned native IDs, table inventory diffs, transaction rollback, and desktop runtime behavior remain unverified.
+
+
+### Mixed layer/group outline ordering (schedule only)
+
+The validation-only APRX schedule now emits `group.setParent` placement operations for every group, including top-level groups, with stable-key references to the next sibling. This represents mixed layer/group ordering rather than only nested parentage. Because RustGIS resolves a group anchor to its first child layer, the schedule rejects an ordering that would require anchoring before an empty next-sibling group. Regression tests cover placing a group before a following layer and rejecting the unsupported empty-group anchor case. The schedule remains non-executing; exact drawing order and empty-group placement require live RustGIS validation.
+
+Schedule hardening follow-up (2026-12-19): APRX schedule input now validates layer/group order paths as arrays of non-negative integer sibling indexes and fails closed on malformed outline data. A regression test covers malformed order paths. This change is newer than CI run 50460060188 and awaits exact-head cross-platform CI. Execution remains disabled; no runtime transaction or rollback is claimed.
