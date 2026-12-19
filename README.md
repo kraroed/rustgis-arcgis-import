@@ -330,3 +330,8 @@ This passes catalog-name verification only. The command does not load or convert
 The PPKX workflow now includes license-free APRX structural/relationship analysis and read-only FileGDB catalog-name verification. A user-confirmed real-package run extracted 113 resource files; a subsequent verification reported both embedded APRX files readable and all four referenced FileGDB datasets found in complete catalogs. These results do not establish that datasets have been loaded or that a native RustGIS project has been reconstructed.
 
 The next implementation milestone is governed by [NATIVE_APRX_RECONSTRUCTION_DESIGN.md](NATIVE_APRX_RECONSTRUCTION_DESIGN.md). It defines a non-destructive, append-only map staging/commit design using published RustGIS v0.11.0 commands. The current executor is still a schedule builder, not a runtime command executor. Standalone-table loading, ambiguous FileGDB names, unvalidated CRS/camera, ArcGIS symbology, and layout reconstruction remain separate unsupported or unverified capabilities. PR #5 remains draft.
+
+
+### Standalone table import status
+
+APRX map-owned standalone-table references are inventoried but deferred from the executable command schedule because a supported native table-add workflow has not been verified against published RustGIS v0.11.0. They do not produce `layer.addData` operations. The schedule remains planning-only and disabled; this is not a claim of table import support.
