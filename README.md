@@ -242,3 +242,8 @@ This remains a read-only import-plan milestone. No desktop installation, live Fi
 ### APRX execution schedule (validation only)
 
 The importer now builds a symbolic native-command schedule from a fully ready append-only APRX plan. It validates stable CIM identities, package-contained FileGDB paths, and parent-group references; schedules data-layer additions before group construction; emits explicit `group.setParent` operations for nested groups; rejects cyclic group-parent relationships; and deduplicates project-global standalone-table sources. This is still a schedule, not a command runner: it does not invoke RustGIS mutation commands, and execution remains disabled. Group sibling/drawing order, empty-group behavior, returned native IDs, table inventory diffs, transaction rollback, and desktop runtime behavior remain unverified.
+
+
+### Mixed layer/group outline ordering (schedule only)
+
+The validation-only APRX schedule now emits `group.setParent` placement operations for every group, including top-level groups, with stable-key references to the next sibling. This represents mixed layer/group ordering rather than only nested parentage. Because RustGIS resolves a group anchor to its first child layer, the schedule rejects an ordering that would require anchoring before an empty next-sibling group. Regression tests cover placing a group before a following layer and rejecting the unsupported empty-group anchor case. The schedule remains non-executing; exact drawing order and empty-group placement require live RustGIS validation.
