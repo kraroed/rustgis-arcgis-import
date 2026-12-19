@@ -27,3 +27,10 @@ RustGIS `style-symbol-layers` capability is available, and the real Watercolor
 round trip is verified.
 
 The original repositories are not modified by this project.
+
+
+## APRX resolver integration pin (2026-12-19)
+
+- Standalone source: `kraroed/rustgis-arcgis-project-importer`, branch `feature/cimpath-target-classification`, exact tested head `a23824630cb637b79552f0dbcec44060e7119c24` (28 tests and real-fixture sanitized inventory in run [50450098879](https://github.com/kraroed/rustgis-arcgis-project-importer/actions/runs/50450098879)).
+- Unified vendored parser: `source/package/plugin/aprx_reader.py`; based on the standalone reader and adds the adapter-required `archive_member_count` field. The unified focused test asserts the contract.
+- Current unified PR #5 head `d80e27f9ab151b84fb202d2638480c7113a3ecf7`; exact-head cross-platform CI run [50450806336](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50450806336) is in progress. Do not pin a new release or call the integration accepted until that run passes and its `.rgplugin` artifact is inspected.
