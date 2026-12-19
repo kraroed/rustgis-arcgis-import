@@ -163,7 +163,7 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
 
     for source in sources:
         factory = str(source.get("workspace_factory") or "").casefold()
-        if factory not in {"filegdb", "file geodatabase", "esrifilegdb"}:
+        if factory not in {"filegdb", "filegeodatabase", "esrifilegdb"}:
             non_filegdb_connections += 1
             continue
         if source.get("workspace_status") != "inside_package":
@@ -186,8 +186,8 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
             continue
         references.add((
             workspace_key,
-            feature_dataset.strip() if isinstance(feature_dataset, str) else "",
-            dataset.strip(),
+            feature_dataset.strip().casefold() if isinstance(feature_dataset, str) else "",
+            dataset.strip().casefold(),
         ))
 
     catalog_results: dict[str, dict[str, Any] | None] = {}
