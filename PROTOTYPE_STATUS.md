@@ -483,3 +483,10 @@ Current PR #5 head before this documentation-only addition was `ebf4e3754c3beed6
 ### Design documentation synchronization — 2026-12-19
 
 The reconstruction design is linked from the repository README. The latest PR #5 head is now `55794cf0a6280c67ec64ae83d540da848e953f0f`; this commit changes documentation only. No workflow run for this exact head was visible at the time of review. Run 50555603527 is queued for the preceding documentation head `741bfc4ec70c10e89565bd41d80cbaebc54cf7a9`; it is not exact-head evidence for the README update. The preceding run 50555573758 was cancelled. Keep automated acceptance pending until a suitable exact-head run completes.
+ 
+
+### Pure import-plan transaction boundary — implementation added (2026-12-19)
+
+The APRX planner now annotates each map with a stable transaction identity derived from its CIM map key (not its display name), a single-map scope, an initial `not_started` state, and an explicit non-atomic marker. The command schedule schema is now version 2 and exposes a `transactions` collection with each map's operation range, planned state, `map.import` commit operation, transaction-owned staging-map cleanup boundary, and partial-commit semantics. These are planning metadata only: `execution_enabled` remains false and no host commands are called.
+
+Regression tests were added for stable transaction identity and two maps with identical display names receiving distinct transaction keys and non-overlapping operation ranges. Current PR #5 head `e46946df9b142a765c47cf25ade08eacfc7e8852`; exact-head CI run [50555941557](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50555941557) was pending at the time of this note. The earlier planner-code run [50555926402](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50555926402) was superseded/cancelled. Do not claim tests passed until the latest run completes. Private fixture checkout remains subject to token availability and is not inferred from synthetic test results.
