@@ -67,14 +67,36 @@ def _load_aprx_graph():
     return module
 
 
+def _load_aprx_import_plan():
+    source = (
+        Path(__file__).resolve().parents[1]
+        / "source"
+        / "package"
+        / "plugin"
+        / "aprx_import_plan.py"
+    )
+    if not source.is_file():
+        raise RuntimeError("The APRX native import planner is missing from this plugin.")
+    spec = importlib.util.spec_from_file_location("_arcgis_aprx_import_plan", source)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("Could not load the APRX native import planner.")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
 _SOURCE = _load_preserved_source()
 _APRX_READER = _load_aprx_reader()
 _APRX_GRAPH = _load_aprx_graph()
+_APRX_IMPORT_PLAN = _load_aprx_import_plan()
 inspect_package = _SOURCE.inspect_package
 extract_package = _SOURCE.extract_package
 inspect_aprx = _APRX_READER.inspect_aprx
 analyze_aprx_graph = _APRX_GRAPH.analyze_aprx_graph
 summarize_aprx_graph = _APRX_GRAPH.summarize_aprx_graph
+build_aprx_import_plan = _APRX_IMPORT_PLAN.build_aprx_import_plan
+summarize_aprx_import_plan = _APRX_IMPORT_PLAN.summarize_aprx_import_plan
 
 
 def inspect_extracted_aprx(root: Path) -> dict:
@@ -102,13 +124,33 @@ def inspect_extracted_aprx(root: Path) -> dict:
                 "total_map_table_unresolved_reference_count": 0,
                 "map_table_reference_status_counts": {},
             },
+            "aprx_import_plan": {
+                "status": "no_aprx_found",
+                "project_count": 0,
+                "all_projects_planned": True,
+                "total_map_count": 0,
+                "total_layer_tree_node_count": 0,
+                "total_group_layer_count": 0,
+                "total_eligible_feature_layer_count": 0,
+                "total_catalog_verification_required_layer_count": 0,
+                "total_unsupported_or_unverified_layer_count": 0,
+                "total_project_standalone_table_count": 0,
+                "total_eligible_standalone_table_count": 0,
+                "total_catalog_verification_required_standalone_table_count": 0,
+                "total_unsupported_or_unverified_standalone_table_count": 0,
+                "layer_load_status_counts": {},
+                "table_load_status_counts": {},
+                "privacy": {"names_included": False, "paths_included": False, "connection_strings_included": False, "raw_cim_included": False},
+            },
             "privacy": {"project_names_included": False, "paths_included": False},
         }
 
     reports = []
     graph_reports = []
+    plan_reports = []
     unsupported = 0
     graph_unsupported = 0
+    plan_unsupported = 0
     for path in paths:
         try:
             reports.append(inspect_aprx(path))
@@ -118,6 +160,11 @@ def inspect_extracted_aprx(root: Path) -> dict:
         try:
             graph = analyze_aprx_graph(path, package_root=root)
             graph_reports.append(summarize_aprx_graph(graph))
+            try:
+                plan = build_aprx_import_plan(graph)
+                plan_reports.append(summarize_aprx_import_plan(plan))
+            except Exception:
+                plan_unsupported += 1
         except Exception:
             graph_unsupported += 1
 
@@ -154,6 +201,29 @@ def inspect_extracted_aprx(root: Path) -> dict:
         x["map_table_unresolved_reference_count"] for x in graph_reports
     )
     graph_missing = sum(x["cimpath_missing_edge_count"] for x in graph_reports)
+    plan_layer_status_counts: Counter[str] = Counter()
+    plan_table_status_counts: Counter[str] = Counter()
+    for report in plan_reports:
+        plan_layer_status_counts.update(report["layer_load_status_counts"])
+        plan_table_status_counts.update(report["table_load_status_counts"])
+    plan_catalog_layers = sum(
+        x["catalog_verification_required_layer_count"] for x in plan_reports
+    )
+    plan_unsupported_layers = sum(
+        x["unsupported_or_unverified_layer_count"] for x in plan_reports
+    )
+    plan_catalog_tables = sum(
+        x["catalog_verification_required_standalone_table_count"] for x in plan_reports
+    )
+    plan_unsupported_tables = sum(
+        x["unsupported_or_unverified_standalone_table_count"] for x in plan_reports
+    )
+    plan_status = (
+        "unavailable" if plan_unsupported > 0
+        else "partial" if plan_unsupported_layers > 0 or plan_unsupported_tables > 0
+        else "catalog_verification_required" if plan_catalog_layers > 0 or plan_catalog_tables > 0
+        else "ready"
+    )
     graph_invalid = sum(x["cimpath_invalid_edge_count"] for x in graph_reports)
     workspace_unresolved = sum(
         count for status, count in workspace_counts.items()
@@ -249,6 +319,36 @@ def inspect_extracted_aprx(root: Path) -> dict:
                 "raw_cim_included": False,
             },
         },
+        "aprx_import_plan": {
+            "status": plan_status,
+            "project_count": len(plan_reports),
+            "all_projects_planned": len(plan_reports) == len(paths) and graph_unsupported == 0 and plan_unsupported == 0,
+            "unsupported_plan_count": plan_unsupported,
+            "total_map_count": sum(x["map_count"] for x in plan_reports),
+            "total_layer_tree_node_count": sum(x["layer_tree_node_count"] for x in plan_reports),
+            "total_group_layer_count": sum(x["group_layer_count"] for x in plan_reports),
+            "total_eligible_feature_layer_count": sum(
+                x["eligible_feature_layer_count"] for x in plan_reports
+            ),
+            "total_catalog_verification_required_layer_count": plan_catalog_layers,
+            "total_unsupported_or_unverified_layer_count": plan_unsupported_layers,
+            "total_project_standalone_table_count": sum(
+                x["project_standalone_table_count"] for x in plan_reports
+            ),
+            "total_eligible_standalone_table_count": sum(
+                x["eligible_standalone_table_count"] for x in plan_reports
+            ),
+            "total_catalog_verification_required_standalone_table_count": plan_catalog_tables,
+            "total_unsupported_or_unverified_standalone_table_count": plan_unsupported_tables,
+            "layer_load_status_counts": dict(sorted(plan_layer_status_counts.items())),
+            "table_load_status_counts": dict(sorted(plan_table_status_counts.items())),
+            "privacy": {
+                "names_included": False,
+                "paths_included": False,
+                "connection_strings_included": False,
+                "raw_cim_included": False,
+            },
+        },
         "privacy": {
             "project_names_included": False,
             "member_names_included": False,
@@ -261,6 +361,8 @@ def inspect_extracted_aprx(root: Path) -> dict:
             "Structural and dependency inventory only; the APRX project is not reconstructed.",
             "FileGDB workspace resolution confirms an exact package directory only; it does not verify dataset existence or read its contents.",
             "Unknown or unsupported CIM structures are not converted.",
+            "The native import plan is conservative and does not call RustGIS commands or modify the current project.",
+            "Feature-dataset sources require a complete native FileGDB catalog check for unique dataset names before they can be loaded safely.",
         ],
     }
 
