@@ -14,7 +14,7 @@ https://github.com/kraroed/rustgis-arcgis-interoperability-suite
 ## Current workflows
 
 - **Projects & Data**
-  - Inspect ArcGIS Pro .ppkx package contents and dependencies.
+  - Inspect ArcGIS Pro .ppkx package contents and embedded APRX CIM structure (maps, layouts, layer objects, tables, and internal references) without ArcGIS Pro, ArcPy, or an Esri license.
   - Safely extract original package resources to an empty destination folder.
   - Project reconstruction and automatic conversion of all contained resources
     are not yet implemented; extraction is not represented as a completed
@@ -47,7 +47,7 @@ the native capability audit and fidelity tests justify the work.
   regression references.
 - Consolidate their working code; do not rewrite functioning conversion logic.
 - Reuse RustGIS native readers and writers instead of duplicating them.
-- Keep .ppkx as a dedicated package-aware workflow.
+- Keep .ppkx as a dedicated package-aware workflow. Its APRX reader uses bounded ZIP/CIM XML/JSON parsing and requires no Esri runtime.
 - Report unsupported and approximated content explicitly; never imply that
   extraction alone is a successful project conversion.
 - Refuse destructive output overwrite and require an empty extraction folder.
