@@ -241,6 +241,7 @@ def inspect_aprx(path: Path) -> dict[str, Any]:
     return {
         "schema_version": 1,
         "format": "aprx-cim-archive",
+        "archive_member_count": len(archive_member_keys),
         "cim_part_count": len(parsed),
         "cim_xml_part_count": formats["xml"],
         "cim_json_part_count": formats["json"],
