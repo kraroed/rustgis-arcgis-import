@@ -121,3 +121,10 @@ The license-free graph analyzer now follows CIMPATH edges from CIMProject/CIMGIS
 Both supplied private PPKX fixtures were graph-analyzed in standalone importer CI. The first contains four FileGDB workspace connections, all resolving inside the package. The second contains 86 data connections, including 84 FileGDB workspaces resolving inside the package. This confirms workspace-directory discovery only; it does not yet verify that every referenced feature class/table exists or import those datasets into RustGIS.
 
 The project compatibility variants are counted separately and are not deduplicated yet. Unreachable CIM parts are reported but are not assumed unused. Full native project reconstruction, data conversion, symbology/layout translation, and fidelity validation remain future work.
+
+
+### Native APRX data-source verification
+
+The unified plugin now includes a read-only **Verify Extracted Data** command. After extracting a PPKX package, select its extracted folder; the command queries RustGIS 0.11.0's native `info.fileLayers` FileGDB catalog API and compares APRX data-source names without basename guessing. It reports aggregate matches, missing names, ambiguous names, unreadable catalogs, non-FileGDB connections, and feature-dataset context that the catalog cannot verify. It does not modify the current project or read feature rows.
+
+The verified Windows package is built from unified PR #5 head `ba16550fcaf2045caa7709d58d9e277b5fb59c99`, CI run [50452878790](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50452878790). It contains both APRX runtime modules and the verification command. Full map/layout reconstruction remains the next milestone; the native handoff will append via `map.import`, `style.import`, and `layout.import`, never replace the current project.
