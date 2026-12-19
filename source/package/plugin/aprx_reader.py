@@ -13,8 +13,6 @@ import zipfile
 import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path, PurePosixPath
-from unicodedata import normalize as unicode_normalize
-from urllib.parse import unquote
 from typing import Any
 
 MAX_PARTS = 20_000
@@ -131,25 +129,7 @@ def _references(value: Any, depth: int = 0):
     elif isinstance(value, str) and CIMPATH_PREFIX.lower() in value.lower():
         match = re.search(re.escape(CIMPATH_PREFIX), value, re.IGNORECASE)
         if match:
-            yield value[match.end():].strip()
-
-
-def _normalize_cimpath(value: str) -> str | None:
-    """Return a safe archive-root key for an internal CIMPATH URI.
-
-    Esri's documented CIMPATH values identify project items from the project
-    archive root (for example map/<id>.xml or layout/<id>.json). They are not
-    filesystem paths and are not resolved relative to the containing CIM part.
-    """
-    decoded = unicode_normalize("NFC", unquote(value)).replace("\\\\", "/").replace("\\", "/")
-    if not decoded or decoded.startswith("/") or re.match(r"^[A-Za-z]:", decoded):
-        return None
-    if any(ord(char) < 32 or ord(char) == 127 for char in decoded):
-        return None
-    segments = decoded.split("/")
-    if any(segment in ("", ".", "..") for segment in segments):
-        return None
-    return decoded.casefold()
+            yield value[match.end():].lstrip(chr(47) + chr(92) + chr(32))
 
 
 def inspect_aprx(path: Path) -> dict[str, Any]:
@@ -163,7 +143,9 @@ def inspect_aprx(path: Path) -> dict[str, Any]:
         raise ValueError("APRX is not a ZIP-based project archive.")
 
     raw_parts: dict[str, bytes] = {}
+    normalized_names: set[str] = set()
     archive_member_keys: set[str] = set()
+    archive_basenames: dict[str, list[str]] = {}
     total_bytes = 0
     with zipfile.ZipFile(path, "r") as archive:
         infos = [i for i in archive.infolist() if not i.is_dir()]
@@ -174,12 +156,17 @@ def inspect_aprx(path: Path) -> dict[str, Any]:
             mode = (info.external_attr >> 16) & 0xFFFF
             if stat.S_ISLNK(mode):
                 raise ValueError("APRX contains a symbolic link.")
-            key = unicode_normalize("NFC", member).casefold()
-            if key in archive_member_keys:
-                raise ValueError("APRX contains duplicate normalized archive member paths.")
-            archive_member_keys.add(key)
+            member_key = member.casefold()
+            if member_key in archive_member_keys:
+                raise ValueError("APRX contains duplicate normalized archive member names.")
+            archive_member_keys.add(member_key)
+            archive_basenames.setdefault(PurePosixPath(member).name.casefold(), []).append(member)
             if not member.lower().endswith((".xml", ".json")):
                 continue
+            key = member.casefold()
+            if key in normalized_names:
+                raise ValueError("APRX contains duplicate CIM part names.")
+            normalized_names.add(key)
             if info.file_size < 0 or info.file_size > MAX_PART_BYTES:
                 raise ValueError("APRX CIM part exceeds the per-file safety limit.")
             total_bytes += info.file_size
@@ -219,28 +206,23 @@ def inspect_aprx(path: Path) -> dict[str, Any]:
             if len(references) > MAX_CIM_NODES:
                 raise ValueError("APRX CIM reference count exceeds the safety limit.")
 
-    archive_keys = {unicode_normalize("NFC", name).casefold() for name in archive_member_keys}
-    cim_part_keys = {unicode_normalize("NFC", name).casefold() for name in parsed}
-    cim_part_refs = 0
-    resource_refs = 0
-    unresolved_refs = 0
-    invalid_refs = 0
+    part_keys = archive_member_keys
+    basenames = archive_basenames
+    resolved = 0
+    dangling = 0
     for reference in references:
-        normalized = _normalize_cimpath(reference)
-        if normalized is None:
-            invalid_refs += 1
-        elif normalized not in archive_keys:
-            unresolved_refs += 1
-        elif normalized in cim_part_keys:
-            cim_part_refs += 1
+        ref = reference.replace("\\", "/").lstrip("/")
+        normalized = str(PurePosixPath(ref)).casefold()
+        basename_matches = basenames.get(PurePosixPath(ref).name.casefold(), [])
+        if normalized in part_keys or len(basename_matches) == 1:
+            resolved += 1
         else:
-            resource_refs += 1
-    resolved = cim_part_refs + resource_refs
-    dangling = unresolved_refs + invalid_refs
+            dangling += 1
 
     return {
         "schema_version": 1,
         "format": "aprx-cim-archive",
+        "archive_member_count": len(archive_member_keys),
         "cim_part_count": len(parsed),
         "cim_xml_part_count": formats["xml"],
         "cim_json_part_count": formats["json"],
@@ -254,11 +236,7 @@ def inspect_aprx(path: Path) -> dict[str, Any]:
                                       if k == "CIMStandaloneTable"),
         "cimpath_reference_count": len(references),
         "resolved_cimpath_reference_count": resolved,
-        "cimpath_cim_part_reference_count": cim_part_refs,
-        "cimpath_package_resource_reference_count": resource_refs,
         "unresolved_cimpath_reference_count": dangling,
-        "missing_cimpath_reference_count": unresolved_refs,
-        "invalid_cimpath_reference_count": invalid_refs,
         "privacy": {
             "member_names_included": False,
             "item_names_included": False,
