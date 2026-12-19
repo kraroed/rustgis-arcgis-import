@@ -27,6 +27,7 @@ def test_inspect_aprx_reads_xml_cim_parts_and_resolves_references(tmp_path):
         archive.writestr("DocumentInfo.xml", "<DocumentInfo/>")
 
     report = inspect_aprx(path)
+    assert report["archive_member_count"] == 3
     assert report["cim_part_count"] == 2
     assert report["cim_xml_part_count"] == 2
     assert report["map_count"] == 1
