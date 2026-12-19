@@ -112,3 +112,12 @@ The APRX reader is a runtime dependency of the package adapter and must be prese
 ### APRX object graph and data-source inventory
 
 The current unified development branch adds a local CIM object graph with typed project/map/layout/layer/table nodes, explicit CIMPATH reference edges, and layer/table data-connection records. Relative FileGDB workspace paths are resolved only when an exact directory exists inside the extracted package; no basename matching is used. CI reports contain aggregate counts only, not names, member paths, workspace paths, connection strings, dataset names, or raw CIM. This is dependency inventory, not dataset validation: an existing FileGDB folder does not prove that a referenced feature class/table exists or is readable. Full conversion and RustGIS project reconstruction remain future milestones.
+
+
+### APRX project graph and dependency inventory
+
+The license-free graph analyzer now follows CIMPATH edges from CIMProject/CIMGISProject roots and inventories maps, layouts, layer/table objects, and their data connections. It can resolve exact relative FileGDB workspace directories inside the extracted package without ArcGIS Pro or ArcPy. The sanitized report contains only aggregate counts and workspace status categories; detailed names, paths, connection strings, and dataset names remain local to the conversion process.
+
+Both supplied private PPKX fixtures were graph-analyzed in standalone importer CI. The first contains four FileGDB workspace connections, all resolving inside the package. The second contains 86 data connections, including 84 FileGDB workspaces resolving inside the package. This confirms workspace-directory discovery only; it does not yet verify that every referenced feature class/table exists or import those datasets into RustGIS.
+
+The project compatibility variants are counted separately and are not deduplicated yet. Unreachable CIM parts are reported but are not assumed unused. Full native project reconstruction, data conversion, symbology/layout translation, and fidelity validation remain future work.
