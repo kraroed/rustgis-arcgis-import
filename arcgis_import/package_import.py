@@ -86,6 +86,7 @@ def inspect_extracted_aprx(root: Path) -> dict:
         "project_count": len(paths),
         "readable_project_count": readable,
         "unsupported_project_count": unsupported,
+        "total_archive_member_count": sum(x["archive_member_count"] for x in reports),
         "total_cim_part_count": sum(x["cim_part_count"] for x in reports),
         "total_cim_xml_part_count": sum(x["cim_xml_part_count"] for x in reports),
         "total_cim_json_part_count": sum(x["cim_json_part_count"] for x in reports),
