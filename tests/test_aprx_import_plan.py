@@ -162,6 +162,8 @@ class AprxImportPlanTests(unittest.TestCase):
                 "layer_name": "Group",
                 "layer_type": "CIMGroupLayer",
                 "layer_order_path": [0],
+                "layer_part": "layers/group.json",
+                "layer_object_path": "$/groupLayerDefinition",
                 "layer_depth": 0,
                 "reference_status": "resolved",
                 "data_source_indexes": [0],
