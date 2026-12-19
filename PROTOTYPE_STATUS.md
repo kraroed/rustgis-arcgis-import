@@ -19,9 +19,9 @@
 
 - .stylx -> .rgisstyle: invokes the preserved Rust style converter and validates the native output document.
 - .pagx -> .rgislayout: invokes the preserved Rust layout converter and validates the native output document.
-- .ppkx: inspect and safely extract original resources. Project reconstruction and automatic conversion of every contained resource are not implemented yet.
+- .ppkx: inspect package resources and embedded APRX CIM structure without Esri software; safely extract original resources. Full project reconstruction, dependency resolution, and automatic conversion of every contained resource are not implemented yet.
 - .gdb and .shp: use RustGIS native readers; no duplicate importer is included.
-- .lyr, .lyrx, .mxd, and .aprx: remain in the approved suite scope but are not implemented by the current skeleton.
+- .aprx: embedded structural inspection only through PPKX; standalone APRX import and project reconstruction are not implemented.\n- .lyr, .lyrx, and .mxd: remain in the approved suite scope but are not implemented by the current skeleton.
 
 ## Helper harness and lifecycle
 
@@ -58,7 +58,7 @@ The current skeleton has not yet been installed in RustGIS. CI success and archi
 - Actual in-app conversion and visual inspection using the user's real .stylx, .pagx, and .ppkx files.
 - Actual cancellation from the RustGIS desktop UI; CI simulates the OS process-group/tree behavior used by RustGIS.
 - Persistent import history and a dedicated report browser.
-- .aprx, .mxd, .lyr, and .lyrx migration.
+- Standalone .aprx migration, complete APRX project reconstruction, .mxd, .lyr, and .lyrx migration.
 
 The standalone style, layout, and package importer repositories remain unchanged as source histories. Keep the existing installed plugins until the unified package passes Windows installation and real-world conversion acceptance tests.
 
