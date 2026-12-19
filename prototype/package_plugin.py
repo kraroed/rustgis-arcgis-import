@@ -30,6 +30,7 @@ def main() -> None:
         "arcgis_import/validation.py",
         "arcgis_import/package_import.py",
         "source/package/plugin/main.py",
+        "source/package/plugin/aprx_reader.py",
     ]
     suffix = ".exe" if sys.platform == "win32" else ""
     required.extend([
