@@ -181,22 +181,68 @@ def build_execution_schedule(
                 "order_path": list(item.get("order_path") or []),
             })
 
-        # group.add creates each group at the root. Reparent nested groups only
-        # after every group has a native identity; stable keys are resolved to
-        # RustGIS numeric group IDs by the future transaction runner.
+        # group.add can assign a parent immediately. A later group.setParent
+        # positions each group relative to the next mixed layer/group sibling.
+        # RustGIS resolves a group anchor to its first child layer, so an empty
+        # next-sibling group cannot be used as an anchor.
+        outline_items = [
+            item for item in layers
+            if item.get("action") in {"add_layer", "create_group"}
+        ]
         for item in sorted(
             group_items,
             key=lambda x: (int(x.get("depth") or 0), tuple(x.get("order_path") or [])),
         ):
+            node_key = _required_key(item.get("node_key"), "Group")
             parent_key = item.get("parent_key")
-            if parent_key is not None:
-                operations.append({
-                    "command": "group.setParent",
-                    "map_key": map_key,
-                    "group_node_key": _required_key(item.get("node_key"), "Group"),
-                    "parent_node_key": _required_key(parent_key, "Parent group"),
-                    "order_path": list(item.get("order_path") or []),
-                })
+            siblings = [
+                sibling for sibling in outline_items
+                if sibling.get("parent_key") == parent_key
+                and len(sibling.get("order_path") or []) == len(item.get("order_path") or [])
+                and tuple((sibling.get("order_path") or [])[:-1]) == tuple((item.get("order_path") or [])[:-1])
+            ]
+            siblings.sort(key=lambda sibling: tuple(sibling.get("order_path") or []))
+            position = next(i for i, sibling in enumerate(siblings) if sibling.get("node_key") == node_key)
+            next_sibling = siblings[position + 1] if position + 1 < len(siblings) else None
+            before_key = None
+            if next_sibling is not None:
+                before_key = _required_key(next_sibling.get("node_key"), "Next sibling")
+                if next_sibling.get("action") == "create_group":
+                    next_group_key = before_key
+                    has_descendant_layer = any(
+                        child.get("action") == "add_layer"
+                        and child.get("parent_key") == next_group_key
+                        for child in layers
+                    )
+                    # Also recognize descendants nested under a subgroup.
+                    pending = [next_group_key]
+                    visited_descendants: set[str] = set()
+                    while pending and not has_descendant_layer:
+                        parent = pending.pop()
+                        if parent in visited_descendants:
+                            continue
+                        visited_descendants.add(parent)
+                        children = [
+                            child for child in group_items
+                            if child.get("parent_key") == parent
+                        ]
+                        pending.extend(_required_key(child.get("node_key"), "Group") for child in children)
+                        has_descendant_layer = any(
+                            child.get("action") == "add_layer" and child.get("parent_key") in visited_descendants
+                            for child in layers
+                        )
+                    if not has_descendant_layer:
+                        raise ValueError(
+                            "Mixed sibling order cannot be guaranteed when the next group is empty."
+                        )
+            operations.append({
+                "command": "group.setParent",
+                "map_key": map_key,
+                "group_node_key": node_key,
+                "parent_node_key": parent_key,
+                "before_node_key": before_key,
+                "order_path": list(item.get("order_path") or []),
+            })
 
         for item in tables:
             if not isinstance(item, dict) or item.get("action") != "add_table":
