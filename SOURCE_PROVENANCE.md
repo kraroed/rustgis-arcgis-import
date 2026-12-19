@@ -58,3 +58,10 @@ The unified runtime adapter `arcgis_import/package_import.py` dynamically loads 
 - Windows artifact `17295516504`; inner `.rgplugin` SHA-256 `15611e05b58db0fc1205316e12adfdbbec70924f8a52c7245fd03647319a847f`, 1,653,245 bytes. All 12 packaged Python files compile. Manifest requires RustGIS 0.11.0 and only `files` permission.
 - Graph analyzer source is pinned to standalone importer PR #3 tested code `d94127f4faaa0ee965bf5d697b5982fb6fe5b691`. The unified reader is independently adapted to preserve the package adapter's `archive_member_count` contract.
 - No desktop installation or live native catalog query has been performed. The command's host calls are covered by mocked CI tests only. Keep PR #5 draft and unmerged.
+
+
+### Graph-enabled unified package and native verification command artifact (2026-12-19)
+
+The unified branch now packages both APRX runtime modules: `source/package/plugin/aprx_reader.py` and `source/package/plugin/aprx_graph.py`. `main.py` adds the `verify-extracted-data` command, declared in `plugin.json` with a folder picker and `files` permission; it calls RustGIS `info.fileLayers` through the process-plugin command host API. It caps catalog calls at 64 distinct workspaces and keeps names/paths out of its report.
+
+Exact code head `ba16550fcaf2045caa7709d58d9e277b5fb59c99` passed cross-platform CI [50452872861](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50452872861). Windows artifact `17295053148` downloaded and inspected. Inner `.rgplugin` SHA-256 `0555064b6750d8ef3f4f6988f326ebdfdb519952c3a19437d75d6878f4cc1300`; 17 entries; both APRX modules present; command and form present. No ArcPy/Esri dependency. This artifact is a test build; no desktop install or live data validation is claimed.
