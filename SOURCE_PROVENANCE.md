@@ -75,3 +75,8 @@ CI run `50452878790` passed on code head `ba16550fcaf2045caa7709d58d9e277b5fb59c
 ### Batched verification command artifact — 2026-12-19
 
 Unified code head `42a6c5d999b1d5707a2e708931e77c39391ef920` passed all platform jobs in CI run `50453347326`. Windows artifact `17295712420` contains 17 entries, including both APRX runtime modules, the graph adapter, and the folder/batch-offset verification command. Outer ZIP SHA-256 `fff0fed8da89763fc96a67c255ff9f4284d9db1dc80e40142eb00c3f1ed6ddf6`; inner `.rgplugin` SHA-256 `cd8b013ef75c779078fa5047d208a87219d5652ee8626f73f37200d356c80a8e`. All 12 packaged Python files compile. The command uses only the existing `files` permission and has no ArcPy/Esri runtime dependency. This is a test artifact, not a published release; no desktop install or live catalog validation has occurred.
+
+
+### Duplicate-safe batched verification artifact — 2026-12-19
+
+Unified code head `e5eb62cc114fd285bc2288405438a8728e1a273e` passed Windows/Linux/macOS CI run `50453948232`. Windows artifact `17295628539` contains 17 entries and includes the APRX reader, graph analyzer, graph adapter, and batch-offset verification command. Outer ZIP SHA-256 `540a4de47e0a818839a6c409d330a514d2d78f6b58a3fb7849c90b35601288cb`; inner `.rgplugin` SHA-256 `b70635c2942dc8ed1712a295a190d45ed0aec357ffd8f1746df2242d7bf12489`. All 12 packaged Python files compile. The command now reports batch-local counts, package-wide references separately, and ambiguous duplicate dataset names without guessing. This remains a test artifact; no desktop install or live data validation is claimed.
