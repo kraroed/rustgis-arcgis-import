@@ -21,7 +21,8 @@
 - .pagx -> .rgislayout: invokes the preserved Rust layout converter and validates the native output document.
 - .ppkx: inspect package resources and embedded APRX CIM structure without Esri software; safely extract original resources. Full project reconstruction, dependency resolution, and automatic conversion of every contained resource are not implemented yet.
 - .gdb and .shp: use RustGIS native readers; no duplicate importer is included.
-- .aprx: embedded structural inspection only through PPKX; standalone APRX import and project reconstruction are not implemented.\n- .lyr, .lyrx, and .mxd: remain in the approved suite scope but are not implemented by the current skeleton.
+- .aprx: embedded structural inspection only through PPKX; standalone APRX import and project reconstruction are not implemented.
+- .lyr, .lyrx, and .mxd: remain in the approved suite scope but are not implemented by the current skeleton.
 
 ## Helper harness and lifecycle
 
