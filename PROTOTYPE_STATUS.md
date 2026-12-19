@@ -310,3 +310,13 @@ The symbolic schedule now includes `group.setParent` placement operations for to
 ### APRX schedule input hardening — 2026-12-19
 
 The schedule builder now validates each layer/group `order_path` as a list of non-negative integer sibling indexes before deriving outline placement. This prevents malformed plan data from reaching tuple/sibling calculations. The sibling lookup also raises a deliberate validation error if a group cannot be found exactly once in its declared outline. Added a malformed-order-path regression test. The preceding schedule CI run `50460060188` passed all Windows, macOS, and Linux jobs at head `3eeb26bd05e6f38805f0135fa244b6e66d458f3a`; these hardening commits are newer and require their own exact-head CI. Execution remains disabled; no transaction runner, desktop validation, or rollback acceptance is claimed.
+
+## Nested FileGDB extraction regression coverage (2026-12-19)
+The user reported that **Inspect ArcGIS Project Package** fails on a private real-world PPKX while the inspection adapter extracts the package into a temporary directory for embedded APRX analysis. The reported failure is raised by the bounded 7-Zip writer's destination-containment guard while processing a nested File Geodatabase member. The precise root cause is not yet established; no production fix is claimed.
+
+- Added a synthetic 7-Zip regression case for a nested FileGDB component.
+- Added privacy-preserving real-fixture extraction tests for both private PPKX fixtures. Failure messages deliberately omit archive member names and paths.
+- Updated cross-platform CI to check out the private fixture repository only when the repository-scoped `ARCGIS_FIXTURES_TOKEN` secret is configured. If unavailable, the real-fixture tests are explicitly skipped and do not count as acceptance.
+- The tests verify extraction completion, FileGDB folder/component presence, report creation, absence of symlinks, and resolved-path containment beneath the extraction destination.
+
+**Pending:** exact-head CI must establish whether private fixtures were actually checked out and whether extraction reproduces the failure on Windows, macOS, or Linux. Then fix the underlying path handling without relaxing archive validation, add any focused regression tests required, inspect the resulting Windows artifact, and request a RustGIS desktop retest. Inspection/extraction remains separate from project reconstruction.
