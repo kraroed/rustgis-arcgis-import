@@ -516,7 +516,7 @@ def analyze_aprx_graph(path: Path, package_root: Path | None = None) -> dict[str
 
         table_items = map_object.get("standalonetables")
         if isinstance(table_items, list):
-            table_array_path = _pointer(map_node["object_path"], "standaloneTables")
+            table_array_path = _pointer(map_node["object_path"], "standalonetables")
             for table_order, item in enumerate(table_items):
                 item_path = _pointer(table_array_path, table_order)
                 table_node, status, candidate_count = resolve_table_item(
