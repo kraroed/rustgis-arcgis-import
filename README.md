@@ -104,3 +104,6 @@ The embedded APRX reader parses ZIP-contained CIM XML/JSON parts without ArcGIS 
 ### APRX relationship inspection and conversion status
 
 The embedded APRX reader uses exact archive-root CIMPATH matching. References are categorized as parsed CIM parts, other package resources, missing targets, or invalid paths. The package report is aggregate-only and omits project/item names, member paths, connection strings and raw CIM payloads. This is still inspection: it does not yet reconstruct a native RustGIS project, resolve all layer data sources, or translate layouts. The next conversion milestone is to build the project relationship graph and map supported content into RustGIS's existing `.rgis` Project/Map/Layer/Dataset/Layout schema, reusing native FileGDB readers.
+
+
+The APRX reader is a runtime dependency of the package adapter and must be present in the generated `.rgplugin`. Cross-platform CI passed on code head `bb2069b2a78bcc7b767bff4694876df741250d0e`, but manual artifact inspection found the reader was omitted from the package. The packager now requires it; a fresh package build and artifact inspection are pending. Do not install an earlier artifact.
