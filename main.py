@@ -174,7 +174,6 @@ def _verify_extracted_data(req: Request, *, include_import_plan: bool = False) -
         sources.extend(graph.get("data_sources", []))
 
     workspaces: dict[str, Path] = {}
-    workspace_relatives: dict[str, str] = {}
     references: set[tuple[str, str, str]] = set()
     unresolved_workspaces = 0
     non_filegdb_connections = 0
@@ -208,7 +207,6 @@ def _verify_extracted_data(req: Request, *, include_import_plan: bool = False) -
             continue
         workspace_key = relative.replace("\\", "/").casefold()
         workspaces[workspace_key] = workspace
-        workspace_relatives[workspace_key] = relative.replace("\\", "/")
         dataset = source.get("dataset")
         feature_dataset = source.get("feature_dataset")
         if not isinstance(dataset, str) or not dataset.strip():
