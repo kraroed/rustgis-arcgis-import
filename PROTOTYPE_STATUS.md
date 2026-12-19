@@ -342,3 +342,15 @@ Archive preflight was also hardened: symlink, junction, socket, and other specia
 **Windows artifact:** PR artifact `17319865062` was downloaded and inspected. Outer ZIP SHA-256: `7267208e50eb27320923715b6391b774c7b2bca96674fe25393a6bd94fdadd12`; inner `.rgplugin` SHA-256: `fb877856b3144bedbc91c524d5e4be8e03a0bdb9338917053b4b32e727dd20c8`. ZIP integrity checks passed; the plugin contains 20 entries and all 15 Python files compile. Manifest: ArcGIS Import `0.1.0`, minimum RustGIS `0.11.0`, `files` permission only.
 
 **Still pending:** configure `ARCGIS_FIXTURES_TOKEN` with read-only access to the private fixture repository and rerun the real-fixture inspection test; user installation and desktop retest of Inspect; and separate real-fixture validation of the explicit full Extract operation. PR #5 remains draft. No runtime acceptance is claimed.
+
+### User desktop acceptance — Make_a_layout.ppkx Inspect — 2026-12-19
+
+The user installed the Windows selective-inspection test build supplied from artifact `17319865062` (inner `.rgplugin` SHA-256 `fb877856b3144bedbc91c524d5e4be8e03a0bdb9338917053b4b32e727dd20c8`) and reported:
+
+> Completed — Inspected Make_a_layout.ppkx: 113 resource file(s) found.
+
+This is a successful user-reported RustGIS desktop test of the exact package that previously failed with `Package path escapes destination: p20/make_a_layout.gdb/a00000001.freelist`. Record the **Inspect ArcGIS Project Package** acceptance gate as passed for this fixture and this build. The 113 count is the inspector's reported resource-file count; it is not a claim that all 113 resources were extracted, opened, dataset-verified, or reconstructed.
+
+The latest branch head is `95f8c192228a7beeea8d179d5e6aa2e5b4f37726`; PR #5 remains draft. Exact-head documentation/branch CI [50512211782](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50512211782) passed Windows, Linux, and macOS. The code-level cross-platform implementation run [50511679413](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50511679413) also passed all three platforms. Private-fixture CI remains skipped because `ARCGIS_FIXTURES_TOKEN` is not configured; the user's desktop test nevertheless provides direct real-package acceptance for Inspect.
+
+**Next acceptance step:** test the separate **Extract ArcGIS Project Package** action against `Make_a_layout.ppkx`. Verify the extraction destination is created, the expected nested FileGDB structure is present, and no path-safety error or partial output remains. Do not treat successful extraction as proof of APRX graph correctness, dataset readability, native project reconstruction, or visual fidelity.
