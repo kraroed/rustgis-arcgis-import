@@ -250,50 +250,66 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
         except Exception:
             catalog_results[key] = None
 
+    selected_reference_list = sorted(
+        reference for reference in references if reference[0] in selected_workspaces
+    )
+    total_references = len(references)
+    outside_batch_reference_count = total_references - len(selected_reference_list)
     found = 0
     not_found = 0
-    unverified = missing_dataset_names + unresolved_workspaces
+    unverified = 0
+    ambiguous = 0
     catalog_failed = sum(
         1 for key in selected_workspaces if catalog_results.get(key) is None
     )
     catalog_truncated_workspaces: set[str] = set()
-    for workspace_key, feature_dataset, dataset in references:
+    for workspace_key, feature_dataset, dataset in selected_reference_list:
         catalog = catalog_results.get(workspace_key)
         if catalog is None:
             unverified += 1
             continue
-        layer_names = {
-            str(name).replace("\\", "/").strip("/").casefold()
-            for name in catalog.get("layers", [])
-            if isinstance(name, str)
-        }
+        layer_name_counts: dict[str, int] = {}
+        for raw_name in catalog.get("layers", []):
+            if isinstance(raw_name, str):
+                name_key = raw_name.replace("\\", "/").strip("/").casefold()
+                layer_name_counts[name_key] = layer_name_counts.get(name_key, 0) + 1
         dataset_key = dataset.replace("\\", "/").strip("/").casefold()
+        try:
+            left_out = int(catalog.get("leftOut") or 0)
+        except (TypeError, ValueError, OverflowError):
+            left_out = 0
+
+        qualified_count = 0
         if feature_dataset:
             qualified_key = (
                 f"{feature_dataset.replace('\\', '/').strip('/')}/"
                 f"{dataset.replace('\\', '/').strip('/')}".casefold()
             )
-            if qualified_key in layer_names:
-                found += 1
-            elif dataset_key in layer_names:
-                # info.fileLayers lists catalog names, not their parent feature dataset.
-                # A bare-name match cannot prove that the referenced feature dataset is correct.
-                unverified += 1
-            elif int(catalog.get("leftOut") or 0) > 0:
-                catalog_truncated_workspaces.add(workspace_key)
-                unverified += 1
-            else:
-                not_found += 1
-        elif dataset_key in layer_names:
+            qualified_count = layer_name_counts.get(qualified_key, 0)
+
+        bare_count = layer_name_counts.get(dataset_key, 0)
+        if feature_dataset and qualified_count == 1:
             found += 1
-        elif int(catalog.get("leftOut") or 0) > 0:
+        elif qualified_count > 1 or bare_count > 1:
+            # FileGDB selection is name-based; duplicate names cannot be disambiguated.
+            ambiguous += 1
+            unverified += 1
+        elif feature_dataset and bare_count == 1:
+            # The catalog does not expose the parent feature-dataset path.
+            unverified += 1
+        elif not feature_dataset and bare_count == 1:
+            found += 1
+        elif left_out > 0:
             catalog_truncated_workspaces.add(workspace_key)
             unverified += 1
         else:
             not_found += 1
 
-    total_references = len(references)
-    if unsupported_aprx or unresolved_workspaces or non_filegdb_connections or missing_dataset_names or catalog_failed or catalog_truncated_workspaces or skipped_workspace_count or not_found or unverified:
+    if (
+        unsupported_aprx or unresolved_workspaces or non_filegdb_connections
+        or missing_dataset_names or catalog_failed or catalog_truncated_workspaces
+        or skipped_workspace_count or not_found or unverified
+    ):
         status = "partial"
     elif total_references == 0:
         status = "no_filegdb_references"
@@ -315,9 +331,12 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
         "unresolved_filegdb_connection_count": unresolved_workspaces,
         "dataset_reference_count": total_references + unresolved_workspaces + missing_dataset_names,
         "resolved_workspace_dataset_reference_count": total_references,
+        "dataset_reference_count_in_batch": len(selected_reference_list),
+        "dataset_reference_count_outside_batch": outside_batch_reference_count,
         "dataset_found_count": found,
         "dataset_not_found_count": not_found,
         "dataset_unverified_count": unverified,
+        "dataset_ambiguous_count": ambiguous,
         "dataset_name_missing_count": missing_dataset_names,
         "catalog_truncated_workspace_count": len(catalog_truncated_workspaces),
         "non_filegdb_connection_count": non_filegdb_connections,
@@ -334,13 +353,15 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
             "Non-FileGDB connections are counted but not validated by this command.",
             "A catalog truncated by the native reader is reported as unverified, not missing.",
             "At most 64 FileGDB workspace catalogs are checked per command; use workspace_catalog_next_offset as workspace_offset to check the next batch.",
-            "Counts describe this batch only; combine separate batch reports to assess all workspaces.",
+            "Found, not-found, unverified, and ambiguous counts apply only to this batch. dataset_reference_count is the package-wide total; dataset_reference_count_outside_batch is not assessed in this run. Combine batch result counts, not the repeated total.",
             "The catalog command does not expose feature-dataset parent paths; a bare dataset-name match under a feature dataset is unverified unless a qualified name is returned.",
+            "Duplicate dataset names cannot be safely selected by the native name-only FileGDB selector and are reported as ambiguous/unverified.",
         ],
     }
     host.log(
         f"FileGDB verification: {found} dataset reference(s) found, "
-        f"{not_found} not found, {unverified} unverified."
+        f"{not_found} not found, {unverified} unverified "
+        f"({ambiguous} ambiguous)."
     )
     return {"report": json.dumps(report, indent=2, ensure_ascii=False)}
 
