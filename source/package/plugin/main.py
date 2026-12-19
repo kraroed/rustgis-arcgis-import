@@ -211,6 +211,15 @@ def _preflight_members(infos: list[Any]) -> list[tuple[Any, PurePosixPath]]:
                 )
             directory_spellings[folded] = spelling
 
+        # Reject links and special members before the directory fast path.
+        # A symlink/junction may also be marked as a directory by 7-Zip metadata.
+        if hasattr(info, "is_socket") and info.is_socket:
+            raise ValueError(f"Package contains an unsupported socket member: {info.filename}")
+        if _member_is_symlink(info):
+            raise ValueError(f"Package contains a symbolic link, which is not extracted: {info.filename}")
+        if hasattr(info, "is_file") and not (info.is_file or is_directory):
+            raise ValueError(f"Package contains an unsupported special member: {info.filename}")
+
         if is_directory:
             if key in file_paths:
                 raise ValueError(f"Package path is both a file and a folder: {display_path!r}.")
@@ -226,13 +235,6 @@ def _preflight_members(infos: list[Any]) -> list[tuple[Any, PurePosixPath]]:
             raise ValueError(f"Package path is nested beneath another file: {display_path!r}.")
         if any(existing.startswith(key + "/") for existing in file_paths):
             raise ValueError(f"Package file conflicts with an existing folder path: {display_path!r}.")
-
-        if hasattr(info, "is_socket") and info.is_socket:
-            raise ValueError(f"Package contains an unsupported socket member: {info.filename}")
-        if hasattr(info, "is_file") and not (info.is_file or is_directory or _member_is_symlink(info)):
-            raise ValueError(f"Package contains an unsupported special member: {info.filename}")
-        if _member_is_symlink(info):
-            raise ValueError(f"Package contains a symbolic link, which is not extracted: {info.filename}")
         file_size = _member_file_size(info)
         if file_size > MAX_SINGLE_FILE:
             raise ValueError(f"Package member exceeds the 4 GiB safety limit: {info.filename}")
