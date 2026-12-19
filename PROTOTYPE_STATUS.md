@@ -1,6 +1,6 @@
 # ArcGIS Import implementation status
 
-**Date:** 2026-12-18  
+**Date:** 2026-12-19  
 **Target RustGIS:** 0.11.0  
 **Status:** Unified plugin skeleton created. Cross-platform helper and source-module tests pass; integrated manifest/package validation is in progress. Not yet approved for installation.
 
@@ -74,3 +74,18 @@ The first Windows desktop installation exposed a runtime integration defect: the
 - CI for the corrected head was initially not triggered because PR #4 targets the stacked hardening branch while the workflow only listened for pull requests targeting `main`. The workflow branch filter has now been corrected on both the base branch (commit `0801734f37402caec3ab40372e9e1149e2455759`) and this PR branch; a new PR-head commit is being pushed to trigger the required checks. The previously passed run `50239657442` predates this fix and does not validate it.
 - The user's installation of the earlier test build is confirmed, and its PPKX inspection attempt failed with the ZIP-only message. The corrected build has not yet been built or installed.
 - Real private fixture inspection/extraction, output review, and APRX reconstruction remain unverified.
+
+
+## License-free APRX structure inspection (2026-12-19)
+
+The PPKX inspection and extraction reports now include an embedded APRX structural summary through a bounded, read-only parser. The parser reads ZIP-contained CIM XML/JSON parts with Python's standard library; it does not require or invoke ArcGIS Pro, ArcPy, the ArcGIS Pro SDK, or an Esri license.
+
+- Vendored parser source: `source/package/plugin/aprx_reader.py`, provenance recorded in [SOURCE_PROVENANCE.md](SOURCE_PROVENANCE.md).
+- Unified adapter: `arcgis_import/package_import.py` loads the reader and produces a sanitized aggregate summary for APRX files in a package.
+- The inspect workflow uses a temporary extraction directory; the extract workflow inspects the already-extracted APRX files.
+- Reports include recognized CIM part/object counts, maps, layouts, layer objects, standalone tables, and resolved/unresolved CIMPATH counts. Project/item names, member names, paths, connection strings, and raw CIM payloads are not included in the summary.
+- Unsupported APRX files are counted and reported as partial inspection; they do not cause the entire resource extraction to be represented as successful project reconstruction.
+- This is structural inspection only. Complete project graph resolution, dependency matching, layer-source conversion, map/layout reconstruction, and RustGIS fidelity acceptance remain unimplemented.
+
+The standalone parser passed real-fixture CI on exact head `6f3764ccaab8fc3744c4451e829f1aa19a2a863f` in [run 50449185023](https://github.com/kraroed/rustgis-arcgis-project-importer/actions/runs/50449185023). The unified integration is a separate draft PR and still requires its own Windows/Linux/macOS CI, package artifact review, and eventual RustGIS desktop acceptance.
+
