@@ -191,3 +191,19 @@ The package adapter now exposes aggregate top-level/nested map-layer counts, map
 Unified code head 4254d297cfe9a11ad614e7e5129122da17edf733 passed Windows/Linux/macOS in run 50455195467. Each platform ran 13 helper-protocol tests and 25 unified plugin tests. Windows artifact 17296348265 was inspected: outer ZIP SHA-256 471d1a813fab2c9210f5f93580a10864d60baa8b9d6e30fbfafd1b4d277ef67a; inner .rgplugin SHA-256 b47941817bb73bca3da6b3c3ef31f39e01916e6263fdedc8d04228e3254809aa. It contains both APRX modules, the aggregate adapter, batch/ambiguity-aware verifier and Windows converter binaries; all packaged Python files compile. This is a test build, not a published release. No desktop install, live FileGDB read, map reconstruction or conversion fidelity is claimed.
 
 Next: native append-only map/layer/table reconstruction using RustGIS v0.11.0 APIs, followed by desktop acceptance. The PR remains draft and unmerged.
+
+
+### Native APRX import-plan preview
+
+The Projects & Data group now includes **Preview Native APRX Import Plan**.
+After extracting a PPKX package, select its extracted folder and run the
+preview. It uses RustGIS's native FileGDB catalog in batches of up to 64
+workspaces, then produces aggregate counts for maps, ordered/nested layers,
+and standalone tables that are ready, skipped, ambiguous, missing, or
+unverified. The preview is read-only, does not modify the active project, and
+does not yet execute any map or layer creation. Dataset rows, geometry, fields,
+CRS, symbology, labels, layouts, and visual fidelity are not validated by a
+catalog-name match.
+
+The preview report omits project, map, layer, table, dataset and workspace
+names/paths. It remains independent of ArcGIS Pro, ArcPy and Esri licensing.
