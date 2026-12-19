@@ -13,6 +13,7 @@ from rustgis_plugin import Request, host, serve
 from arcgis_import.helpers import invoke_helper
 from arcgis_import.package_import import (
     extract_package, inspect_package, inspect_package_aprx, inspect_extracted_aprx,
+    analyze_aprx_graph,
 )
 from arcgis_import.reports import conversion_report, utc_now
 from arcgis_import.validation import (
@@ -126,6 +127,154 @@ def _extract_package(req: Request) -> dict[str, Any]:
     return {"report": json.dumps(report, indent=2, ensure_ascii=False)}
 
 
+
+def _verify_extracted_data(req: Request) -> dict[str, Any]:
+    """Verify APRX FileGDB dataset references with RustGIS's native catalog reader."""
+    raw_root = req.params.get("folder")
+    if not raw_root:
+        raise ValueError("Choose the folder where the PPKX package was extracted.")
+    root = Path(str(raw_root)).expanduser()
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError("The extracted package folder must be an existing, regular directory.")
+    root = root.resolve(strict=True)
+
+    aprx_paths = sorted(
+        path for path in root.rglob("*")
+        if path.suffix.lower() == ".aprx" and path.is_file()
+    )
+    if not aprx_paths:
+        raise ValueError("No APRX project files were found in the selected folder.")
+
+    sources: list[dict[str, Any]] = []
+    unsupported_aprx = 0
+    for aprx in aprx_paths:
+        try:
+            graph = analyze_aprx_graph(aprx, package_root=root)
+        except Exception:
+            unsupported_aprx += 1
+            continue
+        sources.extend(graph.get("data_sources", []))
+
+    workspaces: dict[str, Path] = {}
+    references: set[tuple[str, str, str]] = set()
+    unresolved_workspaces = 0
+    non_filegdb_connections = 0
+    missing_dataset_names = 0
+
+    for source in sources:
+        factory = str(source.get("workspace_factory") or "").casefold()
+        if factory not in {"filegdb", "file geodatabase", "esrifilegdb"}:
+            non_filegdb_connections += 1
+            continue
+        if source.get("workspace_status") != "inside_package":
+            unresolved_workspaces += 1
+            continue
+        relative = source.get("resolved_workspace_relative")
+        if not isinstance(relative, str) or not relative:
+            unresolved_workspaces += 1
+            continue
+        workspace = (root / Path(*relative.replace("\\", "/").split("/"))).resolve(strict=False)
+        if not workspace.is_relative_to(root) or not workspace.is_dir() or workspace.is_symlink():
+            unresolved_workspaces += 1
+            continue
+        workspace_key = relative.replace("\\", "/").casefold()
+        workspaces[workspace_key] = workspace
+        dataset = source.get("dataset")
+        feature_dataset = source.get("feature_dataset")
+        if not isinstance(dataset, str) or not dataset.strip():
+            missing_dataset_names += 1
+            continue
+        references.add((
+            workspace_key,
+            feature_dataset.strip() if isinstance(feature_dataset, str) else "",
+            dataset.strip(),
+        ))
+
+    catalog_results: dict[str, dict[str, Any] | None] = {}
+    for index, (key, workspace) in enumerate(sorted(workspaces.items()), start=1):
+        host.progress(f"Checking FileGDB catalog {index} of {len(workspaces)}…")
+        try:
+            result = host.run("info.fileLayers", {"path": str(workspace)})
+            if not isinstance(result, dict) or not isinstance(result.get("layers"), list):
+                catalog_results[key] = None
+            else:
+                catalog_results[key] = result
+        except Exception:
+            catalog_results[key] = None
+
+    found = 0
+    not_found = 0
+    unverified = missing_dataset_names
+    catalog_failed = 0
+    catalog_truncated = 0
+    for key, catalog in catalog_results.items():
+        if catalog is None:
+            catalog_failed += 1
+    for workspace_key, feature_dataset, dataset in references:
+        catalog = catalog_results.get(workspace_key)
+        if catalog is None:
+            unverified += 1
+            continue
+        layer_names = {
+            str(name).replace("\\", "/").strip("/").casefold()
+            for name in catalog.get("layers", [])
+            if isinstance(name, str)
+        }
+        candidates = {dataset.replace("\\", "/").strip("/").casefold()}
+        if feature_dataset:
+            candidates.add(
+                f"{feature_dataset.replace('\\', '/').strip('/')}/"
+                f"{dataset.replace('\\', '/').strip('/')}".casefold()
+            )
+        if candidates & layer_names:
+            found += 1
+        elif int(catalog.get("leftOut") or 0) > 0:
+            catalog_truncated += 1
+            unverified += 1
+        else:
+            not_found += 1
+
+    total_references = len(references)
+    if unsupported_aprx or unresolved_workspaces or non_filegdb_connections or missing_dataset_names or catalog_failed or catalog_truncated or not_found:
+        status = "partial"
+    else:
+        status = "verified"
+    report = {
+        "status": status,
+        "aprx_project_count": len(aprx_paths),
+        "readable_aprx_count": len(aprx_paths) - unsupported_aprx,
+        "unsupported_aprx_count": unsupported_aprx,
+        "filegdb_workspace_count": len(workspaces),
+        "workspace_catalog_read_count": len(workspaces) - catalog_failed,
+        "workspace_catalog_failed_count": catalog_failed,
+        "unresolved_filegdb_workspace_count": unresolved_workspaces,
+        "dataset_reference_count": total_references,
+        "dataset_found_count": found,
+        "dataset_not_found_count": not_found,
+        "dataset_unverified_count": unverified,
+        "dataset_name_missing_count": missing_dataset_names,
+        "catalog_truncated_workspace_count": catalog_truncated,
+        "non_filegdb_connection_count": non_filegdb_connections,
+        "verification_method": "RustGIS info.fileLayers native FileGDB catalog reader",
+        "privacy": {
+            "project_names_included": False,
+            "workspace_paths_included": False,
+            "dataset_names_included": False,
+            "connection_strings_included": False,
+            "raw_cim_included": False,
+        },
+        "limitations": [
+            "This verifies catalog names only; it does not load or convert datasets into map layers.",
+            "Non-FileGDB connections are counted but not validated by this command.",
+            "A catalog truncated by the native reader is reported as unverified, not missing.",
+        ],
+    }
+    host.log(
+        f"FileGDB verification: {found} dataset reference(s) found, "
+        f"{not_found} not found, {unverified} unverified."
+    )
+    return {"report": json.dumps(report, indent=2, ensure_ascii=False)}
+
 def _support_summary() -> dict[str, Any]:
     support = {
         ".stylx": {
@@ -166,6 +315,8 @@ def _support_summary() -> dict[str, Any]:
 def handle(req: Request) -> dict[str, Any]:
     if req.kind == "command" and req.id == "support-summary":
         return {"report": json.dumps(_support_summary(), indent=2, ensure_ascii=False)}
+    if req.kind == "command" and req.id == "verify-extracted-data":
+        return _verify_extracted_data(req)
 
     if req.kind != "tool":
         raise ValueError(f"Unsupported request kind: {req.kind}")
