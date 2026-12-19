@@ -444,3 +444,12 @@ Keep PR #5 draft. Do not ask the user to retest until exact-head CI passes and a
 - Inner `.rgplugin` SHA-256 `00968a77a7e8bc77f2de09fe919429cebb0100d3dfd4e51d86fcf57e7c1d8fdf`; archive integrity passed, 20 entries, all 15 Python modules compiled. Manifest: version `0.1.0`, minimum RustGIS `0.11.0`, process ABI 1, file-only permissions.
 - CI and artifact inspection gates are complete. They do not prove real PPKX extraction or data readability.
 - **Next acceptance:** user retests the same Import ArcGIS Project Package action with `Make_a_layout.ppkx` and a newly empty destination. If the failure recurs, capture the new pre-/post-parent-creation diagnostic. Keep PR #5 draft.
+
+
+## Real-package PPKX extraction acceptance — 2026-12-19
+
+The user installed the Windows artifact built from code commit `3c59723b92c1eec156c28cff59bf055990335ab8` and reran the same two-input **Import ArcGIS Project Package** workflow with `Make_a_layout.ppkx` and a newly empty destination. The user reported: `Completed — Extracted 113 resource file(s)`. This is successful desktop extraction evidence for this package and closes the previously failing extraction acceptance criterion.
+
+The reported destination was a local Windows folder; its absolute path is intentionally not recorded in repository documentation. The extracted resource tree has not yet been independently inspected, and FileGDB readability has not yet been verified. Next acceptance: run **Verify Extracted Project Data** against the extracted resources and record the exact aggregate result, including checked/remaining workspace counts and any ambiguous, missing, or unreadable datasets. Do not infer native project reconstruction, feature-row/geometry validity, or visual fidelity from extraction.
+
+The docs-only PR-head CI run [50520990949](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50520990949) completed successfully on Windows, Linux, and macOS at documentation head `e7725661680439deed058199c9ccb0f4ba3685e6`; its three helper-protocol jobs passed and platform artifacts were produced. The user-tested artifact remains the independently inspected artifact from code commit `3c59723b92c1eec156c28cff59bf055990335ab8`; the later commits are documentation-only. Private-fixture CI remains skipped without `ARCGIS_FIXTURES_TOKEN`. PR #5 remains draft.
