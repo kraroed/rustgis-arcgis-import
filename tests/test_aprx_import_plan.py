@@ -175,6 +175,8 @@ class AprxImportPlanTests(unittest.TestCase):
                 "map_reachable": True,
                 "layer_name": "Roads",
                 "layer_type": "CIMFeatureLayer",
+                "layer_part": "layers/roads.json",
+                "layer_object_path": "$/featureLayerDefinition",
                 "layer_order_path": [0, 2],
                 "layer_depth": 1,
                 "parent_layer_part": "layers/group.json",
@@ -191,6 +193,43 @@ class AprxImportPlanTests(unittest.TestCase):
         self.assertEqual(plan["counts"]["layers_add_layer"], 1)
         self.assertEqual(child["order_path"], [0, 2])
         self.assertEqual(child["parent_name"], "Group")
+        self.assertEqual(group["node_key"], "layers/group.json::$/groupLayerDefinition")
+        self.assertEqual(child["parent_key"], group["node_key"])
+
+
+    def test_duplicate_group_names_keep_distinct_parent_identity(self):
+        graph = self.graph()
+        graph["map_layer_references"] = []
+        for order, part in enumerate(("layers/group-a.json", "layers/group-b.json")):
+            graph["map_layer_references"].append({
+                "map_part": "maps/main.json", "map_object_path": "$",
+                "map_name": "Main Map", "map_reachable": True,
+                "layer_name": "Group", "layer_type": "CIMGroupLayer",
+                "layer_part": part, "layer_object_path": "$/groupLayerDefinition",
+                "layer_order_path": [order], "layer_depth": 0,
+                "reference_status": "resolved", "data_source_indexes": [],
+            })
+            graph["map_layer_references"].append({
+                "map_part": "maps/main.json", "map_object_path": "$",
+                "map_name": "Main Map", "map_reachable": True,
+                "layer_name": "Roads", "layer_type": "CIMFeatureLayer",
+                "layer_part": f"layers/roads-{order}.json",
+                "layer_object_path": "$/featureLayerDefinition",
+                "layer_order_path": [order, 0], "layer_depth": 1,
+                "parent_layer_part": part,
+                "parent_layer_object_path": "$/groupLayerDefinition",
+                "reference_status": "resolved", "data_source_indexes": [0],
+            })
+        plan = build_import_plan(graph, {"data.gdb": ["Roads", "Inspections"]})
+        groups = [item for item in plan["maps"][0]["layers"] if item["action"] == "create_group"]
+        children = [item for item in plan["maps"][0]["layers"] if item["name"] == "Roads"]
+        self.assertEqual([item["name"] for item in groups], ["Group", "Group"])
+        self.assertEqual(children[0]["parent_name"], children[1]["parent_name"])
+        self.assertNotEqual(children[0]["parent_key"], children[1]["parent_key"])
+        self.assertEqual(
+            {item["parent_key"] for item in children},
+            {item["node_key"] for item in groups},
+        )
 
     def test_external_workspace_is_not_matched_by_dataset_name(self):
         graph = self.graph()
