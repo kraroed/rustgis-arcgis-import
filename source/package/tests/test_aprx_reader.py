@@ -86,6 +86,30 @@ def test_inspect_aprx_rejects_non_zip_and_non_cim_archives(tmp_path):
 
 
 
+
+def test_inspect_aprx_resolves_references_to_non_cim_archive_resources(tmp_path):
+    path = tmp_path / "media.aprx"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr(
+            "GISProject.json",
+            '{"type":"CIMProject","thumbnail":"CIMPATH=Resources/thumbnail.png"}',
+        )
+        archive.writestr("Resources/thumbnail.png", b"not-a-real-image")
+    report = inspect_aprx(path)
+    assert report["archive_member_count"] == 2
+    assert report["cimpath_reference_count"] == 1
+    assert report["resolved_cimpath_reference_count"] == 1
+    assert report["unresolved_cimpath_reference_count"] == 0
+
+
+def test_inspect_aprx_rejects_duplicate_normalized_member_names(tmp_path):
+    path = tmp_path / "duplicate.aprx"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("GISProject.json", '{"type":"CIMProject"}')
+        archive.writestr("gisproject.JSON", '{"type":"CIMProject"}')
+    with pytest.raises(ValueError, match="duplicate normalized archive"):
+        inspect_aprx(path)
+
 def test_inspect_aprx_rejects_excessive_cim_nesting(tmp_path):
     path = tmp_path / "deep.aprx"
     nested = "[" * 140 + "0" + "]" * 140
