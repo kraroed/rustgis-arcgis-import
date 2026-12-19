@@ -416,3 +416,19 @@ This is CI and package-structure acceptance, not desktop installation, real PPKX
 ### Real-package Windows extraction retest — 2026-12-19
 
 The user confirmed installing the corrected Windows `.rgplugin` artifact. The same two-input Import ArcGIS Project Package workflow with `Make_a_layout.ppkx` now progresses beyond the prior thumbnail member but fails at `p20/make_a_layout.gdb/a00000001.TablesByName.atx` with `Package path escapes destination`. This is a failed desktop acceptance test, not a successful extraction. The exact thumbnail member has synthetic ZIP and 7-Zip regressions, and the nested FileGDB `.gdbindexes` member also has a synthetic 7-Zip regression; these passing tests do not reproduce the real package failure. Current source still has two containment checks in the 7-Zip writer factory and two in ZIP extraction. Next work must identify the exact failing check and reproduce the real-package path/metadata behavior before changing the containment implementation. Preserve traversal, symlink/junction, collision, special-member, and decompression-limit protections. PR #5 remains draft; do not issue or describe another build as fixed until exact-head Windows CI and a meaningful reproduction pass.
+
+
+## Concurrent 7-Zip writer hardening — 2026-12-19
+
+py7zr 1.1.4 documents that a supplied WriterFactory.create may be called from worker threads and requires thread-safe implementations. The bounded writer factory previously protected byte accounting and list bookkeeping but left path containment checks, directory creation, and output opening outside a dedicated path-setup lock. These operations are now serialized with path_lock, while decompression writes retain their existing accounting lock and may continue concurrently. No archive safety checks or limits were removed.
+
+The writer now distinguishes a containment rejection before parent creation from one after parent creation, while reporting only the archive member name (not an absolute destination path). A new regression test concurrently creates 32 nested members sharing a FileGDB parent directory and checks every output.
+
+- Source commit: 404c85674dc714cae39a31fd06a3d32b264484c7.
+- Regression test commit / current code head at this update: cdcc3536bfce9091f83af81c55f76d4e455576e6.
+- Exact-head cross-platform CI: running; no passing result is claimed yet.
+- Windows artifact: pending; no new artifact is ready for desktop testing.
+- Private real-package CI: still skipped because ARCGIS_FIXTURES_TOKEN is not configured.
+- Root cause status: py7zr worker-thread concurrency is now addressed as a concrete thread-safety gap, but it is not proven to be the cause of the user's reported false containment failure. The next real-package error, if any, must identify whether the pre-creation or post-creation check fired.
+
+Keep PR #5 draft. Do not ask the user to retest until exact-head CI passes and a fresh Windows artifact is inspected.
