@@ -432,3 +432,15 @@ The writer now distinguishes a containment rejection before parent creation from
 - Root cause status: py7zr worker-thread concurrency is now addressed as a concrete thread-safety gap, but it is not proven to be the cause of the user's reported false containment failure. The next real-package error, if any, must identify whether the pre-creation or post-creation check fired.
 
 Keep PR #5 draft. Do not ask the user to retest until exact-head CI passes and a fresh Windows artifact is inspected.
+
+
+## Cross-platform CI and Windows artifact gate — 2026-12-19
+
+- Exact-head workflow: [50518091190](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50518091190), commit `3c59723b92c1eec156c28cff59bf055990335ab8` — **success** on Windows, Linux, macOS.
+- Package importer suite: **62 passed, 1 warning** on each platform.
+- Unified plugin foundation suite: completed successfully on each platform.
+- Private real-PPKX test: skipped because `ARCGIS_FIXTURES_TOKEN` is unavailable; not accepted.
+- Windows artifact ID `17321648351`, `arcgis-import-windows`; outer ZIP SHA-256 `412602a474344eca8fb8775e1af5f47ddd5fa2fe81124fe0b48be96861966528`.
+- Inner `.rgplugin` SHA-256 `00968a77a7e8bc77f2de09fe919429cebb0100d3dfd4e51d86fcf57e7c1d8fdf`; archive integrity passed, 20 entries, all 15 Python modules compiled. Manifest: version `0.1.0`, minimum RustGIS `0.11.0`, process ABI 1, file-only permissions.
+- CI and artifact inspection gates are complete. They do not prove real PPKX extraction or data readability.
+- **Next acceptance:** user retests the same Import ArcGIS Project Package action with `Make_a_layout.ppkx` and a newly empty destination. If the failure recurs, capture the new pre-/post-parent-creation diagnostic. Keep PR #5 draft.
