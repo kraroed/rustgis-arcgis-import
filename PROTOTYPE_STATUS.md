@@ -165,7 +165,7 @@ The verifier now assesses only references belonging to the selected 64-workspace
 
 Unified PR #5 head `ef5d179f9521dcab5500ecb3f079deba8d74024e` passed Windows/Linux/macOS in [run 50454866672](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50454866672). The graph resolver handles ordered top-level map layers, nested group/subtype-group layer references, and map-owned standalone-table references, with source indexes and explicit status. Standalone fixture results: 12/12 layer refs in fixture 1; 72/72 layer refs (26 top-level + 46 nested) and 14/14 standalone-table refs in fixture 2.
 
-Windows artifact `17296630917` downloaded and inspected. Outer ZIP SHA-256 `567157c35a72c95806b63fc349c64a9c85d1c9af9362908ef0b9f0c0d6397508`; inner `.rgplugin` SHA-256 `a4199d8112c845486d41aa4767edacc476c2d4ecfe9acd6b3d1d9461db98ebf1`. The 17-entry package includes both APRX modules, the graph adapter, batch verifier and Windows converter binaries; all 12 Python sources compile. The package inspection adapter still needs to expose aggregate map-layer/table counts in its user-facing summary. This build does not reconstruct maps or add layers, and no desktop install/live catalog query is claimed.
+Windows artifact `17296630917` downloaded and inspected. Outer ZIP SHA-256 `567157c35a72c95806b63fc349c64a9c85d1c9af9362908ef0b9f0c0d6397508`; inner `.rgplugin` SHA-256 `a4199d8112c845486d41aa4767edacc476c2d4ecfe9acd6b3d1d9461db98ebf1`. The 17-entry package includes both APRX modules, the graph adapter, batch verifier and Windows converter binaries; all 12 Python sources compile. The package inspection adapter now exposes aggregate top-level/nested map-layer counts, map-owned standalone-table counts, reachability, and resolved/unresolved status counts in its user-facing summary. This build does not reconstruct maps or add layers, and no desktop install/live catalog query is claimed.
 
 
 ### Corrected standalone-table graph and exact-head artifact — 2026-12-19
@@ -182,3 +182,8 @@ Current draft PR #5 head ef5d179f9521dcab5500ecb3f079deba8d74024e passed Windows
 The graph now preserves ordered map-layer references, nested group/subtype hierarchy, parent relationships, map-owned standalone tables and source indexes. Corrected private fixture results: 12/12 and 72/72 map-layer references resolved; fixture 2 also has 14/14 map-owned standalone-table references resolved. Latest upstream RustGIS main adds a 512-entry FileGDB catalog cap with a leftOut count; the verifier detects this and treats affected references as unverified rather than missing.
 
 This is an installable test artifact, not a published release. No RustGIS desktop installation, live native catalog verification, map reconstruction, or conversion fidelity is claimed. Keep PR #5 draft; no merge or release without explicit approval.
+
+
+### Aggregate APRX relationship report — 2026-12-19
+
+The unified package adapter now publishes aggregate map-layer and standalone-table relationship counts, reachability and status counts in Inspect/Extract reports. The raw relationship graph and detailed names/paths remain internal. Code head 4254d297cfe9a11ad614e7e5129122da17edf733 passed all platform jobs in run 50455195467 (13 helper-protocol tests and 25 unified plugin tests per platform). Windows artifact 17296348265 was inspected; inner .rgplugin SHA-256 b47941817bb73bca3da6b3c3ef31f39e01916e6263fdedc8d04228e3254809aa. No desktop installation or live data verification has occurred.
