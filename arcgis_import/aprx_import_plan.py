@@ -15,7 +15,7 @@ _FILEGDB_TYPES = {"filegdb", "filegeodatabase", "file geodatabase", "esrifilegdb
 
 
 def _key(value: Any) -> str:
-    return str(value or "").replace("\\\\", "/").strip("/").casefold()
+    return str(value or "").replace("\\", "/").strip("/").casefold()
 
 
 def _catalog_names(value: Any) -> tuple[list[str], bool]:
