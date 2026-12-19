@@ -226,3 +226,27 @@ is pending in
 Earlier runs were cancelled by rapid subsequent commits and are not passing
 evidence. No package is accepted until this exact head passes and the Windows
 artifact is inspected.
+
+
+### Read-only import-plan preview command (2026-12-19)
+
+Added **Preview Native APRX Import Plan** to the Projects & Data group. It
+reuses the extracted-data verifier's 64-workspace catalog batch, builds a
+per-APRX plan using exact catalog identity and ambiguity checks, and returns
+aggregate-only map/layer/table action counts. The command does not create
+native resources or modify the active project; execution is not available.
+The preview's report explicitly omits map/layer/table names, workspace paths,
+dataset names, connection strings and raw CIM.
+
+Added an integration test with a synthetic APRX + FileGDB folder and a mocked
+RustGIS native catalog response. It asserts a ready append-only preview, no
+project mutation, and no private names/paths in the output. Exact code head
+`e2f970b8bb0ad3c25d56b01067a1e920b1e93c93` is awaiting cross-platform CI:
+[50456203609](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50456203609)
+and [50456199181](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50456199181).
+Do not accept the package until the exact code head passes and the Windows
+artifact is inspected for the planner module and new manifest command.
+
+This remains a preview only. It does not execute `layer.addData`, create
+maps/groups/tables, or translate rendering, labels, camera/CRS or layouts.
+No desktop install or conversion fidelity is claimed.
