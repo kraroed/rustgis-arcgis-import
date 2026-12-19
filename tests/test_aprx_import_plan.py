@@ -98,12 +98,18 @@ class AprxImportPlanTests(unittest.TestCase):
     def test_feature_dataset_requires_qualified_catalog_name(self):
         graph = self.graph()
         graph["data_sources"][0]["feature_dataset"] = "Transportation"
-        plan = build_import_plan(graph, {"data.gdb": ["Roads"]})
-        self.assertEqual(plan["counts"]["data_sources_unverified"], 1)
+        plan = build_import_plan(graph, {"data.gdb": ["Roads", "Inspections"]})
+        self.assertEqual(plan["counts"]["data_sources_matched"], 2)
+        self.assertEqual(
+            plan["counts"]["data_sources_feature_dataset_parent_unverified"], 1
+        )
         plan = build_import_plan(
             graph, {"data.gdb": ["Transportation/Roads", "Inspections"]}
         )
         self.assertEqual(plan["counts"]["data_sources_matched"], 2)
+        self.assertNotIn(
+            "data_sources_feature_dataset_parent_unverified", plan["counts"]
+        )
 
     def test_unresolved_reference_and_ambiguous_connections_are_skipped(self):
         graph = self.graph()
