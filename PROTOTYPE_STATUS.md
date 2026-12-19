@@ -320,3 +320,11 @@ The user reported that **Inspect ArcGIS Project Package** fails on a private rea
 - The tests verify extraction completion, FileGDB folder/component presence, report creation, absence of symlinks, and resolved-path containment beneath the extraction destination.
 
 **Pending:** exact-head CI must establish whether private fixtures were actually checked out and whether extraction reproduces the failure on Windows, macOS, or Linux. Then fix the underlying path handling without relaxing archive validation, add any focused regression tests required, inspect the resulting Windows artifact, and request a RustGIS desktop retest. Inspection/extraction remains separate from project reconstruction.
+
+### Exact-head CI and Windows artifact verification — 2026-12-19
+
+Unified PR #5 head `e358c1c31bab8e2842f7bd77256449f1cec871c4` passed Windows, Linux, and macOS in [run 50510095346](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50510095346). The preserved package test suite reported 57 passed, 2 skipped, and 1 warning on each platform. The synthetic nested FileGDB member regression passed. **Both real-fixture tests were skipped on all platforms** because the unified repository's `ARCGIS_FIXTURES_TOKEN` Actions secret is not configured. This run therefore does not reproduce or clear the reported real-package failure.
+
+Windows artifact `17318627195` was downloaded and inspected. Outer ZIP SHA-256: `180b0a06241fb02fd1f49f3d31b3c7fb37b7f6f4d439e44cfdffd9deb2d701b7`; inner `.rgplugin` SHA-256: `dcb07854cd9ac6183e22bb156f3442a20572c74d798c30f598e311c66fd863de`. The inner package passed ZIP integrity checks, contains 20 entries, and all 15 packaged Python files compile. Manifest: ArcGIS Import `0.1.0`, minimum RustGIS `0.11.0`, `files` permission only. This is a structurally verified test artifact, **not** a fix candidate for user installation while the real-fixture failure remains unresolved.
+
+**Next required action:** configure a repository Actions secret named `ARCGIS_FIXTURES_TOKEN` with read-only access to the private fixture repository, then rerun PR #5 CI. Do not paste the token into chat. Until that run executes both private-fixture tests, the real-package extraction gate remains blocked.
