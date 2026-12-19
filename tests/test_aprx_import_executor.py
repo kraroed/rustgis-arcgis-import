@@ -23,7 +23,7 @@ class AprxExecutionScheduleTests(unittest.TestCase):
             "feature_dataset_parent_unverified": parent_unverified,
         }
 
-    def test_schedule_uses_stable_keys_for_duplicate_group_names_and_dedupes_tables(self):
+    def test_schedule_uses_stable_keys_and_defers_duplicate_standalone_tables(self):
         group_a = "layers/a.json::$/group"
         group_b = "layers/b.json::$/group"
         layer_a = "layers/a-roads.json::$/layer"
@@ -45,7 +45,7 @@ class AprxExecutionScheduleTests(unittest.TestCase):
                         {"node_key": layer_b, "parent_key": group_b, "name": "Roads", "action": "add_layer", "order_path": [1, 0], "workspace": "data.gdb", "source": self.matched("Roads")},
                     ],
                     "tables": [
-                        {"node_key": table_a, "name": "Inspections", "action": "add_table", "workspace": "data.gdb", "source": self.matched("Inspections", "esriDTTable")},
+                        {"node_key": table_a, "name": "Inspections", "action": "defer_table_import", "deferred_reason": "native_table_add_semantics_not_verified", "workspace": "data.gdb", "source": self.matched("Inspections", "esriDTTable")},
                     ],
                 },
                 {
