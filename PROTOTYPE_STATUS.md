@@ -270,3 +270,12 @@ PR #5 remains draft and unmerged. Keep the primary workflow independent of ArcGI
 ### Structural APRX group layers in the native import plan — 2026-12-19
 
 The planner now recognizes `CIMGroupLayer` nodes as structural resources rather than treating their intentionally absent data connection as an unverified dataset. It schedules them as `create_group`, retains their parent name and order path, and counts groups separately from data layers. The nested-group fixture now has no data-source index for the group and verifies that the group is planned while its child feature layer remains matched. This is planner-only; actual `group.add`/`group.setParent` execution is not implemented. New code commits: `9262e597a76f98f6499737ee797cfb019652638e` and `bddd28d4dfbbe5aec3738caf451d3812b48c6166`. Exact-head CI is pending; do not treat the earlier passing run as validation of these commits.
+
+
+### Structural group planner — exact-head CI and three-platform package inspection — 2026-12-19
+
+Exact PR #5 head `9f0127f5fab28ad35340655a17365ca75bc58d8a` passed all Windows, macOS, and Linux jobs in [CI run 50457888488](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50457888488). Each platform completed converter builds, helper protocol tests, preserved package importer tests, unified plugin tests, and `.rgplugin` packaging.
+
+Artifacts inspected: Windows `17297482009`, macOS `17297806176`, Linux `17297885615`. Each outer artifact ZIP and inner `.rgplugin` passed ZIP CRC validation. Each inner package contains 19 entries, the root `main.py`, `arcgis_import/aprx_import_plan.py`, `plugin.json` with **Preview Native APRX Import Plan**, and the appropriate platform's style/layout converter binaries. All 14 packaged Python files compiled successfully for each platform.
+
+This is cross-platform CI and package-integrity evidence, not a RustGIS desktop installation or runtime test. No live FileGDB read, map/group/layer/table creation, rollback, or conversion fidelity is verified. The command remains read-only; PR #5 remains draft and unmerged. Keep ArcGIS Pro, ArcPy, and Esri licensing out of the primary workflow.
