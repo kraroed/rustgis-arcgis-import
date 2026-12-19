@@ -469,3 +469,12 @@ After successful extraction of `Make_a_layout.ppkx` (113 resource files), the us
 - Privacy report confirms project names, workspace paths, dataset names, connection strings, and raw CIM were excluded.
 
 This closes real-package **catalog-name verification** for this fixture. It does not load or convert datasets into map layers, validate feature rows/geometry/fields, or reconstruct the native project. The verifier's name-based selector also does not preserve feature-dataset parent association separately; duplicate bare names are treated as ambiguous and truncated catalogues as unverified. Next milestone is a separately scoped, non-destructive native data-loading/reconstruction implementation and desktop validation, using only published RustGIS v0.11.0 APIs and reporting unsupported/ambiguous references rather than guessing. PR #5 remains draft; no full project import acceptance is claimed.
+
+
+## Native APRX reconstruction design gate — 2026-12-19
+
+A design-only document was added at [NATIVE_APRX_RECONSTRUCTION_DESIGN.md](NATIVE_APRX_RECONSTRUCTION_DESIGN.md). It defines a preflight-first, append-only map reconstruction architecture against published RustGIS v0.11.0, including transaction-created identity tracking, staging maps, final map append, partial-commit semantics, rollback limits, fault-injection coverage, and explicit exclusions for standalone tables, ambiguous FileGDB names, unvalidated CRS/camera, symbology, and layouts.
+
+**No runtime reconstruction code was enabled or changed.** The existing `arcgis_import/aprx_import_executor.py` remains a pure schedule builder; it does not execute host commands. The user's successful extraction and FileGDB catalog verification remain the latest real-package evidence and do not establish dataset loading or project reconstruction.
+
+Current PR #5 head before this documentation-only addition was `ebf4e3754c3beed6fff8a99634da0cabb10f3bf7`; exact-head CI run [50555410372](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50555410372) was still in progress at review. The earlier run [50555205852](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50555205852) was cancelled after its platform jobs completed; private fixture checkout was skipped because the token was unavailable, so it is not private-fixture acceptance. Recheck CI for the new PR head before relying on it.
