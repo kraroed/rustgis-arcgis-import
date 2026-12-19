@@ -187,3 +187,31 @@ This is an installable test artifact, not a published release. No RustGIS deskto
 ### Aggregate APRX relationship report — 2026-12-19
 
 The unified package adapter now publishes aggregate map-layer and standalone-table relationship counts, reachability and status counts in Inspect/Extract reports. The raw relationship graph and detailed names/paths remain internal. Code head 4254d297cfe9a11ad614e7e5129122da17edf733 passed all platform jobs in run 50455195467 (13 helper-protocol tests and 25 unified plugin tests per platform). Windows artifact 17296348265 was inspected; inner .rgplugin SHA-256 b47941817bb73bca3da6b3c3ef31f39e01916e6263fdedc8d04228e3254809aa. No desktop installation or live data verification has occurred.
+
+
+### APRX-to-native import planning prototype (2026-12-19)
+
+Added `arcgis_import/aprx_import_plan.py`, a pure planning module that consumes
+the internal APRX graph and optional native FileGDB catalog results. It builds
+an append-only plan preserving map layer order paths, nested parent references,
+and standalone-table order. Source matching is exact and conservative:
+duplicate catalog entries are ambiguous, feature-dataset context requires an
+exact qualified catalog name, external/missing workspaces are not guessed, and
+truncated catalogs remain unverified. Every map/layer/table action is explicitly
+classified; execution requires future user confirmation. The planner itself
+does not call RustGIS or modify the active project.
+
+Focused tests cover exact matching, missing names, truncated catalogs,
+duplicates, feature-dataset qualification, unresolved references, and external
+workspaces. Exact PR #5 head `354fe192e8c5dd81e751f941503b8a315abbafd7`
+is awaiting cross-platform CI in
+[run 50455879142](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50455879142)
+and [run 50455873731](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50455873731).
+Do not accept a package until the exact head passes and the Windows artifact
+is inspected for the new planner module.
+
+This is not project reconstruction. It does not call `layer.addData`, create
+maps/groups/tables, read feature rows, validate geometry/fields, or translate
+symbology, labels, camera/CRS, or layouts. No RustGIS desktop installation or
+conversion fidelity is claimed. The work remains license-free and independent
+of ArcGIS Pro/ArcPy/Esri SDKs.
