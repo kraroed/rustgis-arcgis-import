@@ -206,7 +206,7 @@ def inspect_aprx(path: Path) -> dict[str, Any]:
             if len(references) > MAX_CIM_NODES:
                 raise ValueError("APRX CIM reference count exceeds the safety limit.")
 
-    part_keys = archive_member_keys
+    # CIMPATH can point to non-CIM assets too, so match the full archive inventory.\n    part_keys = archive_member_keys
     basenames = archive_basenames
     resolved = 0
     dangling = 0
