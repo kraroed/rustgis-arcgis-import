@@ -42,6 +42,8 @@ class MainDispatchTests(unittest.TestCase):
             self.assertEqual(report["workflow_status"], "resources_extracted")
             self.assertEqual(report["converted_resource_count"], 0)
             self.assertFalse(report["project_reconstructed"])
+            self.assertEqual(report["aprx_inspection"]["status"], "partial")
+            self.assertEqual(report["aprx_inspection"]["unsupported_project_count"], 1)
             self.assertTrue((destination / "p20" / "project.aprx").is_file())
             saved_report = json.loads(Path(report["report_path"]).read_text(encoding="utf-8"))
             self.assertFalse(saved_report["project_reconstructed"])
