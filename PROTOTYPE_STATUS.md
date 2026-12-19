@@ -140,3 +140,10 @@ Exact code head `ba16550fcaf2045caa7709d58d9e277b5fb59c99` passed Windows, Linux
 ### Latest verified graph-enabled test artifact (2026-12-19)
 
 CI [50452878790](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50452878790) passed on code head `ba16550fcaf2045caa7709d58d9e277b5fb59c99` for Windows, Linux, and macOS. Windows artifact `17295516504` was downloaded and inspected. Inner `.rgplugin` SHA-256 `15611e05b58db0fc1205316e12adfdbbec70924f8a52c7245fd03647319a847f`; 17 entries; both APRX modules and both Windows converter binaries present; manifest declares `verify-extracted-data` with a folder picker and only `files` permission. All 12 packaged Python sources compile. No ArcPy/Esri dependency. The package is ready for a manual RustGIS v0.11.0 install test, but no installation, live host-command call, real FileGDB catalog validation, project reconstruction, or data conversion is claimed.
+
+
+### Batched FileGDB verification build — exact-head CI passed (2026-12-19)
+
+Unified PR #5 head `42a6c5d999b1d5707a2e708931e77c39391ef920` passed Windows, Linux, and macOS in [run 50453347326](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50453347326). The command supports `workspace_offset`, a 64-workspace per-run cap, and `workspace_catalog_next_offset` for subsequent batches. It rejects invalid offsets and reports each batch independently. Feature-dataset parent context remains unverified where the native catalog returns only a bare name.
+
+Windows artifact `17295712420` was downloaded and inspected. Outer ZIP SHA-256 `fff0fed8da89763fc96a67c255ff9f4284d9db1dc80e40142eb00c3f1ed6ddf6`; inner `.rgplugin` SHA-256 `cd8b013ef75c779078fa5047d208a87219d5652ee8626f73f37200d356c80a8e`. The 17-entry plugin contains `aprx_reader.py`, `aprx_graph.py`, `arcgis_import/package_import.py`, `main.py`, and the batch-offset command form. All 12 packaged Python files compile. The artifact is ready for manual RustGIS v0.11.0 installation testing, but no desktop install, live host-command call, real FileGDB catalog read, map reconstruction, or conversion fidelity is claimed.
