@@ -129,7 +129,7 @@ The unified plugin now includes a read-only **Verify Extracted Data** command. A
 
 The command checks at most 64 workspaces per run. For larger packages, the report provides workspace_catalog_next_offset; enter that value in the Workspace batch offset field to check the next batch. Batch reports are independent and are not automatically combined. The batch-offset enhancement is implemented on the current draft branch but its exact-head cross-platform CI and artifact inspection are pending; the previously verified Windows artifact does not contain this enhancement.
 
-The verified Windows package is built from unified PR #5 head `ba16550fcaf2045caa7709d58d9e277b5fb59c99`, CI run [50452878790](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50452878790). It contains both APRX runtime modules and the verification command. Full map/layout reconstruction remains the next milestone; the native handoff will append via `map.import`, `style.import`, and `layout.import`, never replace the current project.
+The verified Windows package with batched catalog verification is built from unified PR #5 head `e5eb62cc114fd285bc2288405438a8728e1a273e`, CI run [50453948232](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50453948232). Windows, Linux, and macOS jobs passed. The Windows `.rgplugin` was inspected and contains both APRX runtime modules, the verification command, and its workspace-offset form field. Its SHA-256 is `b70635c2942dc8ed1712a295a190d45ed0aec357ffd8f1746df2242d7bf12489`. Full map/layout reconstruction remains the next milestone; the native handoff will append via `map.import`, `style.import`, and `layout.import`, never replace the current project.
 
 
 ### Verify extracted project data
