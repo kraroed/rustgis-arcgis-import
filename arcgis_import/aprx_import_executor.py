@@ -82,6 +82,14 @@ def build_execution_schedule(
         if map_key in seen_map_keys:
             raise ValueError("The import plan contains duplicate map identities.")
         seen_map_keys.add(map_key)
+        transaction = map_plan.get("transaction")
+        if transaction is not None:
+            if not isinstance(transaction, dict):
+                raise ValueError("A map transaction identity is malformed.")
+            if transaction.get("transaction_key") != f"aprx-map:{map_key}":
+                raise ValueError("A map transaction key does not match its stable CIM map identity.")
+            if transaction.get("scope") != "single_map" or transaction.get("atomic") is not False:
+                raise ValueError("A map transaction must declare single-map, non-atomic semantics.")
         map_name = map_plan.get("map_name")
         if not isinstance(map_name, str) or not map_name.strip():
             raise ValueError("A map has no usable name.")
