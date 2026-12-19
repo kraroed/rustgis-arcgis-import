@@ -564,3 +564,29 @@ def test_7z_directory_links_are_rejected_before_directory_skip():
         else:
             raise AssertionError("directory symlinks and junctions must be rejected")
 
+
+
+def test_extract_7z_root_level_esriinfo_thumbnail_member(tmp_path):
+    source = tmp_path / "thumbnail.png"
+    source.write_bytes(b"package thumbnail")
+    package = tmp_path / "esriinfo-thumbnail.ppkx"
+    with py7zr.SevenZipFile(package, mode="w") as archive:
+        archive.write(source, arcname="esriinfo/thumbnail/thumbnail.png")
+
+    destination = tmp_path / "extracted-thumbnail"
+    result = __import__("main").extract_package(package, destination)
+
+    assert result["extracted_file_count"] == 1
+    assert (destination / "esriinfo" / "thumbnail" / "thumbnail.png").read_bytes() == b"package thumbnail"
+
+
+def test_extract_zip_root_level_esriinfo_thumbnail_member(tmp_path):
+    package = _package_with_entries(tmp_path, [
+        ("esriinfo/thumbnail/thumbnail.png", b"package thumbnail"),
+    ])
+    destination = tmp_path / "extracted-thumbnail-zip"
+
+    result = __import__("main").extract_package(package, destination)
+
+    assert result["extracted_file_count"] == 1
+    assert (destination / "esriinfo" / "thumbnail" / "thumbnail.png").read_bytes() == b"package thumbnail"
