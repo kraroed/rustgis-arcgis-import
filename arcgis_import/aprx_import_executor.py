@@ -73,8 +73,10 @@ def build_execution_schedule(
     seen_map_keys: set[str] = set()
     seen_table_sources: set[tuple[str, str, str]] = set()
     table_operations: list[dict[str, Any]] = []
+    map_transactions: list[dict[str, Any]] = []
 
     for map_plan in maps:
+        operation_start = len(operations)
         if not isinstance(map_plan, dict) or map_plan.get("action") != "ready":
             raise ValueError("Every map must be ready before execution can be scheduled.")
         map_key = _required_key(map_plan.get("map_key"), "Map")
@@ -261,6 +263,22 @@ def build_execution_schedule(
                 "order_path": list(item.get("order_path") or []),
             })
 
+        map_transactions.append({
+            "transaction_key": (
+                map_plan.get("transaction", {}).get("transaction_key")
+                if isinstance(map_plan.get("transaction"), dict)
+                else f"aprx-map:{map_key}"
+            ),
+            "map_key": map_key,
+            "state": "planned",
+            "atomic": False,
+            "operation_start": operation_start,
+            "operation_end": len(operations),
+            "commit_operation": "map.import",
+            "rollback_scope": "transaction_created_staging_map_only",
+            "failure_semantics": "map_not_committed; prior_map_commits_preserved",
+        })
+
         for item in tables:
             if not isinstance(item, dict) or item.get("action") != "add_table":
                 raise ValueError("A ready map contains a skipped or unsupported table.")
@@ -291,9 +309,10 @@ def build_execution_schedule(
     # Tables are project-global in RustGIS, so add each physical source only once.
     operations.extend(table_operations)
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "strategy": "append_only",
         "execution_enabled": False,
+        "transactions": map_transactions,
         "operations": operations,
         "warnings": sorted(set(warnings)),
         "limitations": [
