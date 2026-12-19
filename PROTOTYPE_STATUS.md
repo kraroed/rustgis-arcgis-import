@@ -453,3 +453,19 @@ The user installed the Windows artifact built from code commit `3c59723b92c1eec1
 The reported destination was a local Windows folder; its absolute path is intentionally not recorded in repository documentation. The extracted resource tree has not yet been independently inspected, and FileGDB readability has not yet been verified. Next acceptance: run **Verify Extracted Project Data** against the extracted resources and record the exact aggregate result, including checked/remaining workspace counts and any ambiguous, missing, or unreadable datasets. Do not infer native project reconstruction, feature-row/geometry validity, or visual fidelity from extraction.
 
 The docs-only PR-head CI run [50520990949](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50520990949) completed successfully on Windows, Linux, and macOS at documentation head `e7725661680439deed058199c9ccb0f4ba3685e6`; its three helper-protocol jobs passed and platform artifacts were produced. The user-tested artifact remains the independently inspected artifact from code commit `3c59723b92c1eec156c28cff59bf055990335ab8`; the later commits are documentation-only. Private-fixture CI remains skipped without `ARCGIS_FIXTURES_TOKEN`. PR #5 remains draft.
+
+
+## Real-package FileGDB catalog verification — 2026-12-19
+
+After successful extraction of `Make_a_layout.ppkx` (113 resource files), the user ran **Verify Extracted Project Data** against the extracted folder. Exact reported result was `status: verified` with:
+
+- Embedded APRX: 2 total, 2 readable, 0 unsupported.
+- FileGDB workspaces: 2 total; 2 catalogues read, 0 skipped, 0 remaining, 0 failed, 0 truncated.
+- Dataset references: 4 package-wide; all 4 resolved to workspaces and all 4 were found in the checked batch.
+- Not found: 0; unverified: 0; ambiguous: 0; missing dataset names: 0.
+- Unresolved FileGDB connections: 0; non-FileGDB connections: 0.
+- Batch offset 0, limit 64, read count 2, next offset null.
+- Verification used RustGIS `info.fileLayers` (native FileGDB reader with supported GDAL fallback).
+- Privacy report confirms project names, workspace paths, dataset names, connection strings, and raw CIM were excluded.
+
+This closes real-package **catalog-name verification** for this fixture. It does not load or convert datasets into map layers, validate feature rows/geometry/fields, or reconstruct the native project. The verifier's name-based selector also does not preserve feature-dataset parent association separately; duplicate bare names are treated as ambiguous and truncated catalogues as unverified. Next milestone is a separately scoped, non-destructive native data-loading/reconstruction implementation and desktop validation, using only published RustGIS v0.11.0 APIs and reporting unsupported/ambiguous references rather than guessing. PR #5 remains draft; no full project import acceptance is claimed.
