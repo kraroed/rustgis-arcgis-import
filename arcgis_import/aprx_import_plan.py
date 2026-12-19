@@ -18,6 +18,13 @@ def _key(value: Any) -> str:
     return str(value or "").replace("\\", "/").strip("/").casefold()
 
 
+def _object_key(part: Any, object_path: Any) -> str | None:
+    """Stable local identity for a CIM object; names are not unique identifiers."""
+    if not isinstance(part, str) or not part or not isinstance(object_path, str) or not object_path:
+        return None
+    return f"{part}::{object_path}"
+
+
 def _catalog_names(value: Any) -> tuple[list[str], bool]:
     """Return exact catalog names and whether the catalog was complete.
 
@@ -145,6 +152,7 @@ def build_import_plan(
         key = (str(node.get("part_path") or ""), str(node.get("object_path") or ""))
         maps[key] = {
             "map_name": node.get("name"),
+            "map_key": _object_key(key[0], key[1]),
             "map_part": key[0],
             "map_object_path": key[1],
             "reachable": key[0] in set(graph.get("reachable_parts", [])),
@@ -155,6 +163,7 @@ def build_import_plan(
         key = (str(ref.get("map_part") or ""), str(ref.get("map_object_path") or ""))
         entry = maps.setdefault(key, {
             "map_name": ref.get("map_name"),
+            "map_key": _object_key(key[0], key[1]),
             "map_part": key[0],
             "map_object_path": key[1],
             "reachable": bool(ref.get("map_reachable")),
@@ -165,6 +174,8 @@ def build_import_plan(
         is_group = cim_type == "CIMGroupLayer"
         layer = {
             "name": ref.get("layer_name"),
+            "node_key": _object_key(ref.get("layer_part"), ref.get("layer_object_path")),
+            "parent_key": _object_key(ref.get("parent_layer_part"), ref.get("parent_layer_object_path")),
             "cim_type": cim_type,
             "order_path": list(ref.get("layer_order_path") or []),
             "depth": int(ref.get("layer_depth") or 0),
@@ -203,6 +214,7 @@ def build_import_plan(
         })
         table = {
             "name": ref.get("table_name"),
+            "node_key": _object_key(ref.get("table_part"), ref.get("table_object_path")),
             "order": ref.get("table_order"),
             "reference_status": ref.get("reference_status"),
             "source": resource(ref.get("data_source_indexes", [])),
