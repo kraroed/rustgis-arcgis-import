@@ -16,9 +16,6 @@ from arcgis_import.package_import import (
     analyze_aprx_graph,
 )
 from arcgis_import.reports import conversion_report, utc_now
-MAX_FILEGDB_CATALOGS_PER_COMMAND = 64
-
-
 from arcgis_import.validation import (
     require_empty_destination,
     require_new_output_file,
@@ -26,6 +23,9 @@ from arcgis_import.validation import (
     validate_native_layout,
     validate_native_style,
 )
+
+
+MAX_FILEGDB_CATALOGS_PER_COMMAND = 64
 
 
 def _helper_path(kind: str) -> str:
