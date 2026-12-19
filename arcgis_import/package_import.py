@@ -79,6 +79,11 @@ def inspect_extracted_aprx(root: Path) -> dict:
         object_counts.update(report["cim_object_counts"])
     readable = len(reports)
     unparsed = sum(x["unparsed_candidate_part_count"] for x in reports)
+    resolved = sum(x["resolved_cimpath_reference_count"] for x in reports)
+    cim_part_refs = sum(x["cimpath_cim_part_reference_count"] for x in reports)
+    resource_refs = sum(x["cimpath_package_resource_reference_count"] for x in reports)
+    missing_refs = sum(x["missing_cimpath_reference_count"] for x in reports)
+    invalid_refs = sum(x["invalid_cimpath_reference_count"] for x in reports)
     unresolved = sum(x["unresolved_cimpath_reference_count"] for x in reports)
     partial = unsupported > 0 or unparsed > 0 or unresolved > 0
     return {
@@ -96,9 +101,11 @@ def inspect_extracted_aprx(root: Path) -> dict:
         "total_layer_object_count": sum(x["layer_object_count"] for x in reports),
         "total_standalone_table_count": sum(x["standalone_table_count"] for x in reports),
         "total_cimpath_reference_count": sum(x["cimpath_reference_count"] for x in reports),
-        "total_resolved_cimpath_reference_count": sum(
-            x["resolved_cimpath_reference_count"] for x in reports
-        ),
+        "total_resolved_cimpath_reference_count": resolved,
+        "total_cimpath_cim_part_reference_count": cim_part_refs,
+        "total_cimpath_package_resource_reference_count": resource_refs,
+        "total_missing_cimpath_reference_count": missing_refs,
+        "total_invalid_cimpath_reference_count": invalid_refs,
         "total_unresolved_cimpath_reference_count": unresolved,
         "cim_object_counts": dict(sorted(object_counts.items())),
         "privacy": {
