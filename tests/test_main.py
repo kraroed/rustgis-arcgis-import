@@ -330,6 +330,56 @@ class MainDispatchTests(unittest.TestCase):
             self.assertEqual(report["dataset_found_count"], 0)
             self.assertNotIn("MISSING_ROAD_DATA", result["report"])
 
+    def test_verify_extracted_data_does_not_guess_feature_dataset_from_bare_name(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "data.gdb").mkdir()
+            aprx_bytes = BytesIO()
+            with zipfile.ZipFile(aprx_bytes, "w") as aprx:
+                aprx.writestr("GISProject.json", '{"type":"CIMGISProject","mapDefinitions":["CIMPATH=map/main.json"]}')
+                aprx.writestr("map/main.json", '{"type":"CIMMap","layers":["CIMPATH=layers/pipes.json"]}')
+                aprx.writestr(
+                    "layers/pipes.json",
+                    '{"type":"CIMFeatureLayer","featureTable":{"type":"CIMFeatureTable","dataConnection":{'
+                    '"type":"CIMFeatureDatasetDataConnection","workspaceFactory":"FileGDB",'
+                    '"workspaceConnectionString":"DATABASE=./data.gdb","featureDataset":"NETWORK",'
+                    '"dataset":"Pipes","datasetType":"esriDTFeatureClass"}}}',
+                )
+            (root / "project.aprx").write_bytes(aprx_bytes.getvalue())
+            request = Request({"kind": "command", "id": "verify-extracted-data", "params": {"folder": str(root)}})
+            with patch.object(main.host, "run", return_value={"count": 1, "layers": ["Pipes"]}):
+                with patch.object(main.host, "progress"), patch.object(main.host, "log"):
+                    result = main.handle(request)
+            report = json.loads(result["report"])
+            self.assertEqual(report["status"], "partial")
+            self.assertEqual(report["dataset_found_count"], 0)
+            self.assertEqual(report["dataset_unverified_count"], 1)
+            self.assertEqual(report["dataset_not_found_count"], 0)
+
+    def test_verify_extracted_data_accepts_exact_qualified_feature_dataset_name(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "data.gdb").mkdir()
+            aprx_bytes = BytesIO()
+            with zipfile.ZipFile(aprx_bytes, "w") as aprx:
+                aprx.writestr("GISProject.json", '{"type":"CIMGISProject","mapDefinitions":["CIMPATH=map/main.json"]}')
+                aprx.writestr("map/main.json", '{"type":"CIMMap","layers":["CIMPATH=layers/pipes.json"]}')
+                aprx.writestr(
+                    "layers/pipes.json",
+                    '{"type":"CIMFeatureLayer","featureTable":{"type":"CIMFeatureTable","dataConnection":{'
+                    '"type":"CIMFeatureDatasetDataConnection","workspaceFactory":"FileGDB",'
+                    '"workspaceConnectionString":"DATABASE=./data.gdb","featureDataset":"NETWORK",'
+                    '"dataset":"Pipes","datasetType":"esriDTFeatureClass"}}}',
+                )
+            (root / "project.aprx").write_bytes(aprx_bytes.getvalue())
+            request = Request({"kind": "command", "id": "verify-extracted-data", "params": {"folder": str(root)}})
+            with patch.object(main.host, "run", return_value={"count": 1, "layers": ["NETWORK/Pipes"]}):
+                with patch.object(main.host, "progress"), patch.object(main.host, "log"):
+                    result = main.handle(request)
+            report = json.loads(result["report"])
+            self.assertEqual(report["status"], "verified")
+            self.assertEqual(report["dataset_found_count"], 1)
+            self.assertEqual(report["dataset_unverified_count"], 0)
 
 if __name__ == "__main__":
     unittest.main()
