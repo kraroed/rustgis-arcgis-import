@@ -180,6 +180,9 @@ def analyze_aprx_graph(path: Path, package_root: Path | None = None) -> dict[str
                         "name": node.get("name") if isinstance(node.get("name"), str) else None,
                         "id": node.get("id") if isinstance(node.get("id"), str) else None,
                         "uri": node.get("uri") if isinstance(node.get("uri"), str) else None,
+                        # Internal-only raw object reference for later conversion.
+                        # Never include this field in sanitized reports.
+                        "_object": node,
                     })
             elif isinstance(node, str):
                 target = _reference_target(node)
@@ -262,6 +265,283 @@ def analyze_aprx_graph(path: Path, package_root: Path | None = None) -> dict[str
         node["type"] for node in nodes if node["part_path"] in reachable_parts
     )
 
+    # Resolve ordered map layer trees, including group/subtype child references.
+    # Raw CIM objects and names remain local to conversion code; sanitized summaries
+    # below contain counts only.
+    node_by_location = {
+        (node["part_path"], node["object_path"]): node for node in nodes
+    }
+    edges_by_source = {
+        (edge["source_part"], edge["source_object_path"]): edge for edge in edges
+    }
+    nodes_by_part: dict[str, list[dict[str, Any]]] = {}
+    for node in nodes:
+        nodes_by_part.setdefault(node["part_path"], []).append(node)
+    data_source_indexes: dict[tuple[str, str], list[int]] = {}
+    for source_index, source in enumerate(data_sources):
+        data_source_indexes.setdefault(
+            (source["owner_part"], source["owner_object_path"]), []
+        ).append(source_index)
+
+    layer_collection_properties = {
+        "layers", "layerdefinitions", "subtypelayers",
+    }
+
+    def pointer_tokens(value: str) -> list[str]:
+        return [
+            token.replace("~1", "/").replace("~0", "~")
+            for token in value.split("/")[1:]
+        ]
+
+    def nearest_layer_ancestor(part_name: str, object_path: str) -> dict[str, Any] | None:
+        candidates = [
+            node for node in nodes_by_part.get(part_name, [])
+            if node["type"].endswith("Layer")
+            and object_path.startswith(node["object_path"].rstrip("/") + "/")
+        ]
+        return max(candidates, key=lambda node: len(node["object_path"]), default=None)
+
+    def top_level_layer_candidates(part_name: str) -> list[dict[str, Any]]:
+        candidates = [
+            node for node in nodes_by_part.get(part_name, [])
+            if node["type"].endswith("Layer")
+        ]
+        return [
+            candidate for candidate in candidates
+            if not any(
+                candidate["object_path"].startswith(
+                    other["object_path"].rstrip("/") + "/"
+                )
+                for other in candidates
+                if other["object_path"] != candidate["object_path"]
+            )
+        ]
+
+    def resolve_layer_item(
+        part_name: str,
+        item_path: str,
+        item: Any = None,
+        edge: dict[str, Any] | None = None,
+    ) -> tuple[dict[str, Any] | None, str, int]:
+        if isinstance(item, dict):
+            candidate = node_by_location.get((part_name, item_path))
+            if candidate and candidate["type"].endswith("Layer"):
+                return candidate, "resolved_inline", 1
+            return None, "inline_non_layer_object", 0
+
+        if edge is None and isinstance(item, str):
+            edge = edges_by_source.get((part_name, item_path))
+        if edge is None:
+            return None, "unindexed_reference", 0
+        if edge["status"] != "cim_part":
+            return None, edge["status"], 0
+
+        candidates = top_level_layer_candidates(edge["target_part"])
+        if len(candidates) == 1:
+            return candidates[0], "resolved", 1
+        if len(candidates) > 1:
+            return None, "ambiguous_layer_objects", len(candidates)
+        return None, "target_has_no_layer_object", 0
+
+    def child_layer_references(parent_node: dict[str, Any]):
+        parent_part = parent_node["part_path"]
+        parent_path = parent_node["object_path"]
+        found: list[tuple[int, str, dict[str, Any] | None, str, int]] = []
+
+        # CIMGroupLayerDefinition.layers and CIMSubtypeGroupLayerDefinition.subtypeLayers
+        # are repository-path arrays. Only references whose nearest owning layer is
+        # this parent are direct children; deeper descendants are visited recursively.
+        for edge in edges:
+            if edge["source_part"] != parent_part:
+                continue
+            source_path = edge["source_object_path"]
+            if not source_path.startswith(parent_path.rstrip("/") + "/"):
+                continue
+            tokens = pointer_tokens(source_path)
+            if len(tokens) < 2 or tokens[-2].casefold() not in layer_collection_properties:
+                continue
+            if not tokens[-1].isdigit():
+                continue
+            nearest = nearest_layer_ancestor(parent_part, source_path)
+            if nearest is None or nearest["object_path"] != parent_path:
+                continue
+            child, status, candidate_count = resolve_layer_item(
+                parent_part, source_path, edge=edge
+            )
+            found.append((
+                int(tokens[-1]), source_path, child, status, candidate_count,
+            ))
+
+        # The CIM can also embed child layer objects inline rather than storing
+        # repository paths. Recognize those at the same ordered collection fields.
+        for child_node in nodes_by_part.get(parent_part, []):
+            child_path = child_node["object_path"]
+            if not child_path.startswith(parent_path.rstrip("/") + "/"):
+                continue
+            tokens = pointer_tokens(child_path)
+            if len(tokens) < 2 or tokens[-2].casefold() not in layer_collection_properties:
+                continue
+            if not tokens[-1].isdigit() or not child_node["type"].endswith("Layer"):
+                continue
+            nearest = nearest_layer_ancestor(parent_part, child_path)
+            if nearest is None or nearest["object_path"] != parent_path:
+                continue
+            found.append((
+                int(tokens[-1]), child_path, child_node, "resolved_inline", 1,
+            ))
+
+        # One CIM list item can be represented by either an edge or an inline node,
+        # never both. Stable path ordering breaks ties without exposing names.
+        found.sort(key=lambda item: (item[0], item[1]))
+        return found
+
+    map_layer_references: list[dict[str, Any]] = []
+
+    def append_layer_tree(
+        map_node: dict[str, Any],
+        layer_node: dict[str, Any] | None,
+        reference_status: str,
+        candidate_count: int,
+        layer_order_path: list[int],
+        parent_node: dict[str, Any] | None,
+        ancestry: frozenset[tuple[str, str]],
+    ) -> None:
+        map_reachable = map_node["part_path"] in reachable_parts
+        location = (
+            (layer_node["part_path"], layer_node["object_path"])
+            if layer_node is not None else None
+        )
+        map_layer_references.append({
+            "map_part": map_node["part_path"],
+            "map_object_path": map_node["object_path"],
+            "map_name": map_node.get("name"),
+            "map_reachable": map_reachable,
+            "layer_order": layer_order_path[0],
+            "layer_order_path": list(layer_order_path),
+            "layer_depth": len(layer_order_path) - 1,
+            "parent_layer_part": parent_node["part_path"] if parent_node else None,
+            "parent_layer_object_path": parent_node["object_path"] if parent_node else None,
+            "layer_part": layer_node["part_path"] if layer_node else None,
+            "layer_object_path": layer_node["object_path"] if layer_node else None,
+            "layer_type": layer_node["type"] if layer_node else None,
+            "layer_name": layer_node.get("name") if layer_node else None,
+            "reference_status": reference_status,
+            "candidate_layer_object_count": candidate_count,
+            "data_source_indexes": (
+                list(data_source_indexes.get(location, [])) if location else []
+            ),
+        })
+
+        if layer_node is None or location in ancestry:
+            return
+        next_ancestry = ancestry | {location}
+        for child_order, _, child_node, child_status, child_count in child_layer_references(layer_node):
+            append_layer_tree(
+                map_node,
+                child_node,
+                child_status,
+                child_count,
+                [*layer_order_path, child_order],
+                layer_node,
+                next_ancestry,
+            )
+
+    map_table_references: list[dict[str, Any]] = []
+
+    def resolve_table_item(
+        part_name: str,
+        item_path: str,
+        item: Any,
+    ) -> tuple[dict[str, Any] | None, str, int]:
+        if isinstance(item, dict):
+            candidate = node_by_location.get((part_name, item_path))
+            if candidate and candidate["type"] == "CIMStandaloneTable":
+                return candidate, "resolved_inline", 1
+            return None, "inline_non_table_object", 0
+        if not isinstance(item, str):
+            return None, "unsupported_table_reference", 0
+        edge = edges_by_source.get((part_name, item_path))
+        if edge is None:
+            return None, "unindexed_reference", 0
+        if edge["status"] != "cim_part":
+            return None, edge["status"], 0
+        candidates = [
+            node for node in nodes_by_part.get(edge["target_part"], [])
+            if node["type"] == "CIMStandaloneTable"
+        ]
+        top_level = [
+            candidate for candidate in candidates
+            if not any(
+                candidate["object_path"].startswith(
+                    other["object_path"].rstrip("/") + "/"
+                )
+                for other in candidates
+                if other["object_path"] != candidate["object_path"]
+            )
+        ]
+        if len(top_level) == 1:
+            return top_level[0], "resolved", 1
+        if len(top_level) > 1:
+            return None, "ambiguous_table_objects", len(top_level)
+        return None, "target_has_no_table_object", 0
+
+    for map_node in nodes:
+        if map_node["type"] != "CIMMap":
+            continue
+        map_object = map_node.get("_object")
+        if not isinstance(map_object, dict):
+            continue
+
+        layer_property = "layers"
+        layer_items = map_object.get(layer_property)
+        if not isinstance(layer_items, list):
+            layer_property = "layerDefinitions"
+            layer_items = map_object.get(layer_property)
+        if isinstance(layer_items, list):
+            layer_array_path = _pointer(map_node["object_path"], layer_property)
+            for layer_order, item in enumerate(layer_items):
+                item_path = _pointer(layer_array_path, layer_order)
+                layer_node, status, candidate_count = resolve_layer_item(
+                    map_node["part_path"], item_path, item=item
+                )
+                append_layer_tree(
+                    map_node,
+                    layer_node,
+                    status,
+                    candidate_count,
+                    [layer_order],
+                    None,
+                    frozenset(),
+                )
+
+        table_items = map_object.get("standalonetables")
+        if isinstance(table_items, list):
+            table_array_path = _pointer(map_node["object_path"], "standaloneTables")
+            for table_order, item in enumerate(table_items):
+                item_path = _pointer(table_array_path, table_order)
+                table_node, status, candidate_count = resolve_table_item(
+                    map_node["part_path"], item_path, item
+                )
+                location = (
+                    (table_node["part_path"], table_node["object_path"])
+                    if table_node is not None else None
+                )
+                map_table_references.append({
+                    "map_part": map_node["part_path"],
+                    "map_object_path": map_node["object_path"],
+                    "map_name": map_node.get("name"),
+                    "map_reachable": map_node["part_path"] in reachable_parts,
+                    "table_order": table_order,
+                    "table_part": table_node["part_path"] if table_node else None,
+                    "table_object_path": table_node["object_path"] if table_node else None,
+                    "table_name": table_node.get("name") if table_node else None,
+                    "reference_status": status,
+                    "candidate_table_object_count": candidate_count,
+                    "data_source_indexes": (
+                        list(data_source_indexes.get(location, [])) if location else []
+                    ),
+                })
+
     return {
         "schema_version": 1,
         "archive_member_count": len(archive_members),
@@ -274,6 +554,8 @@ def analyze_aprx_graph(path: Path, package_root: Path | None = None) -> dict[str
         "nodes": nodes,
         "edges": edges,
         "data_sources": data_sources,
+        "map_layer_references": map_layer_references,
+        "map_table_references": map_table_references,
         "node_type_counts": dict(sorted(node_types.items())),
     }
 
@@ -300,6 +582,39 @@ def summarize_aprx_graph(graph: dict[str, Any]) -> dict[str, Any]:
         "reachable_part_count": len(graph.get("reachable_parts", [])),
         "unreachable_part_count": len(graph.get("unreachable_parts", [])),
         "part_graph_edge_count": int(graph.get("part_graph_edge_count", 0)),
+        "map_layer_reference_count": len(graph.get("map_layer_references", [])),
+        "reachable_map_layer_reference_count": sum(
+            1 for item in graph.get("map_layer_references", []) if item.get("map_reachable")
+        ),
+        "map_layer_resolved_reference_count": sum(
+            1 for item in graph.get("map_layer_references", [])
+            if item.get("reference_status") in {"resolved", "resolved_inline"}
+        ),
+        "map_layer_unresolved_reference_count": sum(
+            1 for item in graph.get("map_layer_references", [])
+            if item.get("reference_status") not in {"resolved", "resolved_inline"}
+        ),
+        "map_layer_reference_status_counts": dict(sorted(Counter(
+            item.get("reference_status", "unknown")
+            for item in graph.get("map_layer_references", [])
+        ).items())),
+        "map_layer_nested_reference_count": sum(
+            1 for item in graph.get("map_layer_references", [])
+            if item.get("layer_depth", 0) > 0
+        ),
+        "map_table_reference_count": len(graph.get("map_table_references", [])),
+        "map_table_resolved_reference_count": sum(
+            1 for item in graph.get("map_table_references", [])
+            if item.get("reference_status") in {"resolved", "resolved_inline"}
+        ),
+        "map_table_unresolved_reference_count": sum(
+            1 for item in graph.get("map_table_references", [])
+            if item.get("reference_status") not in {"resolved", "resolved_inline"}
+        ),
+        "map_table_reference_status_counts": dict(sorted(Counter(
+            item.get("reference_status", "unknown")
+            for item in graph.get("map_table_references", [])
+        ).items())),
         "reachable_map_object_count": Counter(graph.get("reachable_node_type_counts", {})).get("CIMMap", 0),
         "reachable_layout_object_count": Counter(graph.get("reachable_node_type_counts", {})).get("CIMLayout", 0),
         "reachable_layer_object_count": sum(
