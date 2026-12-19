@@ -1,0 +1,118 @@
+import unittest
+
+from arcgis_import.aprx_import_plan import build_import_plan
+
+
+class AprxImportPlanTests(unittest.TestCase):
+    def graph(self):
+        return {
+            "data_sources": [
+                {
+                    "workspace_factory": "FileGDB",
+                    "workspace_status": "inside_package",
+                    "resolved_workspace_relative": "data.gdb",
+                    "dataset": "Roads",
+                    "dataset_type": "esriDTFeatureClass",
+                    "feature_dataset": None,
+                },
+                {
+                    "workspace_factory": "FileGDB",
+                    "workspace_status": "inside_package",
+                    "resolved_workspace_relative": "data.gdb",
+                    "dataset": "Inspections",
+                    "dataset_type": "esriDTTable",
+                    "feature_dataset": None,
+                },
+            ],
+            "map_layer_references": [
+                {
+                    "map_part": "maps/main.json",
+                    "map_object_path": "$",
+                    "map_name": "Main Map",
+                    "map_reachable": True,
+                    "layer_name": "Roads",
+                    "layer_type": "CIMFeatureLayer",
+                    "layer_order_path": [0],
+                    "layer_depth": 0,
+                    "reference_status": "resolved",
+                    "data_source_indexes": [0],
+                },
+                {
+                    "map_part": "maps/main.json",
+                    "map_object_path": "$",
+                    "map_name": "Main Map",
+                    "map_reachable": True,
+                    "layer_name": "Missing",
+                    "layer_type": "CIMFeatureLayer",
+                    "layer_order_path": [1],
+                    "layer_depth": 0,
+                    "reference_status": "resolved",
+                    "data_source_indexes": [0],
+                },
+            ],
+            "map_table_references": [
+                {
+                    "map_part": "maps/main.json",
+                    "map_object_path": "$",
+                    "map_name": "Main Map",
+                    "map_reachable": True,
+                    "table_name": "Inspections",
+                    "table_order": 0,
+                    "reference_status": "resolved",
+                    "data_source_indexes": [1],
+                }
+            ],
+        }
+
+    def test_exact_catalog_matches_create_append_only_plan(self):
+        plan = build_import_plan(self.graph(), {"data.gdb": ["Roads", "Inspections"]})
+        self.assertEqual(plan["status"], "ready")
+        self.assertEqual(plan["strategy"], "append_only")
+        self.assertTrue(plan["requires_user_confirmation_before_execution"])
+        self.assertFalse(plan["modifies_existing_project_during_planning"])
+        self.assertEqual(plan["counts"]["layers_add_layer"], 2)
+        self.assertEqual(plan["counts"]["tables_add_table"], 1)
+        self.assertEqual(plan["maps"][0]["layers"][0]["order_path"], [0])
+
+    def test_missing_catalog_entry_is_skipped_not_guessed(self):
+        plan = build_import_plan(self.graph(), {"data.gdb": ["Parcels"]})
+        self.assertEqual(plan["status"], "partial")
+        self.assertEqual(plan["counts"]["layers_skip_unverified_source"], 2)
+        self.assertEqual(plan["counts"]["tables_skip_unverified_source"], 1)
+
+    def test_truncated_catalog_never_marks_a_match(self):
+        plan = build_import_plan(
+            self.graph(),
+            {"data.gdb": {"layers": ["Roads", "Inspections"], "leftOut": 3}},
+        )
+        self.assertEqual(plan["status"], "partial")
+        self.assertEqual(plan["counts"]["data_sources_unverified"], 2)
+
+    def test_feature_dataset_requires_qualified_catalog_name(self):
+        graph = self.graph()
+        graph["data_sources"][0]["feature_dataset"] = "Transportation"
+        plan = build_import_plan(graph, {"data.gdb": ["Roads"]})
+        self.assertEqual(plan["counts"]["data_sources_unverified"], 1)
+        plan = build_import_plan(
+            graph, {"data.gdb": ["Transportation/Roads", "Inspections"]}
+        )
+        self.assertEqual(plan["counts"]["data_sources_matched"], 2)
+
+    def test_unresolved_reference_and_ambiguous_connections_are_skipped(self):
+        graph = self.graph()
+        graph["map_layer_references"][0]["reference_status"] = "missing"
+        graph["map_layer_references"][1]["data_source_indexes"] = [0, 1]
+        plan = build_import_plan(graph, {"data.gdb": ["Roads", "Inspections"]})
+        self.assertEqual(plan["counts"]["layers_skip_unresolved_reference"], 1)
+        self.assertEqual(plan["counts"]["layers_skip_unverified_source"], 1)
+
+    def test_external_workspace_is_not_matched_by_dataset_name(self):
+        graph = self.graph()
+        graph["data_sources"][0]["workspace_status"] = "external"
+        plan = build_import_plan(graph, {"data.gdb": ["Roads", "Inspections"]})
+        self.assertEqual(plan["counts"]["data_sources_unverified"], 1)
+        self.assertEqual(plan["counts"]["layers_skip_unverified_source"], 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
