@@ -207,3 +207,8 @@ catalog-name match.
 
 The preview report omits project, map, layer, table, dataset and workspace
 names/paths. It remains independent of ArcGIS Pro, ArcPy and Esri licensing.
+
+
+### Latest APRX import-plan preview build — 2026-12-19
+
+PR #5 head `2e6508137245dc412370e23828d64029fb234448` passed Linux, Windows, and macOS in [CI run 50457171899](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50457171899). The Windows artifact was inspected: its `.rgplugin` archive passes ZIP integrity validation, contains the APRX import planner and manifest command, and includes the platform converter binaries. This is a verified CI package, not proof of installation or execution in RustGIS. The import-plan preview remains read-only; native project reconstruction is not yet implemented. PR #5 remains draft.
