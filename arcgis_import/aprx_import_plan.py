@@ -23,6 +23,7 @@ def _catalog_names(value: Any) -> tuple[list[str], bool]:
 
     Accepted inputs are a list/tuple/set of names or a native catalog response
     with a 'layers'/'items' collection and optional truncation metadata.
+    Duplicate entries are retained so exact-name collisions stay ambiguous.
     Unknown response shapes are deliberately treated as incomplete.
     """
     if isinstance(value, dict):
