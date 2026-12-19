@@ -256,3 +256,12 @@ Completeness guard: a preview is now marked partial if any embedded APRX was
 unsupported, and reports total/readable/unsupported project counts separately.
 Current code head `3fed1aaad03ef8743b5fbce3c0030307f27ff11c` is awaiting exact-head
 Windows/Linux/macOS CI and Windows artifact inspection.
+
+
+### APRX import-plan preview: cross-platform CI and package inspection — 2026-12-19
+
+Corrected PR #5 head `2e6508137245dc412370e23828d64029fb234448` passed all three platform jobs in [CI run 50457171899](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50457171899). Linux, Windows, and macOS each completed the converter build, helper protocol tests, preserved package importer tests, unified plugin tests, and `.rgplugin` packaging successfully.
+
+Windows artifact `17297352270` (`arcgis-import-windows`) was downloaded and inspected. The outer ZIP contains `arcgis-import-windows.rgplugin`; the inner archive passes ZIP CRC validation and contains 19 entries, including `arcgis_import/aprx_import_plan.py`, `main.py`, `plugin.json`, and both Windows converter binaries. The manifest contains the **Preview Native APRX Import Plan** command. This verifies package structure and integrity only; it does not establish RustGIS desktop installation, command execution, live FileGDB catalog behavior, or project reconstruction.
+
+PR #5 remains draft and unmerged. Keep the primary workflow independent of ArcGIS Pro, ArcPy, and Esri licensing. Next work is transaction-safe native reconstruction design and tests; no executor or fidelity acceptance is claimed.
