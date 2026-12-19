@@ -50,8 +50,11 @@ class MainDispatchTests(unittest.TestCase):
                 "id": "preview-aprx-import-plan",
                 "params": {"folder": str(root), "workspace_offset": 0},
             })
-            with patch.object(main.host, "progress"), patch.object(main.host, "log"), \\
-                 patch.object(main.host, "run", return_value={"layers": ["Roads"], "leftOut": 0}) as run:
+            with (
+                patch.object(main.host, "progress"),
+                patch.object(main.host, "log"),
+                patch.object(main.host, "run", return_value={"layers": ["Roads"], "leftOut": 0}) as run,
+            ):
                 result = main.handle(request)
 
             report = json.loads(result["report"])
