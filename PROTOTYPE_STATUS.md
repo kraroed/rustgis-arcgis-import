@@ -85,7 +85,7 @@ The PPKX inspection and extraction reports now include an embedded APRX structur
 - Unified adapter: `arcgis_import/package_import.py` loads the reader and produces a sanitized aggregate summary for APRX files in a package.
 - The inspect workflow uses a temporary extraction directory; the extract workflow inspects the already-extracted APRX files.
 - Reports include recognized CIM part/object counts, maps, layouts, layer objects, standalone tables, and resolved/unresolved CIMPATH counts. Project/item names, member names, paths, connection strings, and raw CIM payloads are not included in the summary.
-- Unsupported APRX files are counted and reported as partial inspection; they do not cause the entire resource extraction to be represented as successful project reconstruction.
+- Unsupported APRX files and unresolved CIMPATH references are counted and reported as partial inspection; they do not cause the entire resource extraction to be represented as successful project reconstruction. The parser enforces archive/member byte limits, XML/JSON/object nesting limits, object-count limits, safe paths, symlink rejection, and XML declaration rejection.
 - This is structural inspection only. Complete project graph resolution, dependency matching, layer-source conversion, map/layout reconstruction, and RustGIS fidelity acceptance remain unimplemented.
 
 The standalone parser passed real-fixture CI on exact head `6f3764ccaab8fc3744c4451e829f1aa19a2a863f` in [run 50449185023](https://github.com/kraroed/rustgis-arcgis-project-importer/actions/runs/50449185023). The unified integration is a separate draft PR and still requires its own Windows/Linux/macOS CI, package artifact review, and eventual RustGIS desktop acceptance.
