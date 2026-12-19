@@ -207,6 +207,8 @@ def build_import_plan(
         layer_actions = [item["action"] for item in entry["layers"]]
         table_actions = [item["action"] for item in entry["tables"]]
         if not entry["reachable"]:
+            for item in entry["layers"] + entry["tables"]:
+                item["action"] = "skip_unreachable_map"
             entry["action"] = "skip_unreachable_map"
         elif any(action.startswith("skip_") for action in layer_actions + table_actions):
             entry["action"] = "partial"
