@@ -136,6 +136,18 @@ def build_execution_schedule(
             if parent_key is not None and parent_key not in groups_by_key:
                 raise ValueError("A layer refers to a missing or non-group parent.")
 
+        # Reject malformed cyclic group trees before emitting any native commands.
+        for start_key in groups_by_key:
+            visited: set[str] = set()
+            current_key: str | None = start_key
+            while current_key is not None:
+                if current_key in visited:
+                    raise ValueError("The import plan contains a cyclic group-parent relationship.")
+                visited.add(current_key)
+                current = groups_by_key[current_key]
+                parent = current.get("parent_key")
+                current_key = parent if isinstance(parent, str) else None
+
         operations.append({
             "command": "map.new",
             "map_key": map_key,
@@ -168,6 +180,23 @@ def build_execution_schedule(
                 "layer_node_keys": direct_layers,
                 "order_path": list(item.get("order_path") or []),
             })
+
+        # group.add creates each group at the root. Reparent nested groups only
+        # after every group has a native identity; stable keys are resolved to
+        # RustGIS numeric group IDs by the future transaction runner.
+        for item in sorted(
+            group_items,
+            key=lambda x: (int(x.get("depth") or 0), tuple(x.get("order_path") or [])),
+        ):
+            parent_key = item.get("parent_key")
+            if parent_key is not None:
+                operations.append({
+                    "command": "group.setParent",
+                    "map_key": map_key,
+                    "group_node_key": _required_key(item.get("node_key"), "Group"),
+                    "parent_node_key": _required_key(parent_key, "Parent group"),
+                    "order_path": list(item.get("order_path") or []),
+                })
 
         for item in tables:
             if not isinstance(item, dict) or item.get("action") != "add_table":
