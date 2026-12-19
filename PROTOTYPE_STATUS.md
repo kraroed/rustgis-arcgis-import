@@ -306,3 +306,7 @@ The validation-only APRX schedule now emits symbolic `group.setParent` operation
 ### Mixed outline order scheduling — 2026-12-19
 
 The symbolic schedule now includes `group.setParent` placement operations for top-level and nested groups, with a stable-key `before_node_key` for the next sibling in the mixed layer/group outline. It explicitly rejects a next-sibling empty group when RustGIS cannot resolve that group as an anchor. Tests cover mixed group/layer order and this empty-group limitation. No native commands are executed; transaction ID resolution, runtime ordering, rollback, and desktop validation remain open.
+
+### APRX schedule input hardening — 2026-12-19
+
+The schedule builder now validates each layer/group `order_path` as a list of non-negative integer sibling indexes before deriving outline placement. This prevents malformed plan data from reaching tuple/sibling calculations. The sibling lookup also raises a deliberate validation error if a group cannot be found exactly once in its declared outline. Added a malformed-order-path regression test. The preceding schedule CI run `50460060188` passed all Windows, macOS, and Linux jobs at head `3eeb26bd05e6f38805f0135fa244b6e66d458f3a`; these hardening commits are newer and require their own exact-head CI. Execution remains disabled; no transaction runner, desktop validation, or rollback acceptance is claimed.
