@@ -265,6 +265,73 @@ class MainDispatchTests(unittest.TestCase):
             self.assertFalse(graph["privacy"]["dataset_names_included"])
 
 
+    def test_inspect_ppkx_reports_nested_map_layers_and_standalone_tables(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            aprx_bytes = BytesIO()
+            with zipfile.ZipFile(aprx_bytes, "w") as aprx:
+                aprx.writestr(
+                    "GISProject.json",
+                    '{"type":"CIMGISProject","items":["CIMPATH=maps/main.json"]}',
+                )
+                aprx.writestr(
+                    "maps/main.json",
+                    '{"type":"CIMMap","name":"PRIVATE_MAP",'
+                    '"layers":["CIMPATH=layers/group.json"],'
+                    '"standaloneTables":["CIMPATH=tables/inspections.json"]}',
+                )
+                aprx.writestr(
+                    "layers/group.json",
+                    '{"type":"CIMGroupLayer","name":"PRIVATE_GROUP",'
+                    '"groupLayerDefinition":{"layers":["CIMPATH=layers/roads.json"]}}',
+                )
+                aprx.writestr(
+                    "layers/roads.json",
+                    '{"type":"CIMFeatureLayer","name":"PRIVATE_ROADS","featureTable":{'
+                    '"type":"CIMFeatureTable","dataConnection":{'
+                    '"type":"CIMStandardDataConnection","workspaceFactory":"FileGDB",'
+                    '"workspaceConnectionString":"DATABASE=./commondata/data.gdb",'
+                    '"dataset":"PRIVATE_ROADS","datasetType":"esriDTFeatureClass"}}}',
+                )
+                aprx.writestr(
+                    "tables/inspections.json",
+                    '{"type":"CIMStandaloneTable","name":"PRIVATE_TABLE",'
+                    '"dataConnection":{"type":"CIMStandardDataConnection",'
+                    '"workspaceFactory":"FileGDB",'
+                    '"workspaceConnectionString":"DATABASE=./commondata/data.gdb",'
+                    '"dataset":"PRIVATE_INSPECTIONS","datasetType":"esriDTTable"}}',
+                )
+            package = root / "nested-graph.ppkx"
+            with zipfile.ZipFile(package, "w") as archive:
+                archive.writestr("p30/project.aprx", aprx_bytes.getvalue())
+                archive.writestr("commondata/data.gdb/a00000001.gdbtable", b"synthetic")
+            request = Request({
+                "kind": "tool",
+                "id": "inspect-ppkx",
+                "params": {"package": str(package)},
+            })
+            with patch.object(main.host, "progress"), patch.object(main.host, "log"):
+                result = main.handle(request)
+
+            summary = json.loads(result["report"])["aprx_inspection"]
+            graph = summary["aprx_graph"]
+            self.assertEqual(graph["total_map_layer_reference_count"], 2)
+            self.assertEqual(graph["total_top_level_map_layer_reference_count"], 1)
+            self.assertEqual(graph["total_map_layer_nested_reference_count"], 1)
+            self.assertEqual(graph["total_map_layer_resolved_reference_count"], 2)
+            self.assertEqual(graph["map_layer_reference_status_counts"], {"resolved": 2})
+            self.assertEqual(graph["total_map_table_reference_count"], 1)
+            self.assertEqual(graph["total_reachable_map_table_reference_count"], 1)
+            self.assertEqual(graph["total_reachable_map_table_resolved_reference_count"], 1)
+            self.assertEqual(graph["total_map_table_resolved_reference_count"], 1)
+            self.assertEqual(graph["total_map_table_unresolved_reference_count"], 0)
+            self.assertEqual(graph["map_table_reference_status_counts"], {"resolved": 1})
+            self.assertEqual(graph["total_data_connection_count"], 2)
+            self.assertEqual(graph["workspace_resolution_counts"], {"inside_package": 2})
+            summary_text = json.dumps(summary)
+            for private_value in ("PRIVATE_MAP", "PRIVATE_GROUP", "PRIVATE_ROADS", "PRIVATE_TABLE", "PRIVATE_INSPECTIONS", "data.gdb"):
+                self.assertNotIn(private_value, summary_text)
+
     def test_verify_extracted_data_uses_native_filegdb_catalog_without_leaking_names(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
