@@ -113,6 +113,21 @@ class AprxImportPlanTests(unittest.TestCase):
         self.assertEqual(plan["counts"]["layers_skip_unresolved_reference"], 1)
         self.assertEqual(plan["counts"]["layers_skip_unverified_source"], 1)
 
+    def test_unreachable_map_resources_are_never_scheduled(self):
+        graph = self.graph()
+        for ref in graph["map_layer_references"]:
+            ref["map_reachable"] = False
+        for ref in graph["map_table_references"]:
+            ref["map_reachable"] = False
+        plan = build_import_plan(graph, {"data.gdb": ["Roads", "Inspections"]})
+        self.assertEqual(plan["maps"][0]["action"], "skip_unreachable_map")
+        self.assertTrue(all(
+            item["action"] == "skip_unreachable_map"
+            for item in plan["maps"][0]["layers"] + plan["maps"][0]["tables"]
+        ))
+        self.assertNotIn("layers_add_layer", plan["counts"])
+        self.assertNotIn("tables_add_table", plan["counts"])
+
     def test_empty_reachable_map_is_preserved(self):
         plan = build_import_plan({
             "nodes": [{
