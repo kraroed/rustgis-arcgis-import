@@ -265,3 +265,8 @@ Corrected PR #5 head `2e6508137245dc412370e23828d64029fb234448` passed all three
 Windows artifact `17297352270` (`arcgis-import-windows`) was downloaded and inspected. The outer ZIP contains `arcgis-import-windows.rgplugin`; the inner archive passes ZIP CRC validation and contains 19 entries, including `arcgis_import/aprx_import_plan.py`, `main.py`, `plugin.json`, and both Windows converter binaries. The manifest contains the **Preview Native APRX Import Plan** command. This verifies package structure and integrity only; it does not establish RustGIS desktop installation, command execution, live FileGDB catalog behavior, or project reconstruction.
 
 PR #5 remains draft and unmerged. Keep the primary workflow independent of ArcGIS Pro, ArcPy, and Esri licensing. Next work is transaction-safe native reconstruction design and tests; no executor or fidelity acceptance is claimed.
+
+
+### Structural APRX group layers in the native import plan — 2026-12-19
+
+The planner now recognizes `CIMGroupLayer` nodes as structural resources rather than treating their intentionally absent data connection as an unverified dataset. It schedules them as `create_group`, retains their parent name and order path, and counts groups separately from data layers. The nested-group fixture now has no data-source index for the group and verifies that the group is planned while its child feature layer remains matched. This is planner-only; actual `group.add`/`group.setParent` execution is not implemented. New code commits: `9262e597a76f98f6499737ee797cfb019652638e` and `bddd28d4dfbbe5aec3738caf451d3812b48c6166`. Exact-head CI is pending; do not treat the earlier passing run as validation of these commits.
