@@ -91,6 +91,16 @@ def inspect_extracted_aprx(root: Path) -> dict:
                 "project_count": 0,
                 "all_projects_analyzed": True,
                 "total_data_connection_count": 0,
+                "total_map_layer_reference_count": 0,
+                "total_map_layer_resolved_reference_count": 0,
+                "total_map_layer_unresolved_reference_count": 0,
+                "total_map_layer_nested_reference_count": 0,
+                "total_top_level_map_layer_reference_count": 0,
+                "map_layer_reference_status_counts": {},
+                "total_map_table_reference_count": 0,
+                "total_map_table_resolved_reference_count": 0,
+                "total_map_table_unresolved_reference_count": 0,
+                "map_table_reference_status_counts": {},
             },
             "privacy": {"project_names_included": False, "paths_included": False},
         }
@@ -127,12 +137,22 @@ def inspect_extracted_aprx(root: Path) -> dict:
     dataset_type_counts: Counter[str] = Counter()
     connection_type_counts: Counter[str] = Counter()
     workspace_counts: Counter[str] = Counter()
+    map_layer_status_counts: Counter[str] = Counter()
+    map_table_status_counts: Counter[str] = Counter()
     for report in graph_reports:
         factory_counts.update(report["workspace_factory_counts"])
         dataset_type_counts.update(report["dataset_type_counts"])
         connection_type_counts.update(report["connection_type_counts"])
         workspace_counts.update(report["workspace_resolution_counts"])
+        map_layer_status_counts.update(report["map_layer_reference_status_counts"])
+        map_table_status_counts.update(report["map_table_reference_status_counts"])
 
+    map_layer_unresolved = sum(
+        x["map_layer_unresolved_reference_count"] for x in graph_reports
+    )
+    map_table_unresolved = sum(
+        x["map_table_unresolved_reference_count"] for x in graph_reports
+    )
     graph_missing = sum(x["cimpath_missing_edge_count"] for x in graph_reports)
     graph_invalid = sum(x["cimpath_invalid_edge_count"] for x in graph_reports)
     workspace_unresolved = sum(
@@ -142,6 +162,7 @@ def inspect_extracted_aprx(root: Path) -> dict:
     partial = (
         unsupported > 0 or graph_unsupported > 0 or unparsed > 0 or unresolved > 0
         or graph_missing > 0 or graph_invalid > 0 or workspace_unresolved > 0
+        or map_layer_unresolved > 0 or map_table_unresolved > 0
     )
     return {
         "status": "partial" if partial else "inspected",
@@ -176,6 +197,38 @@ def inspect_extracted_aprx(root: Path) -> dict:
             "total_layout_object_count": sum(x["layout_object_count"] for x in graph_reports),
             "total_layer_object_count": sum(x["layer_object_count"] for x in graph_reports),
             "total_standalone_table_object_count": sum(x["standalone_table_object_count"] for x in graph_reports),
+            "total_map_layer_reference_count": sum(
+                x["map_layer_reference_count"] for x in graph_reports
+            ),
+            "total_reachable_map_layer_reference_count": sum(
+                x["reachable_map_layer_reference_count"] for x in graph_reports
+            ),
+            "total_map_layer_resolved_reference_count": sum(
+                x["map_layer_resolved_reference_count"] for x in graph_reports
+            ),
+            "total_map_layer_unresolved_reference_count": map_layer_unresolved,
+            "total_map_layer_nested_reference_count": sum(
+                x["map_layer_nested_reference_count"] for x in graph_reports
+            ),
+            "total_top_level_map_layer_reference_count": sum(
+                x["map_layer_reference_count"] - x["map_layer_nested_reference_count"]
+                for x in graph_reports
+            ),
+            "map_layer_reference_status_counts": dict(sorted(map_layer_status_counts.items())),
+            "total_map_table_reference_count": sum(
+                x["map_table_reference_count"] for x in graph_reports
+            ),
+            "total_reachable_map_table_reference_count": sum(
+                x["reachable_map_table_reference_count"] for x in graph_reports
+            ),
+            "total_reachable_map_table_resolved_reference_count": sum(
+                x["reachable_map_table_resolved_reference_count"] for x in graph_reports
+            ),
+            "total_map_table_resolved_reference_count": sum(
+                x["map_table_resolved_reference_count"] for x in graph_reports
+            ),
+            "total_map_table_unresolved_reference_count": map_table_unresolved,
+            "map_table_reference_status_counts": dict(sorted(map_table_status_counts.items())),
             "total_cimpath_reference_count": sum(x["cimpath_reference_count"] for x in graph_reports),
             "total_cimpath_cim_part_edge_count": sum(x["cimpath_cim_part_edge_count"] for x in graph_reports),
             "total_cimpath_package_resource_edge_count": sum(x["cimpath_package_resource_edge_count"] for x in graph_reports),
