@@ -86,30 +86,6 @@ def test_inspect_aprx_rejects_non_zip_and_non_cim_archives(tmp_path):
 
 
 
-
-def test_inspect_aprx_resolves_references_to_non_cim_archive_resources(tmp_path):
-    path = tmp_path / "media.aprx"
-    with zipfile.ZipFile(path, "w") as archive:
-        archive.writestr(
-            "GISProject.json",
-            '{"type":"CIMProject","thumbnail":"CIMPATH=Resources/thumbnail.png"}',
-        )
-        archive.writestr("Resources/thumbnail.png", b"not-a-real-image")
-    report = inspect_aprx(path)
-    assert report["archive_member_count"] == 2
-    assert report["cimpath_reference_count"] == 1
-    assert report["resolved_cimpath_reference_count"] == 1
-    assert report["unresolved_cimpath_reference_count"] == 0
-
-
-def test_inspect_aprx_rejects_duplicate_normalized_member_names(tmp_path):
-    path = tmp_path / "duplicate.aprx"
-    with zipfile.ZipFile(path, "w") as archive:
-        archive.writestr("GISProject.json", '{"type":"CIMProject"}')
-        archive.writestr("gisproject.JSON", '{"type":"CIMProject"}')
-    with pytest.raises(ValueError, match="duplicate normalized archive"):
-        inspect_aprx(path)
-
 def test_inspect_aprx_rejects_excessive_cim_nesting(tmp_path):
     path = tmp_path / "deep.aprx"
     nested = "[" * 140 + "0" + "]" * 140
@@ -144,4 +120,71 @@ def test_inspect_aprx_rejects_xml_entity_declarations(tmp_path):
             '<!DOCTYPE x [<!ENTITY e "bad">]><CIMProject>&e;</CIMProject>',
         )
     with pytest.raises(ValueError, match="no recognized CIM"):
+        inspect_aprx(path)
+
+
+
+def test_cimpath_resolution_is_archive_root_relative_and_classifies_resources(tmp_path):
+    path = tmp_path / "nested.aprx"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr(
+            "Project/GISProject.json",
+            '{"type":"CIMProject","items":['
+            '"CIMPATH=map/main.json",'
+            '"CIMPATH=Thumbnails/preview.dat",'
+            '"CIMPATH=missing/optional.json"]}',
+        )
+        archive.writestr("map/main.json", '{"type":"CIMMap","name":"private"}')
+        archive.writestr("Thumbnails/preview.dat", b"image bytes")
+
+    report = inspect_aprx(path)
+    assert report["cimpath_reference_count"] == 3
+    assert report["cimpath_cim_part_reference_count"] == 1
+    assert report["cimpath_package_resource_reference_count"] == 1
+    assert report["missing_cimpath_reference_count"] == 1
+    assert report["invalid_cimpath_reference_count"] == 0
+    assert report["resolved_cimpath_reference_count"] == 2
+    assert report["unresolved_cimpath_reference_count"] == 1
+
+
+@pytest.mark.parametrize("reference", [
+    "CIMPATH=../outside.json",
+    "CIMPATH=%2e%2e%2foutside.json",
+    "CIMPATH=/map/main.json",
+    "CIMPATH=C:/map/main.json",
+    "CIMPATH=map//main.json",
+])
+def test_cimpath_rejects_traversal_and_absolute_or_malformed_paths(tmp_path, reference):
+    path = tmp_path / "invalid-reference.aprx"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr(
+            "GISProject.json",
+            '{"type":"CIMProject","items":[' + __import__("json").dumps(reference) + ']}',
+        )
+    report = inspect_aprx(path)
+    assert report["cimpath_reference_count"] == 1
+    assert report["invalid_cimpath_reference_count"] == 1
+    assert report["unresolved_cimpath_reference_count"] == 1
+
+
+def test_cimpath_percent_encoding_and_casefolded_archive_lookup(tmp_path):
+    path = tmp_path / "encoded.aprx"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr(
+            "GISProject.json",
+            '{"type":"CIMProject","items":["CIMPATH=MAP%2fMAIN.JSON"]}',
+        )
+        archive.writestr("map/main.json", '{"type":"CIMMap"}')
+    report = inspect_aprx(path)
+    assert report["cimpath_cim_part_reference_count"] == 1
+    assert report["unresolved_cimpath_reference_count"] == 0
+
+
+def test_aprx_rejects_casefold_duplicate_archive_members(tmp_path):
+    path = tmp_path / "duplicate.aprx"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("GISProject.json", '{"type":"CIMProject"}')
+        archive.writestr("map/main.json", '{"type":"CIMMap"}')
+        archive.writestr("MAP/MAIN.JSON", '{"type":"CIMMap"}')
+    with pytest.raises(ValueError, match="duplicate normalized"):
         inspect_aprx(path)
