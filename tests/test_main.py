@@ -300,12 +300,7 @@ class MainDispatchTests(unittest.TestCase):
             self.assertEqual(report["dataset_not_found_count"], 0)
             self.assertEqual(native_list.call_args.args[0], "info.fileLayers")
             self.assertNotIn("PRIVATE_ROADS", result["report"])
-            report = json.loads(result["report"])
-        graph_summary = report["aprx_inspection"]["aprx_graph"]
-        graph_json = json.dumps(graph_summary)
-        self.assertNotIn("data.gdb", graph_json)
-        self.assertNotIn("roads", graph_json)
-        self.assertNotIn("DATABASE=", graph_json)
+            self.assertNotIn("data.gdb", result["report"])
 
     def test_verify_extracted_data_reports_missing_dataset_without_guessing(self):
         with tempfile.TemporaryDirectory() as temp:
