@@ -48,3 +48,13 @@ The unified runtime adapter `arcgis_import/package_import.py` dynamically loads 
 - Ported files: `plugin/aprx_graph.py` → unified `source/package/plugin/aprx_graph.py`; `tests/test_aprx_graph.py` → unified `source/package/tests/test_aprx_graph.py`.
 - The unified `arcgis_import/package_import.py` loads the graph module with the shared APRX reader, aggregates `summarize_aprx_graph` output, and never persists the detailed graph. The package builder requires `source/package/plugin/aprx_graph.py` as a runtime file.
 - The unified branch adds a dispatcher regression test for an embedded CIMGISProject, map, feature layer, and in-package FileGDB workspace. The standalone graph analyzer passed 35 tests and real-fixture analysis in [run 50451576640](https://github.com/kraroed/rustgis-arcgis-project-importer/actions/runs/50451576640). Unified cross-platform CI and packaged-artifact verification are pending on the current unified head.
+
+
+### Verified unified APRX graph and source-verification build — 2026-12-19
+
+- Unified PR #5 exact head: `ba16550fcaf2045caa7709d58d9e277b5fb59c99`.
+- Cross-platform CI: [run 50452878790](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50452878790), Windows/Linux/macOS all passed.
+- Runtime modules: `source/package/plugin/aprx_reader.py` and `source/package/plugin/aprx_graph.py`; package adapter: `arcgis_import/package_import.py`; read-only catalog verification command: top-level `main.py` handler `verify-extracted-data`.
+- Windows artifact `17295516504`; inner `.rgplugin` SHA-256 `15611e05b58db0fc1205316e12adfdbbec70924f8a52c7245fd03647319a847f`, 1,653,245 bytes. All 12 packaged Python files compile. Manifest requires RustGIS 0.11.0 and only `files` permission.
+- Graph analyzer source is pinned to standalone importer PR #3 tested code `d94127f4faaa0ee965bf5d697b5982fb6fe5b691`. The unified reader is independently adapted to preserve the package adapter's `archive_member_count` contract.
+- No desktop installation or live native catalog query has been performed. The command's host calls are covered by mocked CI tests only. Keep PR #5 draft and unmerged.
