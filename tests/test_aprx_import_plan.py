@@ -113,6 +113,58 @@ class AprxImportPlanTests(unittest.TestCase):
         self.assertEqual(plan["counts"]["layers_skip_unresolved_reference"], 1)
         self.assertEqual(plan["counts"]["layers_skip_unverified_source"], 1)
 
+    def test_empty_reachable_map_is_preserved(self):
+        plan = build_import_plan({
+            "nodes": [{
+                "type": "CIMMap",
+                "part_path": "maps/empty.json",
+                "object_path": "$",
+                "name": "Empty Map",
+            }],
+            "reachable_parts": ["maps/empty.json"],
+            "data_sources": [],
+            "map_layer_references": [],
+            "map_table_references": [],
+        })
+        self.assertEqual(plan["status"], "ready")
+        self.assertEqual(plan["counts"]["maps_total"], 1)
+        self.assertEqual(plan["maps"][0]["layers"], [])
+
+    def test_nested_parent_relationship_is_preserved(self):
+        graph = self.graph()
+        graph["map_layer_references"] = [
+            {
+                "map_part": "maps/main.json",
+                "map_object_path": "$",
+                "map_name": "Main Map",
+                "map_reachable": True,
+                "layer_name": "Group",
+                "layer_type": "CIMGroupLayer",
+                "layer_order_path": [0],
+                "layer_depth": 0,
+                "reference_status": "resolved",
+                "data_source_indexes": [0],
+            },
+            {
+                "map_part": "maps/main.json",
+                "map_object_path": "$",
+                "map_name": "Main Map",
+                "map_reachable": True,
+                "layer_name": "Roads",
+                "layer_type": "CIMFeatureLayer",
+                "layer_order_path": [0, 2],
+                "layer_depth": 1,
+                "parent_layer_part": "layers/group.json",
+                "parent_layer_object_path": "$/groupLayerDefinition/layers/0",
+                "reference_status": "resolved",
+                "data_source_indexes": [0],
+            },
+        ]
+        plan = build_import_plan(graph, {"data.gdb": ["Roads", "Inspections"]})
+        child = plan["maps"][0]["layers"][1]
+        self.assertEqual(child["order_path"], [0, 2])
+        self.assertEqual(child["parent_name"], "Group")
+
     def test_external_workspace_is_not_matched_by_dataset_name(self):
         graph = self.graph()
         graph["data_sources"][0]["workspace_status"] = "external"
