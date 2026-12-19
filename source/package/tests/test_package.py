@@ -527,3 +527,26 @@ def test_extract_7z_nested_file_geodatabase_member(tmp_path):
 
     assert result["extracted_file_count"] == 1
     assert (destination / "p20" / "sample.gdb" / "a00000001.freelist").read_bytes() == b"nested FileGDB component"
+
+def test_7z_directory_links_are_rejected_before_directory_skip():
+    from types import SimpleNamespace
+    from main import _preflight_members
+
+    for is_symlink, is_junction in ((True, False), (False, True)):
+        member = SimpleNamespace(
+            filename="commondata/linked.gdb",
+            is_directory=True,
+            is_file=False,
+            is_symlink=is_symlink,
+            is_junction=is_junction,
+            is_socket=False,
+            uncompressed=0,
+            compressed=0,
+        )
+        try:
+            _preflight_members([member])
+        except ValueError as exc:
+            assert "symbolic link" in str(exc)
+        else:
+            raise AssertionError("directory symlinks and junctions must be rejected")
+
