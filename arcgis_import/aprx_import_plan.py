@@ -218,7 +218,8 @@ def build_import_plan(
             "order": ref.get("table_order"),
             "reference_status": ref.get("reference_status"),
             "source": resource(ref.get("data_source_indexes", [])),
-            "action": "add_table",
+            "action": "defer_table_import",
+            "deferred_reason": "native_table_add_semantics_not_verified",
         }
         if ref.get("reference_status") not in _RESOLVED:
             table["action"] = "skip_unresolved_reference"
@@ -285,7 +286,7 @@ def build_import_plan(
         "counts": dict(sorted(counts.items())),
         "status": "ready" if ready else ("partial" if ordered_maps else "no_maps"),
         "limitations": [
-            "Planning only; no layers or tables have been loaded.",
+            "Planning only; no layers have been loaded and standalone table imports are explicitly deferred.",
             "A catalog name match does not prove that feature rows, geometry, fields, or rendering are valid.",
             "Symbology, labels, map camera/CRS, layouts, and unsupported CIM properties are not yet translated.",
             "A unique bare-name match for a feature-dataset member can be loaded, but its parent association is not preserved unless the catalog exposes the qualified path.",
