@@ -10,6 +10,7 @@ helper-protocol CI workflow was added on 2026-12-17.
 | ArcGIS Layout Converter | https://github.com/kraroed/rustgis-arcgis-layout-importer | b4e189294d6e3e7b4fa984918f0b06224c9264e9 |
 | ArcGIS Project Package Importer | https://github.com/kraroed/rustgis-arcgis-project-importer | ce4e9ccb4dafee4f9427a33eee3e4d08eb556e31 |
 | License-free APRX CIM reader | https://github.com/kraroed/rustgis-arcgis-project-importer | a23824630cb637b79552f0dbcec44060e7119c24 (standalone importer PR #2 exact tested head) |
+| APRX object graph and data-source analyzer | https://github.com/kraroed/rustgis-arcgis-project-importer | d94127f4faaa0ee965bf5d697b5982fb6fe5b691 (standalone importer PR #3 exact tested head) |
 
 The package importer files are vendored under `source/package/` from the
 recorded package-importer revision. The APRX reader is a separate module from
@@ -43,7 +44,7 @@ The unified runtime adapter `arcgis_import/package_import.py` dynamically loads 
 
 ### APRX graph analyzer source port — 2026-12-19
 
-- Standalone source repository: `kraroed/rustgis-arcgis-project-importer`, draft PR #3, branch `feature/aprx-project-graph-inventory`, exact current head `b198c2b089a6aca9f5983d513b26afaf20de27e3`.
+- Standalone source repository: `kraroed/rustgis-arcgis-project-importer`, draft PR #3, branch `feature/aprx-project-graph-inventory`, exact tested head `d94127f4faaa0ee965bf5d697b5982fb6fe5b691`.
 - Ported files: `plugin/aprx_graph.py` → unified `source/package/plugin/aprx_graph.py`; `tests/test_aprx_graph.py` → unified `source/package/tests/test_aprx_graph.py`.
 - The unified `arcgis_import/package_import.py` loads the graph module with the shared APRX reader, aggregates `summarize_aprx_graph` output, and never persists the detailed graph. The package builder requires `source/package/plugin/aprx_graph.py` as a runtime file.
-- The unified branch adds a dispatcher regression test for an embedded CIMGISProject, map, feature layer, and in-package FileGDB workspace. CI and packaged-artifact verification are pending on the current unified head.
+- The unified branch adds a dispatcher regression test for an embedded CIMGISProject, map, feature layer, and in-package FileGDB workspace. The standalone graph analyzer passed 35 tests and real-fixture analysis in [run 50451576640](https://github.com/kraroed/rustgis-arcgis-project-importer/actions/runs/50451576640). Unified cross-platform CI and packaged-artifact verification are pending on the current unified head.
