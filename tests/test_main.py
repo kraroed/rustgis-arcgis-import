@@ -105,6 +105,7 @@ class MainDispatchTests(unittest.TestCase):
             self.assertEqual(summary["status"], "inspected")
             self.assertEqual(summary["project_count"], 1)
             self.assertEqual(summary["readable_project_count"], 1)
+            self.assertEqual(summary["total_archive_member_count"], 2)
             self.assertEqual(summary["total_map_count"], 1)
             self.assertEqual(summary["total_layer_object_count"], 1)
             self.assertEqual(summary["total_resolved_cimpath_reference_count"], 1)
