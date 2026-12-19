@@ -144,6 +144,8 @@ def inspect_aprx(path: Path) -> dict[str, Any]:
 
     raw_parts: dict[str, bytes] = {}
     normalized_names: set[str] = set()
+    archive_member_keys: set[str] = set()
+    archive_basenames: dict[str, list[str]] = {}
     total_bytes = 0
     with zipfile.ZipFile(path, "r") as archive:
         infos = [i for i in archive.infolist() if not i.is_dir()]
@@ -154,6 +156,11 @@ def inspect_aprx(path: Path) -> dict[str, Any]:
             mode = (info.external_attr >> 16) & 0xFFFF
             if stat.S_ISLNK(mode):
                 raise ValueError("APRX contains a symbolic link.")
+            member_key = member.casefold()
+            if member_key in archive_member_keys:
+                raise ValueError("APRX contains duplicate normalized archive member names.")
+            archive_member_keys.add(member_key)
+            archive_basenames.setdefault(PurePosixPath(member).name.casefold(), []).append(member)
             if not member.lower().endswith((".xml", ".json")):
                 continue
             key = member.casefold()
@@ -199,10 +206,8 @@ def inspect_aprx(path: Path) -> dict[str, Any]:
             if len(references) > MAX_CIM_NODES:
                 raise ValueError("APRX CIM reference count exceeds the safety limit.")
 
-    part_keys = {name.casefold() for name in parsed}
-    basenames: dict[str, list[str]] = {}
-    for name in parsed:
-        basenames.setdefault(PurePosixPath(name).name.casefold(), []).append(name)
+    part_keys = archive_member_keys
+    basenames = archive_basenames
     resolved = 0
     dangling = 0
     for reference in references:
@@ -217,6 +222,7 @@ def inspect_aprx(path: Path) -> dict[str, Any]:
     return {
         "schema_version": 1,
         "format": "aprx-cim-archive",
+        "archive_member_count": len(archive_member_keys),
         "cim_part_count": len(parsed),
         "cim_xml_part_count": formats["xml"],
         "cim_json_part_count": formats["json"],
