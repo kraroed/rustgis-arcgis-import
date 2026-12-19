@@ -528,6 +528,20 @@ def test_extract_7z_nested_file_geodatabase_member(tmp_path):
     assert result["extracted_file_count"] == 1
     assert (destination / "p20" / "sample.gdb" / "a00000001.freelist").read_bytes() == b"nested FileGDB component"
 
+def test_extract_7z_nested_filegdb_index_member(tmp_path):
+    source = tmp_path / "index.bin"
+    source.write_bytes(b"nested FileGDB index component")
+    package = tmp_path / "nested-filegdb-index.ppkx"
+    with py7zr.SevenZipFile(package, mode="w") as archive:
+        archive.write(source, arcname="p20/make_a_layout.gdb/a00000001.gdbindexes")
+
+    destination = tmp_path / "extracted-index"
+    result = __import__("main").extract_package(package, destination)
+
+    assert result["extracted_file_count"] == 1
+    assert (destination / "p20" / "make_a_layout.gdb" / "a00000001.gdbindexes").read_bytes() == b"nested FileGDB index component"
+
+
 def test_7z_directory_links_are_rejected_before_directory_skip():
     from types import SimpleNamespace
     from main import _preflight_members
