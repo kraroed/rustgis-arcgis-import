@@ -228,6 +228,14 @@ def build_import_plan(
 
     ordered_maps = []
     for entry in maps.values():
+        # A map is the smallest independently committable import unit. This
+        # identity is derived from the stable CIM key, never its display name.
+        entry["transaction"] = {
+            "transaction_key": f"aprx-map:{entry.get('map_key') or ''}",
+            "scope": "single_map",
+            "commit_state": "not_started",
+            "atomic": False,
+        }
         entry["layers"].sort(key=lambda item: tuple(item["order_path"]))
         entry["tables"].sort(key=lambda item: (
             item["order"] if isinstance(item["order"], int) else -1
