@@ -18,6 +18,9 @@ from typing import Any
 MAX_PARTS = 20_000
 MAX_PART_BYTES = 64 * 1024 * 1024
 MAX_TOTAL_BYTES = 512 * 1024 * 1024
+MAX_ARCHIVE_BYTES = 512 * 1024 * 1024
+MAX_CIM_DEPTH = 128
+MAX_CIM_NODES = 1_000_000
 CIMPATH_PREFIX = "CIMPATH="
 
 
@@ -35,18 +38,20 @@ def _local_name(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
 
-def _xml_to_value(element: ET.Element) -> Any:
+def _xml_to_value(element: ET.Element, depth: int = 0) -> Any:
+    if depth > MAX_CIM_DEPTH:
+        raise ValueError("APRX CIM XML nesting exceeds the safety limit.")
     xsi_type = next((v for k, v in element.attrib.items()
                      if _local_name(k).lower() == "type"), "")
     cim_type = xsi_type.rsplit(":", 1)[-1]
     if cim_type.startswith("ArrayOf"):
-        return [_xml_to_value(child) for child in element]
+        return [_xml_to_value(child, depth + 1) for child in element]
     if not list(element):
         return element.text or ""
     result: dict[str, Any] = {}
     for child in element:
         key = _local_name(child.tag).lower()
-        value = _xml_to_value(child)
+        value = _xml_to_value(child, depth + 1)
         if key in result:
             if not isinstance(result[key], list):
                 result[key] = [result[key]]
@@ -60,11 +65,13 @@ def _xml_to_value(element: ET.Element) -> Any:
     return result
 
 
-def _lower_keys(value: Any) -> Any:
+def _lower_keys(value: Any, depth: int = 0) -> Any:
+    if depth > MAX_CIM_DEPTH:
+        raise ValueError("APRX CIM JSON nesting exceeds the safety limit.")
     if isinstance(value, dict):
-        return {str(k).lower(): _lower_keys(v) for k, v in value.items()}
+        return {str(k).lower(): _lower_keys(v, depth + 1) for k, v in value.items()}
     if isinstance(value, list):
-        return [_lower_keys(v) for v in value]
+        return [_lower_keys(v, depth + 1) for v in value]
     return value
 
 
@@ -75,7 +82,7 @@ def _parse_part(name: str, raw: bytes) -> tuple[Any | None, str | None]:
     if data.startswith((b"{", b"[")):
         try:
             value = _lower_keys(json.loads(data.decode("utf-8-sig")))
-        except (UnicodeDecodeError, json.JSONDecodeError):
+        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError, ValueError):
             return None, "json"
         if isinstance(value, dict) and str(value.get("type", "")).startswith("CIM"):
             return value, "json"
@@ -83,12 +90,12 @@ def _parse_part(name: str, raw: bytes) -> tuple[Any | None, str | None]:
     if data.startswith(b"<"):
         # ElementTree does not fetch external resources; reject declarations
         # explicitly to keep the parser's accepted subset conservative.
-        upper = data[:4096].upper()
+        upper = data.upper()
         if b"<!DOCTYPE" in upper or b"<!ENTITY" in upper:
             return None, "xml"
         try:
             root = ET.fromstring(data)
-        except ET.ParseError:
+        except (ET.ParseError, RecursionError, ValueError):
             return None, "xml"
         root_type = next((v.rsplit(":", 1)[-1] for k, v in root.attrib.items()
                           if _local_name(k).lower() == "type"), _local_name(root.tag))
@@ -98,23 +105,27 @@ def _parse_part(name: str, raw: bytes) -> tuple[Any | None, str | None]:
     return None, None
 
 
-def _walk(value: Any):
-    if isinstance(value, dict):
-        yield value
-        for child in value.values():
-            yield from _walk(child)
-    elif isinstance(value, list):
-        for child in value:
-            yield from _walk(child)
-
-
-def _references(value: Any):
+def _walk(value: Any, depth: int = 0):
+    if depth > MAX_CIM_DEPTH:
+        raise ValueError("APRX CIM object nesting exceeds the safety limit.")
+    yield value
     if isinstance(value, dict):
         for child in value.values():
-            yield from _references(child)
+            yield from _walk(child, depth + 1)
     elif isinstance(value, list):
         for child in value:
-            yield from _references(child)
+            yield from _walk(child, depth + 1)
+
+
+def _references(value: Any, depth: int = 0):
+    if depth > MAX_CIM_DEPTH:
+        raise ValueError("APRX CIM reference nesting exceeds the safety limit.")
+    if isinstance(value, dict):
+        for child in value.values():
+            yield from _references(child, depth + 1)
+    elif isinstance(value, list):
+        for child in value:
+            yield from _references(child, depth + 1)
     elif isinstance(value, str) and CIMPATH_PREFIX.lower() in value.lower():
         match = re.search(re.escape(CIMPATH_PREFIX), value, re.IGNORECASE)
         if match:
@@ -126,6 +137,8 @@ def inspect_aprx(path: Path) -> dict[str, Any]:
     path = Path(path)
     if path.is_symlink() or not path.is_file():
         raise ValueError("APRX source must be a regular, non-symbolic-link file.")
+    if path.stat().st_size > MAX_ARCHIVE_BYTES:
+        raise ValueError("APRX archive exceeds the 512 MiB safety limit.")
     if not zipfile.is_zipfile(path):
         raise ValueError("APRX is not a ZIP-based project archive.")
 
@@ -171,12 +184,20 @@ def inspect_aprx(path: Path) -> dict[str, Any]:
 
     objects: Counter[str] = Counter()
     references: list[str] = []
+    visited_nodes = 0
     for root in parsed.values():
         for node in _walk(root):
-            kind = node.get("type")
-            if isinstance(kind, str) and kind.startswith("CIM"):
-                objects[kind] += 1
-        references.extend(_references(root))
+            visited_nodes += 1
+            if visited_nodes > MAX_CIM_NODES:
+                raise ValueError("APRX CIM object count exceeds the safety limit.")
+            if isinstance(node, dict):
+                kind = node.get("type")
+                if isinstance(kind, str) and kind.startswith("CIM"):
+                    objects[kind] += 1
+        for reference in _references(root):
+            references.append(reference)
+            if len(references) > MAX_CIM_NODES:
+                raise ValueError("APRX CIM reference count exceeds the safety limit.")
 
     part_keys = {name.casefold() for name in parsed}
     basenames: dict[str, list[str]] = {}
