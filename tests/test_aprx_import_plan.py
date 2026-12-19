@@ -88,6 +88,13 @@ class AprxImportPlanTests(unittest.TestCase):
         self.assertEqual(plan["status"], "partial")
         self.assertEqual(plan["counts"]["data_sources_unverified"], 2)
 
+    def test_duplicate_catalog_names_are_ambiguous(self):
+        plan = build_import_plan(
+            self.graph(), {"data.gdb": ["Roads", "roads", "Inspections"]}
+        )
+        self.assertEqual(plan["counts"]["data_sources_ambiguous"], 1)
+        self.assertEqual(plan["counts"]["layers_skip_unverified_source"], 2)
+
     def test_feature_dataset_requires_qualified_catalog_name(self):
         graph = self.graph()
         graph["data_sources"][0]["feature_dataset"] = "Transportation"
