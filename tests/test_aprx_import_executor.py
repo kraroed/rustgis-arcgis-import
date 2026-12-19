@@ -141,20 +141,19 @@ class AprxExecutionScheduleTests(unittest.TestCase):
         self.assertIsNone(op["parent_node_key"])
         self.assertEqual(op["before_node_key"], following)
 
-    def test_group_missing_from_sibling_outline_raises_value_error(self):
+    def test_malformed_sibling_order_path_is_rejected_cleanly(self):
         plan = {
             "strategy": "append_only", "status": "ready",
             "requires_user_confirmation_before_execution": True,
             "maps": [{
                 "action": "ready", "map_key": "map::$", "map_name": "Map",
                 "layers": [
-                    {"node_key": "group::$", "parent_key": None, "name": "Group", "action": "create_group", "depth": 0, "order_path": [0]},
-                    {"node_key": "layer::$", "parent_key": None, "name": "Roads", "action": "add_layer", "order_path": [1], "workspace": "data.gdb", "source": self.matched("Roads")},
+                    {"node_key": "group::$", "parent_key": None, "name": "Group", "action": "create_group", "depth": 0, "order_path": "not-an-array"},
                 ],
                 "tables": [],
             }],
         }
-        with self.assertRaisesRegex(ValueError, "missing from, or duplicated"):
+        with self.assertRaisesRegex(ValueError, "malformed sibling order path"):
             build_execution_schedule(plan, self.root)
 
     def test_empty_next_group_is_rejected_when_order_cannot_be_anchored(self):
