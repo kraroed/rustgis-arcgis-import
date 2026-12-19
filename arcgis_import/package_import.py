@@ -56,7 +56,7 @@ inspect_aprx = _APRX_READER.inspect_aprx
 
 def inspect_extracted_aprx(root: Path) -> dict:
     """Return an aggregate, name-free inspection summary for APRX files in a tree."""
-    paths = sorted(Path(root).rglob("*.aprx"))
+    paths = sorted(p for p in Path(root).rglob("*") if p.is_file() and p.suffix.lower() == ".aprx")
     if not paths:
         return {
             "status": "no_aprx_found",
