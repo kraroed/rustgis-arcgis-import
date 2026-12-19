@@ -141,6 +141,18 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
         raise ValueError("The extracted package folder must be an existing, regular directory.")
     root = root.resolve(strict=True)
 
+    raw_offset = req.params.get("workspace_offset", 0)
+    if isinstance(raw_offset, bool):
+        raise ValueError("Workspace batch offset must be a non-negative whole number.")
+    try:
+        workspace_offset = int(raw_offset)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Workspace batch offset must be a non-negative whole number.") from exc
+    if workspace_offset < 0 or (
+        isinstance(raw_offset, float) and not raw_offset.is_integer()
+    ):
+        raise ValueError("Workspace batch offset must be a non-negative whole number.")
+
     aprx_paths = sorted(
         path for path in root.rglob("*")
         if path.suffix.lower() == ".aprx" and path.is_file()
@@ -203,8 +215,25 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
             dataset.strip().casefold(),
         ))
 
-    selected_workspaces = dict(sorted(workspaces.items())[:MAX_FILEGDB_CATALOGS_PER_COMMAND])
+    ordered_workspaces = sorted(workspaces.items())
+    if workspace_offset > len(ordered_workspaces):
+        raise ValueError(
+            f"Workspace batch offset {workspace_offset} exceeds the {len(ordered_workspaces)} available FileGDB workspaces."
+        )
+    selected_workspaces = dict(
+        ordered_workspaces[
+            workspace_offset:workspace_offset + MAX_FILEGDB_CATALOGS_PER_COMMAND
+        ]
+    )
     skipped_workspace_count = len(workspaces) - len(selected_workspaces)
+    remaining_workspace_count = max(
+        0, len(ordered_workspaces) - workspace_offset - len(selected_workspaces)
+    )
+    next_workspace_offset = (
+        workspace_offset + len(selected_workspaces)
+        if remaining_workspace_count
+        else None
+    )
     catalog_results: dict[str, dict[str, Any] | None] = {
         key: None for key in workspaces
     }
@@ -276,8 +305,12 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
         "readable_aprx_count": len(aprx_paths) - unsupported_aprx,
         "unsupported_aprx_count": unsupported_aprx,
         "filegdb_workspace_count": len(workspaces),
+        "workspace_catalog_offset": workspace_offset,
+        "workspace_catalog_batch_limit": MAX_FILEGDB_CATALOGS_PER_COMMAND,
         "workspace_catalog_read_count": len(selected_workspaces) - catalog_failed,
         "workspace_catalog_skipped_count": skipped_workspace_count,
+        "workspace_catalog_remaining_count": remaining_workspace_count,
+        "workspace_catalog_next_offset": next_workspace_offset,
         "workspace_catalog_failed_count": catalog_failed,
         "unresolved_filegdb_connection_count": unresolved_workspaces,
         "dataset_reference_count": total_references + unresolved_workspaces + missing_dataset_names,
@@ -300,7 +333,8 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
             "This verifies catalog names only; it does not load or convert datasets into map layers.",
             "Non-FileGDB connections are counted but not validated by this command.",
             "A catalog truncated by the native reader is reported as unverified, not missing.",
-            "At most 64 FileGDB workspace catalogs are checked per command; remaining are reported unverified.",
+            "At most 64 FileGDB workspace catalogs are checked per command; use workspace_catalog_next_offset as workspace_offset to check the next batch.",
+            "Counts describe this batch only; combine separate batch reports to assess all workspaces.",
             "The catalog command does not expose feature-dataset parent paths; a bare dataset-name match under a feature dataset is unverified unless a qualified name is returned.",
         ],
     }
