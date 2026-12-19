@@ -11,6 +11,7 @@ from typing import Any
 from rustgis_plugin import Request, host, serve
 
 from arcgis_import.helpers import invoke_helper
+from arcgis_import.aprx_import_plan import build_import_plan
 from arcgis_import.package_import import (
     extract_package, inspect_package, inspect_package_aprx, inspect_extracted_aprx,
     analyze_aprx_graph,
@@ -131,8 +132,8 @@ def _extract_package(req: Request) -> dict[str, Any]:
 
 
 
-def _verify_extracted_data(req: Request) -> dict[str, Any]:
-    """Verify APRX FileGDB dataset references with RustGIS's native catalog reader."""
+def _verify_extracted_data(req: Request, *, include_import_plan: bool = False) -> dict[str, Any]:
+    """Verify APRX FileGDB references and optionally preview native import planning."""
     raw_root = req.params.get("folder")
     if not raw_root:
         raise ValueError("Choose the folder where the PPKX package was extracted.")
@@ -161,6 +162,7 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
         raise ValueError("No APRX project files were found in the selected folder.")
 
     sources: list[dict[str, Any]] = []
+    graphs: list[dict[str, Any]] = []
     unsupported_aprx = 0
     for aprx in aprx_paths:
         try:
@@ -168,9 +170,11 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
         except Exception:
             unsupported_aprx += 1
             continue
+        graphs.append(graph)
         sources.extend(graph.get("data_sources", []))
 
     workspaces: dict[str, Path] = {}
+    workspace_relatives: dict[str, str] = {}
     references: set[tuple[str, str, str]] = set()
     unresolved_workspaces = 0
     non_filegdb_connections = 0
@@ -204,6 +208,7 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
             continue
         workspace_key = relative.replace("\\", "/").casefold()
         workspaces[workspace_key] = workspace
+        workspace_relatives[workspace_key] = relative.replace("\\", "/")
         dataset = source.get("dataset")
         feature_dataset = source.get("feature_dataset")
         if not isinstance(dataset, str) or not dataset.strip():
@@ -353,6 +358,56 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
             "Duplicate bare names are ambiguous because the native selector would match every occurrence. Truncated catalogs are unverified because a hidden duplicate may exist.",
         ],
     }
+    if include_import_plan:
+        from collections import Counter
+
+        plan_counts: Counter[str] = Counter()
+        plan_statuses: Counter[str] = Counter()
+        for graph in graphs:
+            plan_catalogs: dict[str, dict[str, Any] | None] = {}
+            for source in graph.get("data_sources", []):
+                relative = source.get("resolved_workspace_relative")
+                if not isinstance(relative, str) or not relative:
+                    continue
+                key = relative.replace("\\", "/").casefold()
+                if key in catalog_results:
+                    plan_catalogs[relative] = catalog_results[key]
+            plan = build_import_plan(graph, plan_catalogs)
+            plan_statuses[plan["status"]] += 1
+            plan_counts.update(plan.get("counts", {}))
+
+        preview_status = (
+            "ready"
+            if plan_statuses and all(status == "ready" for status in plan_statuses)
+            else ("partial" if plan_statuses else "no_maps")
+        )
+        report["import_plan_preview"] = {
+            "status": preview_status,
+            "project_count": len(graphs),
+            "plan_status_counts": dict(sorted(plan_statuses.items())),
+            "counts": dict(sorted(plan_counts.items())),
+            "strategy": "append_only",
+            "execution_available": False,
+            "requires_user_confirmation_before_execution": True,
+            "active_project_modified": False,
+            "privacy": {
+                "map_names_included": False,
+                "layer_names_included": False,
+                "table_names_included": False,
+                "workspace_paths_included": False,
+                "dataset_names_included": False,
+                "connection_strings_included": False,
+                "raw_cim_included": False,
+            },
+            "limitations": [
+                "This is a read-only preview; it does not create maps, groups, layers, or tables.",
+                "A unique feature-dataset member name may be selected, but its parent association is not preserved unless the native catalog exposes the qualified path.",
+                "A catalog name match does not validate feature rows, geometry, fields, CRS, rendering, or dataset readability.",
+                "The preview does not translate symbology, labels, map camera/CRS, layouts, or unsupported CIM properties.",
+                "Only catalogs in the selected workspace batch are assessed; use workspace_catalog_next_offset for later batches.",
+            ],
+        }
+
     host.log(
         f"FileGDB verification: {found} dataset reference(s) found, "
         f"{not_found} not found, {unverified} unverified "
@@ -402,6 +457,8 @@ def handle(req: Request) -> dict[str, Any]:
         return {"report": json.dumps(_support_summary(), indent=2, ensure_ascii=False)}
     if req.kind == "command" and req.id == "verify-extracted-data":
         return _verify_extracted_data(req)
+    if req.kind == "command" and req.id == "preview-aprx-import-plan":
+        return _verify_extracted_data(req, include_import_plan=True)
 
     if req.kind != "tool":
         raise ValueError(f"Unsupported request kind: {req.kind}")
