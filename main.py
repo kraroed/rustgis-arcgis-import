@@ -259,6 +259,7 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
     not_found = 0
     unverified = 0
     ambiguous = 0
+    feature_dataset_unique_name_match_count = 0
     catalog_failed = sum(
         1 for key in selected_workspaces if catalog_results.get(key) is None
     )
@@ -281,29 +282,20 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
         if left_out > 0:
             catalog_truncated_workspaces.add(workspace_key)
 
-        qualified_count = 0
-        if feature_dataset:
-            qualified_key = (
-                f"{feature_dataset.replace('\\', '/').strip('/')}/"
-                f"{dataset.replace('\\', '/').strip('/')}".casefold()
-            )
-            qualified_count = layer_name_counts.get(qualified_key, 0)
-
         bare_count = layer_name_counts.get(dataset_key, 0)
-        if feature_dataset and qualified_count == 1:
-            found += 1
-        elif qualified_count > 1 or bare_count > 1:
-            # FileGDB selection is name-based; duplicate names cannot be disambiguated.
+        if bare_count > 1:
+            # Native FileGDB selection matches every dataset with this bare name.
             ambiguous += 1
             unverified += 1
-        elif feature_dataset and bare_count == 1:
-            # The catalog does not expose the parent feature-dataset path.
-            unverified += 1
-        elif not feature_dataset and bare_count == 1:
-            found += 1
         elif left_out > 0:
-            catalog_truncated_workspaces.add(workspace_key)
+            # A truncated catalog cannot prove that a second matching name is absent.
             unverified += 1
+        elif bare_count == 1:
+            # The native selector also uses the bare name. A unique match is safe,
+            # even when CIM records the containing feature dataset separately.
+            found += 1
+            if feature_dataset:
+                feature_dataset_unique_name_match_count += 1
         else:
             not_found += 1
 
@@ -339,6 +331,7 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
         "dataset_not_found_count": not_found,
         "dataset_unverified_count": unverified,
         "dataset_ambiguous_count": ambiguous,
+        "dataset_feature_dataset_unique_name_match_count": feature_dataset_unique_name_match_count,
         "dataset_name_missing_count": missing_dataset_names,
         "catalog_truncated_workspace_count": len(catalog_truncated_workspaces),
         "non_filegdb_connection_count": non_filegdb_connections,
@@ -356,8 +349,8 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
             "A catalog truncated by the native reader is reported as unverified, not missing.",
             "At most 64 FileGDB workspace catalogs are checked per command; use workspace_catalog_next_offset as workspace_offset to check the next batch.",
             "Found, not-found, unverified, and ambiguous counts apply only to this batch. dataset_reference_count is the package-wide total; dataset_reference_count_outside_batch is not assessed in this run. Combine batch result counts, not the repeated total.",
-            "The catalog command does not expose feature-dataset parent paths; a bare dataset-name match under a feature dataset is unverified unless a qualified name is returned.",
-            "Duplicate dataset names cannot be safely selected by the native name-only FileGDB selector and are reported as ambiguous/unverified.",
+            "The native FileGDB selector matches bare dataset names across the catalog. A unique bare-name match in a complete catalog is safe even when CIM records a feature-dataset parent; the parent association itself is not preserved separately.",
+            "Duplicate bare names are ambiguous because the native selector would match every occurrence. Truncated catalogs are unverified because a hidden duplicate may exist.",
         ],
     }
     host.log(
