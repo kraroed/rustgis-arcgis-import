@@ -278,6 +278,8 @@ def _verify_extracted_data(req: Request) -> dict[str, Any]:
             left_out = int(catalog.get("leftOut") or 0)
         except (TypeError, ValueError, OverflowError):
             left_out = 0
+        if left_out > 0:
+            catalog_truncated_workspaces.add(workspace_key)
 
         qualified_count = 0
         if feature_dataset:
