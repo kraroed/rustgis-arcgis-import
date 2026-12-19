@@ -178,7 +178,7 @@ class AprxImportPlanTests(unittest.TestCase):
                 "layer_order_path": [0, 2],
                 "layer_depth": 1,
                 "parent_layer_part": "layers/group.json",
-                "parent_layer_object_path": "$/groupLayerDefinition/layers/0",
+                "parent_layer_object_path": "$/groupLayerDefinition",
                 "reference_status": "resolved",
                 "data_source_indexes": [0],
             },
