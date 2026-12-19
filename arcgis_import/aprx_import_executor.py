@@ -89,6 +89,15 @@ def build_execution_schedule(
         tables = map_plan.get("tables")
         if not isinstance(layers, list) or not isinstance(tables, list):
             raise ValueError("Map layer/table inventories are malformed.")
+        for item in layers:
+            if not isinstance(item, dict):
+                raise ValueError("A map layer entry is malformed.")
+            order_path = item.get("order_path")
+            if not isinstance(order_path, list) or any(
+                not isinstance(index, int) or isinstance(index, bool) or index < 0
+                for index in order_path
+            ):
+                raise ValueError("A layer/group has a malformed sibling order path.")
 
         layer_keys: set[str] = set()
         group_items: list[dict[str, Any]] = []
