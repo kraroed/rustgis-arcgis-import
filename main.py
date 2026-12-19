@@ -101,7 +101,7 @@ def _inspect_package(req: Request) -> dict[str, Any]:
     package = _package_path(req)
     host.progress(f"Inspecting {package.name}…")
     report = inspect_package(package)
-    report["aprx_inspection"] = inspect_package_aprx(package)
+    report["aprx_inspection"] = inspect_package_aprx(package, report)
     report["workflow_status"] = "inspected"
     report["conversion_status"] = "not_started"
     host.log(f"Inspected {package.name}: {report['entry_count']} resource file(s) found.")
