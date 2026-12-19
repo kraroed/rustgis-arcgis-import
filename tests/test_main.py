@@ -536,6 +536,47 @@ class MainDispatchTests(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, "non-negative whole number"):
                         main.handle(request)
 
+
+    def test_verify_extracted_data_does_not_trust_a_truncated_catalog(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "data.gdb").mkdir()
+            aprx_bytes = BytesIO()
+            with zipfile.ZipFile(aprx_bytes, "w") as aprx:
+                aprx.writestr(
+                    "GISProject.json",
+                    '{"type":"CIMGISProject","mapDefinitions":["CIMPATH=map/main.json"]}',
+                )
+                aprx.writestr(
+                    "map/main.json",
+                    '{"type":"CIMMap","layers":["CIMPATH=layers/roads.json"]}',
+                )
+                aprx.writestr(
+                    "layers/roads.json",
+                    '{"type":"CIMFeatureLayer","featureTable":{"type":"CIMFeatureTable",'
+                    '"dataConnection":{"type":"CIMStandardDataConnection",'
+                    '"workspaceFactory":"FileGDB","workspaceConnectionString":"DATABASE=./data.gdb",'
+                    '"dataset":"Roads","datasetType":"esriDTFeatureClass"}}}',
+                )
+            (root / "project.aprx").write_bytes(aprx_bytes.getvalue())
+            request = Request({
+                "kind": "command",
+                "id": "verify-extracted-data",
+                "params": {"folder": str(root)},
+            })
+            with patch.object(main.host, "run", return_value={
+                "count": 1, "layers": ["Roads"], "leftOut": 1
+            }):
+                with patch.object(main.host, "progress"), patch.object(main.host, "log"):
+                    result = main.handle(request)
+            report = json.loads(result["report"])
+            self.assertEqual(report["dataset_found_count"], 0)
+            self.assertEqual(report["dataset_unverified_count"], 1)
+            self.assertEqual(report["dataset_not_found_count"], 0)
+            self.assertEqual(report["catalog_truncated_workspace_count"], 1)
+            self.assertEqual(report["status"], "partial")
+
+
     def test_verify_extracted_data_reports_duplicate_dataset_names_as_ambiguous(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
