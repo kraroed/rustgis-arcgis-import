@@ -215,3 +215,14 @@ maps/groups/tables, read feature rows, validate geometry/fields, or translate
 symbology, labels, camera/CRS, or layouts. No RustGIS desktop installation or
 conversion fidelity is claimed. The work remains license-free and independent
 of ArcGIS Pro/ArcPy/Esri SDKs.
+
+
+Planner packaging gate: `prototype/package_plugin.py` now lists
+`arcgis_import/aprx_import_plan.py` as a required package entry. The archive
+build will fail if the planner is absent. Current PR #5 head is
+`598b00021f12314871c3a6eebdc4af7ddd77443a`; exact-head Windows/Linux/macOS CI
+is pending in
+[run 50455997519](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50455997519).
+Earlier runs were cancelled by rapid subsequent commits and are not passing
+evidence. No package is accepted until this exact head passes and the Windows
+artifact is inspected.
