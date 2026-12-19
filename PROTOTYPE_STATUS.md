@@ -279,3 +279,12 @@ Exact PR #5 head `9f0127f5fab28ad35340655a17365ca75bc58d8a` passed all Windows, 
 Artifacts inspected: Windows `17297482009`, macOS `17297806176`, Linux `17297885615`. Each outer artifact ZIP and inner `.rgplugin` passed ZIP CRC validation. Each inner package contains 19 entries, the root `main.py`, `arcgis_import/aprx_import_plan.py`, `plugin.json` with **Preview Native APRX Import Plan**, and the appropriate platform's style/layout converter binaries. All 14 packaged Python files compiled successfully for each platform.
 
 This is cross-platform CI and package-integrity evidence, not a RustGIS desktop installation or runtime test. No live FileGDB read, map/group/layer/table creation, rollback, or conversion fidelity is verified. The command remains read-only; PR #5 remains draft and unmerged. Keep ArcGIS Pro, ArcPy, and Esri licensing out of the primary workflow.
+
+
+### Stable CIM identity keys — duplicate group-name regression verified — 2026-12-19
+
+The active native planner now carries stable local keys for maps, layer/group nodes, table nodes, and parent group references using the exact CIM part path plus object path. Display names remain descriptive only and are not used as executor identifiers. This prevents two groups with the same visible name from sharing or misrouting their children. The duplicate-name regression fixture verifies that the children retain distinct parent keys.
+
+Exact PR #5 head `d78d0a18f96225ec1847ceba888d79e9a0844cea` passed all Windows, macOS, and Linux jobs in [CI run 50458668434](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50458668434). Artifacts: Windows `17297507835`, macOS `17297887063`, Linux `17298440539`. Each outer and inner ZIP passed CRC validation; each package contains 19 entries, the root dispatcher, planner, preview manifest command, and platform converter binaries; all 14 Python sources compile.
+
+This is exact-head CI and package verification only. The command is still read-only; no RustGIS desktop installation, live FileGDB read, native group creation, transaction rollback, or conversion fidelity is verified. PR #5 remains draft and unmerged.
