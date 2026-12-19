@@ -250,3 +250,9 @@ artifact is inspected for the planner module and new manifest command.
 This remains a preview only. It does not execute `layer.addData`, create
 maps/groups/tables, or translate rendering, labels, camera/CRS or layouts.
 No desktop install or conversion fidelity is claimed.
+
+
+Completeness guard: a preview is now marked partial if any embedded APRX was
+unsupported, and reports total/readable/unsupported project counts separately.
+Current code head `3fed1aaad03ef8743b5fbce3c0030307f27ff11c` is awaiting exact-head
+Windows/Linux/macOS CI and Windows artifact inspection.
