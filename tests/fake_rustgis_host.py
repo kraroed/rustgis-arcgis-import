@@ -38,6 +38,8 @@ class FakeRustGisHost:
             raise ValueError("The active map must exist.")
         self.tables: list[dict[str, Any]] = []
         self.saved_maps: dict[str, FakeMap] = {}
+        # External to the project snapshot, like temporary files and ownership markers.
+        self.temp_runs: dict[str, dict[str, Any]] = {}
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self._next_layer_id = 1
         self._next_group_id = 1

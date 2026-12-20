@@ -6,11 +6,69 @@ adapter and cannot send commands to a real RustGIS process.
 from __future__ import annotations
 
 from copy import deepcopy
+import re
+import time
 from typing import Any
 
 
 class TransactionFailure(RuntimeError):
     pass
+
+
+_TEMP_OWNER = "kraroed.rustgis-arcgis-import"
+_RUN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+_TEMP_FILE_RE = re.compile(r"^transaction-[0-9]{1,4}\\.rgismap$")
+
+
+def recover_stale_temp_runs(
+    host: Any,
+    *,
+    temp_root: str = "/fake-temp",
+    now_epoch: float | None = None,
+    stale_after_seconds: int = 24 * 60 * 60,
+) -> list[dict[str, str]]:
+    """Remove only old, manifest-owned files in the exact importer temp namespace.
+
+    This is a test-only policy model. A real implementation must additionally use
+    canonical filesystem paths, lstat/no-follow checks, exclusive marker creation,
+    and reject symlinks/reparse points before deleting anything.
+    """
+    now = time.time() if now_epoch is None else now_epoch
+    namespace = f"{temp_root.rstrip('/')}/rustgis-arcgis-import"
+    results: list[dict[str, str]] = []
+    for directory, manifest in list(getattr(host, "temp_runs", {}).items()):
+        if not isinstance(directory, str) or not isinstance(manifest, dict):
+            continue
+        run_id = manifest.get("run_id")
+        if manifest.get("owner") != _TEMP_OWNER or not isinstance(run_id, str) or not _RUN_ID_RE.fullmatch(run_id):
+            continue
+        expected_directory = f"{namespace}/{run_id}"
+        if directory != expected_directory:
+            continue
+        created_at = manifest.get("created_at")
+        if not isinstance(created_at, (int, float)) or now - created_at < stale_after_seconds:
+            continue
+        files = manifest.get("files")
+        if not isinstance(files, list) or not all(isinstance(path, str) for path in files):
+            results.append({"run_id": run_id, "state": "refused_malformed_manifest"})
+            continue
+        expected_files = {
+            f"{expected_directory}/{name}"
+            for name in (f"transaction-{i}.rgismap" for i in range(10000))
+        }
+        if any(path not in expected_files for path in files) or len(files) != len(set(files)):
+            results.append({"run_id": run_id, "state": "refused_unsafe_file_inventory"})
+            continue
+        # Fail closed if the fake filesystem contains an unlisted file in this run.
+        actual_files = {path for path in host.saved_maps if path.startswith(expected_directory + "/")}
+        if actual_files != set(files):
+            results.append({"run_id": run_id, "state": "refused_inventory_mismatch"})
+            continue
+        for path in files:
+            host.saved_maps.pop(path, None)
+        host.temp_runs.pop(directory, None)
+        results.append({"run_id": run_id, "state": "recovered"})
+    return results
 
 
 def _map_inventory(host: Any) -> dict[str, Any]:
@@ -50,9 +108,15 @@ def _casefold_set(values: list[str]) -> set[str]:
 class FakeHostTransactionRunner:
     """Execute a validated schedule only against the injected test fake host."""
 
-    def __init__(self, host: Any, temp_root: str = "/fake-temp"):
+    def __init__(self, host: Any, temp_root: str = "/fake-temp", run_id: str = "run-0001"):
+        if not isinstance(run_id, str) or not _RUN_ID_RE.fullmatch(run_id):
+            raise ValueError("run_id must be a short lowercase alphanumeric/hyphen token.")
         self.host = host
         self.temp_root = temp_root.rstrip("/") or "/fake-temp"
+        self.run_id = run_id
+        self.run_directory = f"{self.temp_root}/rustgis-arcgis-import/{run_id}"
+        self.manifest_path = self.run_directory
+        self.temp_recovery = recover_stale_temp_runs(host, temp_root=self.temp_root)
 
     def _cleanup_staging(self, name: str, original_names: list[str]) -> str:
         current = _map_inventory(self.host)["maps"]
@@ -91,6 +155,12 @@ class FakeHostTransactionRunner:
             raise ValueError("The schedule transaction/operation inventory is malformed.")
 
         original = _snapshot_all_maps(self.host)
+        self.host.temp_runs[self.manifest_path] = {
+            "owner": _TEMP_OWNER,
+            "run_id": self.run_id,
+            "created_at": time.time(),
+            "files": [],
+        }
         results: list[dict[str, Any]] = []
         committed_names: list[str] = []
 
@@ -107,7 +177,7 @@ class FakeHostTransactionRunner:
 
             before_names = _map_inventory(self.host)["maps"]
             staging_name: str | None = None
-            saved_path = f"{self.temp_root}/transaction-{index}.rgismap"
+            saved_path = f"{self.run_directory}/transaction-{index}.rgismap"
             layer_ids: dict[str, int] = {}
             group_ids: dict[str, int] = {}
             state = "staging"
@@ -194,6 +264,9 @@ class FakeHostTransactionRunner:
                 if len(staged_info.get("layers", [])) != expected_layers or len(staged_info.get("groups", [])) != expected_groups:
                     raise TransactionFailure("Staging inventory does not match transaction-owned IDs.")
 
+                # Record the exact intended file before writing so a process kill
+                # cannot leave an untracked file outside the recovery manifest.
+                self.host.temp_runs[self.manifest_path]["files"].append(saved_path)
                 self.host.call("map.save", {"path": saved_path, "map": staging_name})
                 cleanup_attempted = True
                 cleanup = self._cleanup_staging(staging_name, before_names)
@@ -283,6 +356,9 @@ class FakeHostTransactionRunner:
                 else:
                     try:
                         removed = self.host.saved_maps.pop(saved_path, None)
+                        manifest = self.host.temp_runs.get(self.manifest_path)
+                        if manifest is not None and saved_path in manifest.get("files", []):
+                            manifest["files"].remove(saved_path)
                         temporary_cleanup = "removed" if removed is not None else "already_absent"
                     except Exception as cleanup_exc:
                         temporary_cleanup = f"failed: {cleanup_exc}"
@@ -329,4 +405,6 @@ class FakeHostTransactionRunner:
             "committed_maps": committed_names,
             "transactions": results,
             "temp_saved_maps_remaining": sorted(self.host.saved_maps),
+            "stale_temp_recovery": self.temp_recovery,
+            "temp_run_manifest_remaining": self.manifest_path in self.host.temp_runs,
         }

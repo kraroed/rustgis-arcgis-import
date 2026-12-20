@@ -1,6 +1,6 @@
 import unittest
 
-from aprx_transaction_runner import FakeHostTransactionRunner
+from aprx_transaction_runner import FakeHostTransactionRunner, recover_stale_temp_runs
 from fake_rustgis_host import FakeRustGisHost, HostCommandError, ProcessTermination
 
 
@@ -287,6 +287,68 @@ class AprxTransactionRunnerTests(unittest.TestCase):
         self.assertEqual(host.call("info.project")["maps"], ["Existing"])
         self.assertEqual(len(outcome["temporary_files_remaining"]), 1)
         self.assertTrue(outcome["temporary_files_remaining"][0].endswith("transaction-1.rgismap"))
+
+
+    def test_stale_temp_recovery_removes_only_old_manifest_owned_files(self):
+        host = FakeRustGisHost(("Existing",), active_map="Existing")
+        namespace = "/fake-temp/rustgis-arcgis-import"
+        old_dir = f"{namespace}/old-run"
+        old_file = f"{old_dir}/transaction-0.rgismap"
+        fresh_dir = f"{namespace}/fresh-run"
+        fresh_file = f"{fresh_dir}/transaction-0.rgismap"
+        foreign_dir = f"{namespace}/foreign-run"
+        foreign_file = f"{foreign_dir}/transaction-0.rgismap"
+        host.saved_maps.update({
+            old_file: FakeMap("Old temporary"),
+            fresh_file: FakeMap("Fresh temporary"),
+            foreign_file: FakeMap("Foreign temporary"),
+        })
+        host.temp_runs.update({
+            old_dir: {"owner": "kraroed.rustgis-arcgis-import", "run_id": "old-run", "created_at": 1, "files": [old_file]},
+            fresh_dir: {"owner": "kraroed.rustgis-arcgis-import", "run_id": "fresh-run", "created_at": 99_500, "files": [fresh_file]},
+            foreign_dir: {"owner": "another-plugin", "run_id": "foreign-run", "created_at": 1, "files": [foreign_file]},
+        })
+        result = recover_stale_temp_runs(host, now_epoch=100_000, stale_after_seconds=86_400)
+        self.assertEqual(result, [{"run_id": "old-run", "state": "recovered"}])
+        self.assertNotIn(old_file, host.saved_maps)
+        self.assertIn(fresh_file, host.saved_maps)
+        self.assertIn(foreign_file, host.saved_maps)
+        self.assertIn(fresh_dir, host.temp_runs)
+        self.assertIn(foreign_dir, host.temp_runs)
+        self.assertEqual(host.call("info.project")["maps"], ["Existing"])
+
+    def test_stale_temp_recovery_refuses_unlisted_or_escaping_files(self):
+        host = FakeRustGisHost(("Existing",), active_map="Existing")
+        directory = "/fake-temp/rustgis-arcgis-import/unsafe-run"
+        listed = f"{directory}/transaction-0.rgismap"
+        escaped = "/fake-temp/other-plugin/important.rgismap"
+        host.saved_maps.update({listed: FakeMap("Listed"), escaped: FakeMap("Foreign")})
+        host.temp_runs[directory] = {
+            "owner": "kraroed.rustgis-arcgis-import",
+            "run_id": "unsafe-run",
+            "created_at": 1,
+            "files": [listed, escaped],
+        }
+        result = recover_stale_temp_runs(host, now_epoch=100_000, stale_after_seconds=86_400)
+        self.assertEqual(result, [{"run_id": "unsafe-run", "state": "refused_unsafe_file_inventory"}])
+        self.assertIn(listed, host.saved_maps)
+        self.assertIn(escaped, host.saved_maps)
+        self.assertIn(directory, host.temp_runs)
+
+    def test_next_runner_recovers_stale_temp_after_prior_process_termination(self):
+        host = FakeRustGisHost(("Existing",), active_map="Existing")
+        host.inject_process_termination("map.import", occurrence=1, when="after")
+        with self.assertRaises(ProcessTermination):
+            FakeHostTransactionRunner(host, run_id="crashed-run").run(one_map_schedule())
+        self.assertEqual(len(host.saved_maps), 1)
+        self.assertEqual(len(host.temp_runs), 1)
+        manifest = next(iter(host.temp_runs.values()))
+        manifest["created_at"] = 1
+        host.process_terminated = False  # represents a fresh subsequent plugin process
+        outcome = FakeHostTransactionRunner(host, run_id="recovery-run").run(one_map_schedule())
+        self.assertEqual(outcome["stale_temp_recovery"], [{"run_id": "crashed-run", "state": "recovered"}])
+        self.assertFalse(any(path.startswith("/fake-temp/rustgis-arcgis-import/crashed-run/") for path in host.saved_maps))
+        self.assertEqual(outcome["transactions"][0]["state"], "committed")
 
 
 if __name__ == "__main__":
