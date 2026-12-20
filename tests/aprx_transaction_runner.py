@@ -156,6 +156,35 @@ def _host_call(
     return host.call(command, params)
 
 
+def _records_by_id(records: Any, label: str) -> dict[Any, dict[str, Any]]:
+    if not isinstance(records, list):
+        raise TransactionFailure(f"Host returned a malformed {label} inventory.")
+    result: dict[Any, dict[str, Any]] = {}
+    for record in records:
+        if not isinstance(record, dict):
+            raise TransactionFailure(f"Host returned a malformed {label} record.")
+        identity = record.get("id")
+        if isinstance(identity, bool) or not isinstance(identity, (int, str)) or identity == "":
+            raise TransactionFailure(f"Host returned a {label} record without a stable ID.")
+        if identity in result:
+            raise TransactionFailure(f"Host returned duplicate {label} IDs.")
+        result[identity] = deepcopy(record)
+    return result
+
+
+def _table_inventory_changes(
+    original: dict[Any, dict[str, Any]], current: dict[Any, dict[str, Any]]
+) -> tuple[list[Any], list[Any], list[Any]]:
+    original_ids, current_ids = set(original), set(current)
+    added = sorted(current_ids - original_ids, key=str)
+    removed = sorted(original_ids - current_ids, key=str)
+    changed = sorted(
+        (identity for identity in original_ids & current_ids if original[identity] != current[identity]),
+        key=str,
+    )
+    return added, removed, changed
+
+
 def _map_inventory(host: Any, *, cleanup: bool = False) -> dict[str, Any]:
     info = _host_call(host, "info.project", cleanup=cleanup)
     names = info.get("maps")
@@ -164,11 +193,17 @@ def _map_inventory(host: Any, *, cleanup: bool = False) -> dict[str, Any]:
         raise TransactionFailure("Host returned a malformed map inventory.")
     if not isinstance(active, str) or active not in names:
         raise TransactionFailure("Host returned an invalid active-map identity.")
-    return {"maps": list(names), "active": active}
+    return {
+        "maps": list(names),
+        "active": active,
+        "layers": _records_by_id(info.get("layers", []), "layer"),
+        "groups": _records_by_id(info.get("groups", []), "group"),
+        "tables": _records_by_id(info.get("tables", []), "table"),
+    }
 
 
 def _snapshot_all_maps(host: Any) -> dict[str, Any]:
-    """Collect per-map layers/groups because info.project scopes them to active map."""
+    """Collect per-map layers/groups and project-global tables from info.project."""
     before = _map_inventory(host)
     inventories: dict[str, Any] = {}
     try:
@@ -178,12 +213,17 @@ def _snapshot_all_maps(host: Any) -> dict[str, Any]:
             if info.get("activeMap") != name:
                 raise TransactionFailure("Host did not activate the requested map.")
             inventories[name] = {
-                "layers": deepcopy(info.get("layers", [])),
-                "groups": deepcopy(info.get("groups", [])),
+                "layers": _records_by_id(info.get("layers", []), "layer"),
+                "groups": _records_by_id(info.get("groups", []), "group"),
             }
     finally:
         _host_call(host, "map.activate", {"name": before["active"]}, cleanup=True)
-    return {"maps": before["maps"], "active": before["active"], "inventories": inventories}
+    return {
+        "maps": before["maps"],
+        "active": before["active"],
+        "inventories": inventories,
+        "tables": before["tables"],
+    }
 
 
 def _casefold_set(values: list[str]) -> set[str]:
