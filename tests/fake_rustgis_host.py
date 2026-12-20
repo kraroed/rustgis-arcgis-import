@@ -179,7 +179,8 @@ class FakeRustGisHost:
             active = self._active()
             name = str(params.get("name") or params.get("layer") or "Layer")
             layer_id = self._next_resource_id(active)
-            active.layers.append({"id": layer_id, "name": name, "path": params.get("path"), "dataset": params.get("layer")})
+            # RustGIS Map::add_dataset inserts each new layer on top.
+            active.layers.insert(0, {"id": layer_id, "name": name, "path": params.get("path"), "dataset": params.get("layer")})
             return {"layer": layer_id, "layers": [layer_id], "features": 0, "streamed": False}
 
         if command == "group.add":
