@@ -250,18 +250,18 @@ class FakeHostTransactionRunner:
 
         budget_estimate = None
         if budget_calibration is not None:
-            self.host = _DeadlineHost(
-                self._raw_host,
-                budget_calibration,
-                source_bytes_by_node or {},
-                clock=self.clock,
-            )
             if source_bytes_by_node is not None and (source_plan is not None or package_files is not None):
                 raise ValueError("Supply explicit source sizes or a plan plus package inventory, not both.")
             if (source_plan is None) != (package_files is None):
                 raise ValueError("A source plan and package file inventory must be supplied together.")
             if source_plan is not None and package_files is not None:
                 source_bytes_by_node = workspace_upper_bounds_by_node(source_plan, package_files)
+            self.host = _DeadlineHost(
+                self._raw_host,
+                budget_calibration,
+                source_bytes_by_node or {},
+                clock=self.clock,
+            )
 
             # Read only the map count first. An over-budget plan must be refused
             # before map.activate, map.new, or any other project-state mutation.
@@ -392,7 +392,7 @@ class FakeHostTransactionRunner:
                 self.host.temp_runs[self.manifest_path]["files"].append(saved_path)
                 _host_call(self.host, "map.save", {"path": saved_path, "map": staging_name})
                 cleanup_attempted = True
-                cleanup = self._cleanup_staging(staging_name, before_names, cleanup_mode=True)
+                cleanup = self._cleanup_staging(staging_name, before_names)
                 if cleanup not in {"removed", "removed_after_error"}:
                     raise TransactionFailure(f"Staging map cleanup did not complete: {cleanup}")
                 state = "staged_saved"
@@ -442,7 +442,7 @@ class FakeHostTransactionRunner:
                         else:
                             try:
                                 cleanup_attempted = True
-                                cleanup = self._cleanup_staging(staging_name, before_names)
+                                cleanup = self._cleanup_staging(staging_name, before_names, cleanup_mode=True)
                                 state = "rolled_back" if cleanup in {"removed", "already_absent", "removed_after_error"} else "rollback_failed"
                             except Exception as cleanup_exc:
                                 cleanup = "failed"
@@ -465,7 +465,7 @@ class FakeHostTransactionRunner:
                     # A command may have mutated before its response was lost. A map
                     # inventory diff is diagnostic only; without the returned exact
                     # identity it is not safe to guess a cleanup target.
-                    now = _map_inventory(self.host)["maps"]
+                    now = _map_inventory(self.host, cleanup=True)["maps"]
                     diff = [name for name in now if name not in before_names]
                     if diff:
                         state = "recovery_required"
