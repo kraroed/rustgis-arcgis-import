@@ -444,3 +444,27 @@ Source references:
 - [RustGIS v0.11.0 info.project layer/group inventory](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/cmd/project.rs#L1420-L1532)
 
 This remains source-level and fake-host work; no live RustGIS Desktop outline acceptance is established.
+
+
+## Shared map-item identity and mixed-outline fake-host requirements — 2026-12-20
+
+The v0.11.0 source audit confirms that RustGIS uses one map-wide numeric ID namespace for layers, service groups, and layer groups. `Map::next_id` checks all three collections; both `Map::add_group` and dataset/layer creation use this allocator. The current test fake has separate layer and group counters and must be corrected before its group-anchor behavior can be trusted.
+
+The native `group.setParent` handler resolves a numeric `before` argument as a layer first, then as a group. A group anchor is converted to the first descendant layer in drawing order. Shared IDs prevent a group ID from colliding with a layer ID and being misread as a layer anchor.
+
+Implementation requirements for the next test-only milestone:
+- Replace the fake host's separate counters with a single item-ID allocator.
+- Port `Map::outline` and its group/layer parent-chain behavior from ordered `info.project` inventories.
+- Model `Map::place_group` for non-empty groups by moving the descendant layer block, and for empty groups by changing parentage and placing the group at the end of its outline level.
+- Resolve group `before` anchors to the first descendant layer and reject anchors to empty groups.
+- Derive the expected mixed tree from schedule parent relationships and `order_path`, then compare it against the reconstructed host outline both before save and after import.
+- Harden read-only plan generation so empty groups form a suffix of each sibling level. An empty group cannot appear before a later layer-backed sibling; a non-empty group immediately before an all-empty suffix must not attempt to use an empty group as an anchor.
+
+Source references:
+- [RustGIS v0.11.0 shared map ID allocator](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/map/src/lib.rs#L3094-L3108)
+- [RustGIS v0.11.0 group ID allocation](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/map/src/lib.rs#L3136-L3151)
+- [RustGIS v0.11.0 group before-anchor resolution](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/cmd/group.rs#L196-L205)
+- [RustGIS v0.11.0 mixed outline algorithm](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/map/src/lib.rs#L3277-L3312)
+- [RustGIS v0.11.0 group placement algorithm](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/map/src/lib.rs#L3563-L3611)
+
+This is a test-only contract/design milestone. It does not authorize production host mutation or change the files-only manifest.
