@@ -133,3 +133,8 @@ The schedule builder validates supplied map transaction metadata against the sta
 ### Per-map command-range invariant
 
 Before returning a schedule, the pure builder checks that map operation ranges are contiguous, bounded, and cover all operations exactly once. Each operation in a range must carry the owning map key and be one of the planned supported commands. Project-global/deferred resources must remain outside those ranges. A violation blocks schedule construction. Tests cover contiguous ranges and deferred standalone tables remaining outside command operations. This is a schedule-integrity guard, not a runtime transaction implementation.
+
+
+## Standalone-table fixture contract — 2026-12-20
+
+Every resolved standalone-table entry in a ready-map scheduler fixture must use the explicit `defer_table_import` action and `native_table_add_semantics_not_verified` reason. A legacy `add_table` action is unsupported and must be rejected; do not relax the scheduler to accommodate stale fixtures. The exact-head run [50556859280](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50556859280) found one remaining stale declaration in the second map of the regression fixture. Commit `5455cb64657b330a5e513b04b42a00d4b6932108` corrects it. Fresh exact-head cross-platform CI is pending; this remains a pure schedule contract with execution disabled.
