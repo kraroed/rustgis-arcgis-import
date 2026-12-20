@@ -154,3 +154,67 @@ class ExecutionDeadline:
                 f"Refusing to start {command}: {remaining:.2f}s remain, "
                 f"but {required:.2f}s is required including cleanup reserve."
             )
+
+def workspace_upper_bounds_by_node(plan: dict[str, Any], package_files: list[dict[str, Any]]) -> dict[str, int]:
+    """Assign each selected layer its whole FileGDB workspace byte upper bound.
+
+    Package inventory sizes are workspace-level evidence, not per-dataset sizes.
+    Reusing the complete workspace total for each selected layer is intentionally
+    conservative and can overestimate when multiple layers share a workspace.
+    """
+    if not isinstance(plan, dict) or not isinstance(plan.get("maps"), list):
+        raise ExecutionBudgetError("A valid APRX import plan is required for workspace size estimates.")
+    if not isinstance(package_files, list):
+        raise ExecutionBudgetError("The extracted package file inventory is required.")
+
+    inventory: dict[str, int] = {}
+    for entry in package_files:
+        if not isinstance(entry, dict):
+            raise ExecutionBudgetError("The package file inventory contains a malformed entry.")
+        raw_path = entry.get("path")
+        if not isinstance(raw_path, str) or not raw_path:
+            raise ExecutionBudgetError("A package inventory entry has no relative path.")
+        path = raw_path.replace("\\", "/")
+        parts = path.split("/")
+        if path.startswith("/") or any(part in ("", ".", "..") for part in parts) or ":" in parts[0]:
+            raise ExecutionBudgetError("The package inventory contains an unsafe relative path.")
+        size = entry.get("size_bytes")
+        if isinstance(size, bool) or not isinstance(size, int) or size < 0:
+            raise ExecutionBudgetError("Package inventory sizes must be non-negative integer bytes.")
+        key = path.casefold()
+        if key in inventory:
+            raise ExecutionBudgetError("The package inventory contains duplicate or case-colliding paths.")
+        inventory[key] = size
+
+    result: dict[str, int] = {}
+    for map_entry in plan["maps"]:
+        if not isinstance(map_entry, dict) or not isinstance(map_entry.get("layers"), list):
+            raise ExecutionBudgetError("The APRX plan contains a malformed map/layer inventory.")
+        for layer in map_entry["layers"]:
+            if not isinstance(layer, dict):
+                raise ExecutionBudgetError("The APRX plan contains a malformed layer entry.")
+            if layer.get("action") != "add_layer":
+                continue
+            source = layer.get("source")
+            if not isinstance(source, dict) or source.get("status") != "matched":
+                raise ExecutionBudgetError("Only verified FileGDB layers can receive workspace size estimates.")
+            workspace = layer.get("workspace") or source.get("workspace")
+            if not isinstance(workspace, str) or not workspace:
+                raise ExecutionBudgetError("A selected layer has no matched workspace path.")
+            workspace = workspace.replace("\\", "/")
+            parts = workspace.split("/")
+            if workspace.startswith("/") or any(part in ("", ".", "..") for part in parts) or not workspace.casefold().endswith(".gdb"):
+                raise ExecutionBudgetError("A selected layer has an unsafe or non-FileGDB workspace path.")
+            node_key = layer.get("node_key")
+            if not isinstance(node_key, str) or not node_key:
+                raise ExecutionBudgetError("A selected layer has no stable node key.")
+            prefix = workspace.casefold().rstrip("/") + "/"
+            members = [size for path, size in inventory.items() if path.startswith(prefix)]
+            if not members:
+                raise ExecutionBudgetError("The package inventory has no files for a selected FileGDB workspace.")
+            upper_bound = sum(members)
+            previous = result.get(node_key)
+            if previous is not None and previous != upper_bound:
+                raise ExecutionBudgetError("A stable layer key resolves to conflicting workspace size bounds.")
+            result[node_key] = upper_bound
+    return result
