@@ -355,6 +355,12 @@ This accepts the test-only deadline and workspace-bound model, not a live host a
 
 The published host inventory contract exposes project-level tables separately from the active map's layer/group inventory. Therefore, every future `layer.addData` operation must compare both the active-map layer/group state and the project-global table state before and after the call.
 
-The fake-host transaction model now records added, removed, and changed table IDs as separate categories. If a table side effect occurs, staging-map removal is only a partial compensation: the transaction must be reported as `recovery_required` with `manual_review_required` status, even when the staging map itself was successfully removed. The importer must not guess at deleting or restoring a project-global table. An exact native API, ownership guarantee, and rollback contract must be established before automated repair is designed.
+RustGIS v0.11.0 provides the exact native primitives needed for a narrow cleanup path:
 
-This is test-only evidence. The fake host proves the runner's reporting behavior under simulated table side effects; it does not establish that the published RustGIS host actually produces those effects during `layer.addData`, nor does it implement live recovery. No runtime mutation or manifest permission change is authorized by this model.
+- `info.project` lists standalone tables with stable numeric IDs.
+- `table.remove {"table": id}` removes a standalone table by ID; its legacy positional parameter is refused. The engine test verifies that removal is one undo step, leaves map layers unchanged, and undo restores the table. Table IDs are not reused.
+- `table.remove` is a mutating command: `CommandSpec::new` defaults to `mutates: true`, and policy adds the `Edits` effect. A plugin therefore needs the `edit` permission. The enclosing plugin command takes one guarded project snapshot; nested RustGIS commands share that transaction.
+
+The fake-host transaction model now removes at most one newly added table when its ID is absent from the baseline and present in the post-add inventory. It then verifies that the entire table inventory exactly matches the baseline. A lost removal response is accepted only when the post-call inventory proves the table is gone. Multiple added tables, removed/changed pre-existing tables, or unverifiable inventories remain `recovery_required`; no guessed repair is attempted.
+
+This is test-only evidence. It does not establish that the published RustGIS host actually produces table side effects during `layer.addData`, nor does it implement live recovery. The importer manifest remains `files`-only; no runtime mutation or permission change is authorized. The eventual live workflow requires explicit approval for `edit` permission and disposable-project desktop acceptance.
