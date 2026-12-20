@@ -378,3 +378,10 @@ The design records this boundary and recommends the integrated package-level und
 The selected design is one integrated plugin command and one package-level RustGIS undo step. Per-map staging is a logical compensation boundary: a handled later-map failure is reported while earlier completed maps are retained; fatal process failure rolls back the entire invocation. The user approved this architecture on 2026-12-19. Independent per-map durability and a session/multi-command workflow are out of scope.
 
 The fake-host runner now includes a test-only stale temporary-file ownership/recovery model. This is not a production filesystem implementation; real canonical-path, symlink/reparse-point, race, and file-permission safety must be implemented and reviewed before runtime mutation. The current manifest remains files-only.
+
+
+## Stale temporary recovery CI
+
+Exact PR #5 code head c56fcc46ae46080b69382040245210494dd1a068 passed Windows/macOS/Linux CI in [run 50562152880](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50562152880). The 27 lifecycle test methods are included in the 92-test unified suite, which passed on all three platforms; one private fixture test was skipped per platform. The three platform artifacts passed ZIP, manifest, path-safety, binary-format, and cross-platform non-binary-content validation. Details and SHA-256 hashes are in PROTOTYPE_STATUS.md.
+
+This is still test-only simulation. No filesystem recovery implementation, edit permission, live host mutation, or desktop reconstruction has been approved or enabled.

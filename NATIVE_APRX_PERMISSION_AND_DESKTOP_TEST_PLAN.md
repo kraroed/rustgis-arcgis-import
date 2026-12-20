@@ -133,3 +133,12 @@ The recommended architecture is one integrated mutating plugin command with per-
 The test-only lifecycle runner now models unique plugin-owned run directories and a manifest listing exact temporary map files. On a later invocation, it may remove only stale (24-hour threshold in the test model) files whose owner, run ID, namespace, strict filename inventory, and actual file inventory all match. Fresh runs, foreign owners, escaping paths, and unlisted files are preserved. Normal completion removes the exact temporary file and empty run marker; simulated process termination leaves the marker for later recovery.
 
 This is not yet a production filesystem implementation. Before enabling host mutation, implement exclusive marker creation, canonical containment, no-follow/lstat checks for symlinks and reparse points, race-safe inventory validation, strict file deletion, and fail-closed recovery using the published RustGIS file/temp APIs. Never recursively delete a run directory or any unrecognized file.
+
+
+## 8. Exact-head CI and artifact check — 2026-12-19
+
+The stale-temp policy model and three recovery tests passed exact-head Windows/macOS/Linux CI at importer head c56fcc46ae46080b69382040245210494dd1a068, [run 50562152880](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50562152880). The 27 lifecycle tests are part of the 92-test unified suite, passed on all platforms. One private fixture test was skipped per platform because the Actions token was unavailable.
+
+All three .rgplugin artifacts passed outer/inner ZIP integrity, manifest, safe-path, unique-entry, and cross-platform non-binary-content checks. Binaries were PE32+ x86-64, Mach-O arm64, and ELF64 x86-64. Manifests remain files-only, process ABI 1, version 0.1.0, minimum RustGIS 0.11.0. Artifact hashes are recorded in PROTOTYPE_STATUS.md.
+
+The test-only stale recovery simulation is not real filesystem validation. The production filesystem recovery/security review, edit permission approval, not-sandboxed install-prompt approval, and disposable-project desktop approval remain outstanding. No runtime mutation is enabled.

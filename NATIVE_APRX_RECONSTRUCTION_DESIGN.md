@@ -256,4 +256,23 @@ Required production policy before enabling host mutation:
 
 The fake-host recovery helper is a policy simulation, not a real filesystem implementation. It validates exact namespace/owner/run-ID/file-list shape and tests old versus fresh and foreign/unsafe records. It cannot validate Windows reparse points, POSIX symlinks, races, canonical path handling, filesystem permissions, or actual RustGIS temp-directory APIs. Those require a separate implementation and security review before mutation is enabled.
 
-The new stale-temp tests and transaction runner changes are pending exact-head CI at importer commit 430407272a96ababadf852292966591847394d57. No test result is claimed here.
+Exact-head CI and artifact verification for the stale-temp tests passed at importer commit c56fcc46ae46080b69382040245210494dd1a068, [run 50562152880](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50562152880). The 27 lifecycle test methods are included in the 92-test unified suite, which passed on Windows, macOS, and Linux with one private fixture test skipped per platform. The test-only model does not validate real filesystem protections or desktop behavior.
+
+
+## Exact-head stale temporary recovery CI and artifact verification — 2026-12-19
+
+The final corrected importer code head is c56fcc46ae46080b69382040245210494dd1a068. Exact-head [GitHub Actions run 50562152880](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50562152880) passed on Windows, macOS, and Linux.
+
+- The APRX transaction lifecycle test module now contains 27 test methods, all included in the unified suite.
+- The unified plugin suite ran 92 tests per platform and passed. One private PPKX fixture test was skipped on each platform because the Actions fixture token was unavailable; this is not a pass for that fixture.
+- The separate helper/binary protocol suite ran 13 tests on each platform. Linux and macOS skipped 2 platform-specific tests; Windows skipped 5.
+- The first run on the same code before the test-import correction failed only because the new tests referenced FakeMap without importing it. The import was added in c56fcc46; the final exact-head run passed.
+
+All three exact-head artifacts were downloaded and inspected:
+- Windows artifact 17339916171: outer SHA-256 683c4de5e2066de2268068af87b342757d318899338974ce44ac6339d41ea8f1; inner .rgplugin SHA-256 4167fc50d4a224b96a3b42a2dc4c205081da5b8170e0fe067d0e7de71d62d45f.
+- macOS artifact 17339199480: outer SHA-256 3ec35afab1bc8335a307885d9256d2643d7913fcb351604418b612966c1b58f9; inner .rgplugin SHA-256 42a82509bfb3932ded8542175dc46f7ab8d2f51941e26819d124cc2d77392d83.
+- Linux artifact 17338884436: outer SHA-256 407e11deb3e7a960fa29898103a15b8926440fc6814d116c9fd55484dd415c9a; inner .rgplugin SHA-256 1016ebac5d9e9f3a368febc34973242f331ce936e777e12b2a71ec0dc352fea2.
+
+Each outer ZIP and inner plugin archive passed CRC/integrity checks. Each plugin archive has 20 unique entries, no absolute/traversal paths, and no symlinks. The 18 non-binary files match across platforms after newline normalization. The two binaries per platform are PE32+ x86-64 (Windows), Mach-O arm64 (macOS), and ELF64 x86-64 (Linux). All manifests agree: plugin ID arcgis-import, version 0.1.0, process runtime, ABI 1, minRustgisVersion 0.11.0, and files-only permission. This validates package integrity and cross-platform consistency, not runtime import or desktop behavior.
+
+The fake-host stale-temp recovery model remains test-only. It does not validate real filesystem canonicalization, symlink/reparse-point defenses, race resistance, or actual process-plugin file cleanup. No edit permission or host mutation has been enabled.
