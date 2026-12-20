@@ -145,14 +145,41 @@ class ExecutionDeadline:
             raise ExecutionBudgetError("Cleanup reserve must be shorter than the deadline.")
         self.clock = clock
         self.deadline_at = clock() + self.deadline_seconds
+        self._cleanup_remaining_seconds = self.cleanup_reserve_seconds
 
-    def require_time_for(self, command: str, upper_bound_seconds: float) -> None:
-        required = _number(upper_bound_seconds, "upper_bound_seconds") + self.cleanup_reserve_seconds
-        remaining = self.deadline_at - self.clock()
+    @property
+    def remaining_seconds(self) -> float:
+        return max(0.0, self.deadline_at - self.clock())
+
+    @property
+    def cleanup_remaining_seconds(self) -> float:
+        return self._cleanup_remaining_seconds
+
+    def require_time_for(
+        self, command: str, upper_bound_seconds: float, *, cleanup: bool = False
+    ) -> None:
+        upper_bound = _number(upper_bound_seconds, "upper_bound_seconds")
+        remaining = self.remaining_seconds
+        if cleanup:
+            if self._cleanup_remaining_seconds < upper_bound:
+                raise ExecutionBudgetError(
+                    f"Refusing cleanup command {command}: only "
+                    f"{self._cleanup_remaining_seconds:.2f}s of cleanup reserve remains, "
+                    f"but {upper_bound:.2f}s is required."
+                )
+            if remaining < upper_bound:
+                raise ExecutionBudgetError(
+                    f"Refusing cleanup command {command}: only {remaining:.2f}s remain, "
+                    f"but {upper_bound:.2f}s is required."
+                )
+            self._cleanup_remaining_seconds -= upper_bound
+            return
+
+        required = upper_bound + self._cleanup_remaining_seconds
         if remaining < required:
             raise ExecutionBudgetError(
                 f"Refusing to start {command}: {remaining:.2f}s remain, "
-                f"but {required:.2f}s is required including cleanup reserve."
+                f"but {required:.2f}s is required including the remaining cleanup reserve."
             )
 
 def workspace_upper_bounds_by_node(plan: dict[str, Any], package_files: list[dict[str, Any]]) -> dict[str, int]:
