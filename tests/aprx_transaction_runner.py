@@ -186,11 +186,11 @@ def _table_inventory_changes(
 
 
 def _expected_group_structure(
-    schedule: dict[str, Any], group_ids: dict[str, int], layer_ids: dict[str, int]
+    operations: list[dict[str, Any]], group_ids: dict[str, int], layer_ids: dict[str, int]
 ) -> dict[int, dict[str, Any]]:
-    """Derive direct layer membership and parent IDs from the executed schedule."""
+    """Derive direct layer membership and parent IDs from one map transaction."""
     expected: dict[int, dict[str, Any]] = {}
-    for operation in schedule.get("operations", []):
+    for operation in operations:
         command = operation.get("command")
         if command == "group.add":
             node_key = operation.get("node_key")
@@ -213,7 +213,7 @@ def _expected_group_structure(
             parent_key = operation.get("parent_node_key")
             if group_key not in group_ids:
                 raise TransactionFailure("Group structure schedule references an unknown group.")
-            if group_key not in {op.get("node_key") for op in schedule.get("operations", []) if op.get("command") == "group.add"}:
+            if group_key not in {op.get("node_key") for op in operations if op.get("command") == "group.add"}:
                 raise TransactionFailure("Group structure schedule references a group that was not added.")
             expected[group_ids[group_key]]["parent"] = group_ids.get(parent_key)
     return expected
@@ -604,7 +604,7 @@ class FakeHostTransactionRunner:
                     raise TransactionFailure("Staging layer ID set does not match transaction-owned IDs.")
                 if set(staged_inventory["groups"]) != expected_group_ids:
                     raise TransactionFailure("Staging group ID set does not match transaction-owned IDs.")
-                expected_group_structure = _expected_group_structure(schedule, group_ids, layer_ids)
+                expected_group_structure = _expected_group_structure(owned_ops, group_ids, layer_ids)
                 group_mismatches = _group_structure_mismatches(
                     staged_inventory["groups"], expected_group_structure
                 )
