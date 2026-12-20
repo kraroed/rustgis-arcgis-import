@@ -379,7 +379,7 @@ class FakeHostTransactionRunner:
             cleanup = "not_required"
             imported_unverified = False
             import_started = False
-            before_import: list[str] | None = None
+            before_import_inventory: dict[str, Any] | None = None
             cleanup_attempted = False
             temporary_cleanup = "not_required"
             unexpected_table_ids: set[Any] = set()
@@ -531,13 +531,24 @@ class FakeHostTransactionRunner:
 
                 if staging_name is None:
                     raise TransactionFailure("The transaction did not create a staging map.")
-                staged_info = _host_call(self.host, "info.project")
-                if staged_info.get("activeMap") != staging_name:
+                staged_inventory = _map_inventory(self.host)
+                if staged_inventory["active"] != staging_name:
                     raise TransactionFailure("Staging map is not active before save.")
-                expected_layers = len(layer_ids)
-                expected_groups = len(group_ids)
-                if len(staged_info.get("layers", [])) != expected_layers or len(staged_info.get("groups", [])) != expected_groups:
-                    raise TransactionFailure("Staging inventory does not match transaction-owned IDs.")
+                expected_layer_ids = set(layer_ids.values())
+                expected_group_ids = set(group_ids.values())
+                if set(staged_inventory["layers"]) != expected_layer_ids:
+                    raise TransactionFailure("Staging layer ID set does not match transaction-owned IDs.")
+                if set(staged_inventory["groups"]) != expected_group_ids:
+                    raise TransactionFailure("Staging group ID set does not match transaction-owned IDs.")
+                if staged_inventory["tables"] != original_tables:
+                    added, removed, changed = _table_inventory_changes(
+                        original_tables, staged_inventory["tables"]
+                    )
+                    unexpected_table_ids.update(added)
+                    removed_table_ids.update(removed)
+                    changed_table_ids.update(changed)
+                    project_global_recovery_required = True
+                    raise TransactionFailure("Staging map changed the project-global standalone-table inventory.")
 
                 # Record the exact intended file before writing so a process kill
                 # cannot leave an untracked file outside the recovery manifest.
@@ -549,12 +560,24 @@ class FakeHostTransactionRunner:
                     raise TransactionFailure(f"Staging map cleanup did not complete: {cleanup}")
                 state = "staged_saved"
 
-                before_import = _map_inventory(self.host)["maps"]
+                before_import_inventory = _map_inventory(self.host)
                 import_started = True
                 imported = _host_call(self.host, "map.import", {"path": saved_path})
                 names = imported.get("maps") if isinstance(imported, dict) else None
-                after_import = _map_inventory(self.host)["maps"]
-                new_names = [name for name in after_import if name not in before_import]
+                after_import_inventory = _map_inventory(self.host)
+                after_import = after_import_inventory["maps"]
+                added_tables, removed_tables, changed_tables = _table_inventory_changes(
+                    original_tables, after_import_inventory["tables"]
+                )
+                unexpected_table_ids.update(added_tables)
+                removed_table_ids.update(removed_tables)
+                changed_table_ids.update(changed_tables)
+                if added_tables or removed_tables or changed_tables:
+                    project_global_recovery_required = True
+                    raise TransactionFailure("map.import changed the project-global standalone-table inventory.")
+                new_names = [
+                    name for name in after_import if name not in before_import_inventory["maps"]
+                ]
                 if not isinstance(names, list) or len(names) != 1 or not isinstance(names[0], str):
                     imported_unverified = bool(new_names)
                     raise TransactionFailure("map.import returned no single exact imported map name.")
@@ -563,13 +586,26 @@ class FakeHostTransactionRunner:
                     imported_unverified = bool(new_names)
                     raise TransactionFailure("Imported map identity does not match the inventory diff.")
                 _host_call(self.host, "map.activate", {"name": imported_name})
-                verified = _host_call(self.host, "info.project")
-                if verified.get("activeMap") != imported_name:
+                verified_inventory = _map_inventory(self.host)
+                if verified_inventory["active"] != imported_name:
                     imported_unverified = True
                     raise TransactionFailure("Imported map could not be activated for verification.")
-                if len(verified.get("layers", [])) != expected_layers or len(verified.get("groups", [])) != expected_groups:
+                if set(verified_inventory["layers"]) != expected_layer_ids:
                     imported_unverified = True
-                    raise TransactionFailure("Imported map layer/group inventory failed verification.")
+                    raise TransactionFailure("Imported map layer ID set failed exact verification.")
+                if set(verified_inventory["groups"]) != expected_group_ids:
+                    imported_unverified = True
+                    raise TransactionFailure("Imported map group ID set failed exact verification.")
+                if verified_inventory["tables"] != original_tables:
+                    added, removed, changed = _table_inventory_changes(
+                        original_tables, verified_inventory["tables"]
+                    )
+                    unexpected_table_ids.update(added)
+                    removed_table_ids.update(removed)
+                    changed_table_ids.update(changed)
+                    project_global_recovery_required = True
+                    imported_unverified = True
+                    raise TransactionFailure("Imported map changed the project-global standalone-table inventory.")
                 state = "committed"
                 committed_names.append(imported_name)
 
@@ -609,31 +645,49 @@ class FakeHostTransactionRunner:
                         project_global_inventory_verified = False
                         project_global_recovery_required = True
                         failure = f"{failure}; project-global inventory verification failed: {inventory_exc}"
-                if imported_name is not None:
-                    imported_unverified = True
-                    state = "imported_unverified"
-                elif import_started and before_import is not None:
-                    now = _map_inventory(self.host, cleanup=True)["maps"]
-                    diff = [name for name in now if name not in before_import]
-                    if diff:
-                        imported_unverified = True
-                        state = "imported_unverified"
-                    elif staging_name is not None:
-                        if staging_name not in now:
-                            cleanup = "already_absent"
-                            state = "rolled_back"
-                        elif cleanup_attempted:
-                            cleanup = "failed"
-                            state = "rollback_failed"
-                        else:
-                            try:
-                                cleanup_attempted = True
-                                cleanup = self._cleanup_staging(staging_name, before_names, cleanup_mode=True)
-                                state = "rolled_back" if cleanup in {"removed", "already_absent", "removed_after_error"} else "rollback_failed"
-                            except Exception as cleanup_exc:
+                if import_started and before_import_inventory is not None:
+                    try:
+                        now_inventory = _map_inventory(self.host, cleanup=True)
+                        now = now_inventory["maps"]
+                        added, removed, changed = _table_inventory_changes(
+                            original_tables, now_inventory["tables"]
+                        )
+                        unexpected_table_ids.update(added)
+                        removed_table_ids.update(removed)
+                        changed_table_ids.update(changed)
+                        if added or removed or changed:
+                            project_global_recovery_required = True
+                        diff = [name for name in now if name not in before_import_inventory["maps"]]
+                        if diff or imported_name is not None:
+                            if imported_name is None and len(diff) == 1:
+                                imported_name = diff[0]
+                            imported_unverified = True
+                            state = "imported_unverified"
+                        elif staging_name is not None:
+                            if staging_name not in now:
+                                cleanup = "already_absent"
+                                state = "rolled_back"
+                            elif cleanup_attempted:
                                 cleanup = "failed"
                                 state = "rollback_failed"
-                                failure = f"{failure}; cleanup failed: {cleanup_exc}"
+                            else:
+                                try:
+                                    cleanup_attempted = True
+                                    cleanup = self._cleanup_staging(staging_name, before_names, cleanup_mode=True)
+                                    state = "rolled_back" if cleanup in {"removed", "already_absent", "removed_after_error"} else "rollback_failed"
+                                except Exception as cleanup_exc:
+                                    cleanup = "failed"
+                                    state = "rollback_failed"
+                                    failure = f"{failure}; cleanup failed: {cleanup_exc}"
+                    except Exception as import_inventory_exc:
+                        project_global_inventory_verified = False
+                        project_global_recovery_required = True
+                        imported_unverified = True
+                        state = "imported_unverified"
+                        failure = f"{failure}; post-import inventory verification failed: {import_inventory_exc}"
+                elif imported_name is not None:
+                    imported_unverified = True
+                    state = "imported_unverified"
                 elif staging_name is not None:
                     try:
                         current_names = _map_inventory(self.host, cleanup=True)["maps"]
