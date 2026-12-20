@@ -1086,3 +1086,15 @@ All outer and inner ZIPs passed integrity checks. Each plugin has 20 unique safe
 The private fixture checkout remains unavailable in CI, so its test is explicitly skipped rather than passed. Separately, the user reported a RustGIS desktop run of **Verify Extracted Project Data** against an extracted PPKX returning `status=verified`, two APRX projects (both readable), and two FileGDB workspaces catalog-read in the first 64-workspace batch. This is a real read-only package/catalog smoke test; it does not test nested group-array direction, project reconstruction, or map conversion.
 
 PR #5 remains draft and unmerged. Runtime execution remains disabled and the manifest remains files-only. Nested `CIMGroupLayer.Layers` direction and full live project-import fidelity remain unverified.
+
+
+## Nested CIM group-order documentation audit — 2026-12-20
+
+A fresh review of Esri's current ArcGIS Pro 3.7 API reference and the Esri CIM specification v3 does not resolve the nested group-array direction:
+
+- `CIMGroupLayer` is described as a "simple ordered collection" of layers: https://doc.esri.com/en/arcgis-pro/latest/sdk/api-reference/topic1991.html
+- The `CIMGroupLayer.Layers` property is described as getting/setting the layer URIs in the group; its type is `string[]`, without a top-first/bottom-first statement: https://doc.esri.com/en/arcgis-pro/latest/sdk/api-reference/topic2001.html
+- Esri's CIM v3 schema describes `CIMGroupLayerDefinition.layers` as the layer URIs in the group, again without an ordering direction: https://github.com/Esri/cim-spec/blob/main/docs/v3/CIMLayer.md#L529-L594
+- By contrast, the `CIMMap` API explicitly states that its ordered list draws each layer on top of its preceding layers: https://pro.arcgis.com/en/pro-app/3.5/sdk/api-reference/topic2824.html
+
+The map-level rule cannot be promoted to a nested-group-array rule without representative serialized PPKX evidence. Keep the current nested-group direction assumption explicitly unverified; do not change the planner based on inference from the word "ordered". The private fixture test remains skipped until `ARCGIS_FIXTURES_TOKEN` is configured.
