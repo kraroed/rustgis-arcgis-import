@@ -1098,3 +1098,20 @@ A fresh review of Esri's current ArcGIS Pro 3.7 API reference and the Esri CIM s
 - By contrast, the `CIMMap` API explicitly states that its ordered list draws each layer on top of its preceding layers: https://pro.arcgis.com/en/pro-app/3.5/sdk/api-reference/topic2824.html
 
 The map-level rule cannot be promoted to a nested-group-array rule without representative serialized PPKX evidence. Keep the current nested-group direction assumption explicitly unverified; do not change the planner based on inference from the word "ordered". The private fixture test remains skipped until `ARCGIS_FIXTURES_TOKEN` is configured.
+
+
+## Latest docs-head CI and artifact verification — 2026-12-20
+
+Documentation head `f01fba19c53c35d3e07608faaf9738dad2b0839b` passed exact-head push CI [50653740511](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50653740511) and PR CI [50653745863](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50653745863) on Windows, Linux, and macOS. All six platform jobs completed successfully. Each platform ran 183 unified foundation tests; the private real-PPKX inspection test was skipped because `ARCGIS_FIXTURES_TOKEN` is not configured. Style converter tests: 5 passed; layout converter tests: 4 passed; helper protocol: 13 tests per platform with expected platform-specific skips.
+
+The PR artifacts were downloaded and inspected:
+
+| Platform | Artifact ID | Outer ZIP SHA-256 | Inner `.rgplugin` SHA-256 |
+|---|---:|---|---|
+| Linux | `17376474111` | `e80628a75aba174d2604bcbb49bf1a85937551ec5fd903b930c0c86be477cfcc` | `c6234bff8c74d8a65d21c909ada2153fde24bd98e6ba086bd3ae40d9499ebae4` |
+| Windows | `17377023455` | `fe69f8f532f296323d9ed7b3d45555327d03438beb85f7107e98e75175256931` | `a32260da7ffd7ea4df2ee19daf0c2d2640e1f959430afefd4c45a8bfcdf709f8` |
+| macOS | `17377446589` | `11b51a9df7bd08be540425c02714d04aac8f362921a72c0aeb7dc8e207764f4a` | `7efe3d1fcc150f87adfbaa3e76539a055ed0fbb924b1d99c2a18500b30526c69` |
+
+All outer and inner ZIPs passed integrity checks. Each plugin has 20 unique entries and 15 Python files that compile successfully; all 18 common non-binary entries match after CRLF/LF normalization. Manifests are identical across platforms: RustGIS minimum `0.11.0`, process runtime, `files`-only permissions, three non-mutating commands, and the four existing style/layout/PPKX tools. Platform converter binaries have expected ELF, PE, and Mach-O signatures.
+
+The private fixture repository is confirmed private and currently contains `Make_a_layout.ppkx` and `Stormwater_Utility_Network.ppkx` at its root. The private-fixture test did not run in this CI; no content or nested-group structure is inferred from those filenames. PR #5 remains open/draft, execution remains disabled, and live project reconstruction remains unaccepted.
