@@ -17,7 +17,7 @@ class TransactionFailure(RuntimeError):
 
 _TEMP_OWNER = "kraroed.rustgis-arcgis-import"
 _RUN_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
-_TEMP_FILE_RE = re.compile(r"^transaction-[0-9]{1,4}\\.rgismap$")
+_TEMP_FILE_RE = re.compile(r"^transaction-[0-9]{1,4}\.rgismap$")
 
 
 def recover_stale_temp_runs(
@@ -40,7 +40,7 @@ def recover_stale_temp_runs(
         if not isinstance(directory, str) or not isinstance(manifest, dict):
             continue
         run_id = manifest.get("run_id")
-        if manifest.get("owner") != _TEMP_OWNER or not isinstance(run_id, str) or not _RUN_ID_RE.fullmatch(run_id):
+        if manifest.get("owner") != _TEMP_OWNER or manifest.get("schema_version") != 1 or not isinstance(run_id, str) or not _RUN_ID_RE.fullmatch(run_id):
             continue
         expected_directory = f"{namespace}/{run_id}"
         if directory != expected_directory:
@@ -160,6 +160,7 @@ class FakeHostTransactionRunner:
         original = _snapshot_all_maps(self.host)
         self.host.temp_runs[self.manifest_path] = {
             "owner": _TEMP_OWNER,
+            "schema_version": 1,
             "run_id": self.run_id,
             "created_at": time.time(),
             "files": [],

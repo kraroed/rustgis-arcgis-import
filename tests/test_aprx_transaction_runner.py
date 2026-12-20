@@ -306,9 +306,9 @@ class AprxTransactionRunnerTests(unittest.TestCase):
             foreign_file: FakeMap("Foreign temporary"),
         })
         host.temp_runs.update({
-            old_dir: {"owner": "kraroed.rustgis-arcgis-import", "run_id": "old-run", "created_at": 1, "files": [old_file]},
-            fresh_dir: {"owner": "kraroed.rustgis-arcgis-import", "run_id": "fresh-run", "created_at": 99_500, "files": [fresh_file]},
-            foreign_dir: {"owner": "another-plugin", "run_id": "foreign-run", "created_at": 1, "files": [foreign_file]},
+            old_dir: {"owner": "kraroed.rustgis-arcgis-import", "schema_version": 1, "run_id": "old-run", "created_at": 1, "files": [old_file]},
+            fresh_dir: {"owner": "kraroed.rustgis-arcgis-import", "schema_version": 1, "run_id": "fresh-run", "created_at": 99_500, "files": [fresh_file]},
+            foreign_dir: {"owner": "another-plugin", "schema_version": 1, "run_id": "foreign-run", "created_at": 1, "files": [foreign_file]},
         })
         result = recover_stale_temp_runs(host, now_epoch=100_000, stale_after_seconds=86_400)
         self.assertEqual(result, [{"run_id": "old-run", "state": "recovered"}])
@@ -327,6 +327,7 @@ class AprxTransactionRunnerTests(unittest.TestCase):
         host.saved_maps.update({listed: FakeMap("Listed"), escaped: FakeMap("Foreign")})
         host.temp_runs[directory] = {
             "owner": "kraroed.rustgis-arcgis-import",
+            "schema_version": 1,
             "run_id": "unsafe-run",
             "created_at": 1,
             "files": [listed, escaped],
