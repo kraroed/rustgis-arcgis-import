@@ -133,6 +133,24 @@ class ExecutionBudgetTests(unittest.TestCase):
         with self.assertRaises(ExecutionBudgetError):
             guard.require_time_for("group.add", 76)
 
+    def test_cleanup_calls_consume_reserved_budget(self):
+        clock = FakeClock()
+        guard = ExecutionDeadline(deadline_seconds=90, cleanup_reserve_seconds=15, clock=clock)
+        clock.advance(80)
+        guard.require_time_for("info.project", 0.5, cleanup=True)
+        self.assertEqual(guard.cleanup_remaining_seconds, 14.5)
+        with self.assertRaisesRegex(ExecutionBudgetError, "cleanup reserve remains"):
+            guard.require_time_for("map.remove", 15, cleanup=True)
+
+    def test_normal_calls_cannot_spend_cleanup_reserve_after_elapsed_work(self):
+        clock = FakeClock()
+        guard = ExecutionDeadline(deadline_seconds=90, cleanup_reserve_seconds=15, clock=clock)
+        clock.advance(75)
+        with self.assertRaisesRegex(ExecutionBudgetError, "remaining cleanup reserve"):
+            guard.require_time_for("map.new", 0.5)
+        guard.require_time_for("map.remove", 0.5, cleanup=True)
+        self.assertEqual(guard.cleanup_remaining_seconds, 14.5)
+
     def test_deadline_rejects_reserve_equal_to_deadline(self):
         with self.assertRaises(ExecutionBudgetError):
             ExecutionDeadline(deadline_seconds=30, cleanup_reserve_seconds=30)
