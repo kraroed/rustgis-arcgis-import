@@ -980,3 +980,10 @@ PR-run artifact inspection:
 | Windows | `17346309103` | `a8605016a8a7bca9ef309450c1b1ac02718e1b7e1fa3e9f0dc5da429b2555159` | `361d5215c560ccc451681c886843e632d0018eee07eaad09ad58388506841bae` |
 
 All three packages contain 20 unique safe entries with no absolute paths, traversal paths, duplicate entries, or backslash path separators. All retain `files`-only permissions, process runtime, minimum RustGIS 0.11.0, and the three existing read-only commands. The 18 common non-binary files match after CRLF/LF normalization. Platform binaries have expected ELF64, Mach-O arm64, and PE32+ signatures.
+
+
+## Explicit deferred-resource planning — implementation candidate — 2026-12-20
+
+The planner now emits a deterministic `deferred_resources` inventory for unresolved layer/group references, unverified/ambiguous/missing/unsupported data sources, and standalone tables. The executor accepts a partial plan and schedules only verified resources. Deferred layer/table resources never become native host commands. If a group is deferred, its descendants are also deferred rather than being imported outside their intended hierarchy. Unreachable maps are inventoried and skipped.
+
+This is a read-only schedule-building change only. The schedule remains `execution_enabled=false`; manifest permissions remain `files`-only; PR #5 remains draft. Acceptance requires exact-head cross-platform CI and artifact inspection. No live host mutation or desktop fidelity is claimed.
