@@ -152,6 +152,16 @@ class FakeRustGisHost:
                 self.active_map = self.maps[0].name
             return None
 
+        if command == "table.remove":
+            identity = params.get("table")
+            if isinstance(identity, bool) or not isinstance(identity, int):
+                raise HostCommandError("table.remove requires an exact numeric table ID")
+            index = next((i for i, item in enumerate(self.tables) if item.get("id") == identity), None)
+            if index is None:
+                raise HostCommandError(f"no standalone table with ID {identity}")
+            self.tables.pop(index)
+            return None
+
         if command == "layer.addData":
             active = self._active()
             name = str(params.get("name") or params.get("layer") or "Layer")
