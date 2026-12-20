@@ -742,3 +742,21 @@ Hardened the workspace byte-bound mapper to require each matched layer's declare
 ### Workspace-path test fixture correction — 2026-12-20
 
 Exact-head run [50570761595](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50570761595) exposed the same single failure on macOS and Linux in `test_invalid_workspace_path_is_rejected`. The helper correctly detected that the test had supplied two different workspace paths (layer versus matched source) before reaching the intended traversal-path assertion. The fixture now sets both fields to the same deliberately unsafe `../outside.gdb` path, so the test exercises path traversal rejection rather than the earlier identity check. This is a test-only correction; the mapper's production validation order is unchanged. Correction commit: `23b9389ea84d8310e8147b9c75b87bbfbd48eaf9`. A fresh exact-head Windows/Linux/macOS run is pending. Run 50570761595 is not a pass; Windows was still running when the failure was diagnosed, while macOS and Linux failed the same assertion. Private PPKX fixture tests remain skipped because `ARCGIS_FIXTURES_TOKEN` is unavailable.
+
+### Exact-head deadline/inventory CI and artifact acceptance — 2026-12-20
+
+Corrected PR #5 head `8567d5504014df2388f8fb25b1ff86cd4f7a6720` passed Windows, macOS, and Linux in [CI run 50570988332](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50570988332).
+
+- Unified plugin foundation: **124 tests passed per platform; 1 private PPKX fixture test skipped** because `ARCGIS_FIXTURES_TOKEN` was unavailable.
+- Preserved package importer: **62 passed per platform, 1 expected warning**.
+- Helper protocol: **13 tests per platform**; Windows skipped 5 platform-specific tests, macOS/Linux skipped 2 each.
+- The corrected workspace traversal fixture passed. The 23-test budget module, 36-test transaction-runner module, workspace provenance checks, cleanup-reserve checks, and deadline integration all passed as part of the unified suite.
+
+All three exact-head artifacts were downloaded and inspected. Each outer ZIP and inner `.rgplugin` passed CRC checks; each contains 20 unique safe entries, no symlinks/path traversal/case collisions/test files, and a valid version 0.1.0 / ABI 1 / minimum RustGIS 0.11.0 / `files`-only manifest. All 18 non-binary entries match byte-for-byte after CRLF/LF normalization. The two platform-specific helpers have the expected formats: Windows PE32+ x86-64, macOS Mach-O arm64, and Linux ELF64 x86-64.
+
+Artifact IDs and SHA-256:
+- Windows artifact `17343556795`: outer `f9c3326dd1c73c153f1ee0c4c42fd382d6741204c0de1a65e7c768c1ce47bee2`; inner plugin `2d92827468b718964fe88e186b07430f3deaa409e673109d34ab42e2df711990`.
+- macOS artifact `17343042783`: outer `c98fb9e3a4eca58c989d564e5918ddae5c25e2e924253d01a05950e2b8c3bf82`; inner plugin `29140cf7ebedaf2e0b800326f462abeeb2922ce8a2641df10af4723c9296366d`.
+- Linux artifact `17343053331`: outer `52162c09922d4da3cbe35f9c9b2e7ef32dc86124511963c200b656f827a3e7c7`; inner plugin `e80e99caae398ed2bdac6d0fc6c193309ba7476b71e9aadb05230351ddfcb79a`.
+
+This closes exact-head CI and package-integrity validation for the fake-host deadline/workspace-bound prototype. It does not establish real host timing, live desktop mutation, native APRX reconstruction, or visual fidelity. PR #5 remains draft and the manifest remains `files`-only.
