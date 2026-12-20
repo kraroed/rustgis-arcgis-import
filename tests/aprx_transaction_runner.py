@@ -318,6 +318,7 @@ class FakeHostTransactionRunner:
             )
 
         original = _snapshot_all_maps(self.host)
+        original_tables = original["tables"]
         self.host.temp_runs[self.manifest_path] = {
             "owner": _TEMP_OWNER,
             "schema_version": 1,
@@ -353,6 +354,10 @@ class FakeHostTransactionRunner:
             before_import: list[str] | None = None
             cleanup_attempted = False
             temporary_cleanup = "not_required"
+            unexpected_table_ids: set[Any] = set()
+            changed_table_ids: set[Any] = set()
+            table_inventory_verified = True
+            layer_add_started = False
 
             try:
                 for operation in owned_ops:
@@ -372,15 +377,51 @@ class FakeHostTransactionRunner:
                     elif command == "layer.addData":
                         if staging_name is None:
                             raise TransactionFailure("A layer operation has no owned staging map.")
+                        before_add = _map_inventory(self.host)
+                        if before_add["active"] != staging_name:
+                            raise TransactionFailure("The selected layer's staging map is not active.")
+                        if before_add["tables"] != original_tables:
+                            added, removed, changed = _table_inventory_changes(original_tables, before_add["tables"])
+                            unexpected_table_ids.update(added)
+                            changed_table_ids.update(removed + changed)
+                            raise TransactionFailure("Project-global table inventory changed before layer.addData.")
+                        before_layer_ids = set(before_add["layers"])
+                        before_group_ids = set(before_add["groups"])
+                        layer_add_started = True
                         response = _host_call(self.host, "layer.addData", {
                             "path": operation["path"], "layer": operation["layer"],
                             "name": operation.get("name") or operation["layer"],
                         }, node_key=operation.get("node_key"))
+                        after_add = _map_inventory(self.host)
+                        added_tables, removed_tables, changed_tables = _table_inventory_changes(
+                            original_tables, after_add["tables"]
+                        )
+                        unexpected_table_ids.update(added_tables)
+                        changed_table_ids.update(removed_tables + changed_tables)
+                        if added_tables or removed_tables or changed_tables:
+                            raise TransactionFailure(
+                                "layer.addData changed project-global tables; exact table recovery is required."
+                            )
+                        new_layer_ids = set(after_add["layers"]) - before_layer_ids
+                        removed_layer_ids = before_layer_ids - set(after_add["layers"])
+                        if removed_layer_ids or before_group_ids != set(after_add["groups"]):
+                            raise TransactionFailure("layer.addData removed or changed pre-existing staging resources.")
+                        if after_add["maps"] != before_add["maps"] or after_add["active"] != staging_name:
+                            raise TransactionFailure("layer.addData changed the map inventory or active map.")
                         ids = response.get("layers") if isinstance(response, dict) else None
                         primary = response.get("layer") if isinstance(response, dict) else None
-                        if not isinstance(ids, list) or len(ids) != 1 or not isinstance(ids[0], int) or primary != ids[0]:
-                            raise TransactionFailure("A selected FileGDB dataset did not produce exactly one owned layer ID.")
+                        response_tables = response.get("tables", []) if isinstance(response, dict) else None
+                        if (
+                            not isinstance(ids, list) or len(ids) != 1
+                            or isinstance(ids[0], bool) or not isinstance(ids[0], int)
+                            or primary != ids[0] or response_tables not in ([], None)
+                            or len(new_layer_ids) != 1 or ids[0] not in new_layer_ids
+                        ):
+                            raise TransactionFailure(
+                                "layer.addData response did not match the exact before/after layer and table inventory diff."
+                            )
                         layer_ids[operation["node_key"]] = ids[0]
+                        layer_add_started = False
 
                     elif command == "group.add":
                         if staging_name is None:
