@@ -340,6 +340,26 @@ class AprxTransactionRunnerTests(unittest.TestCase):
         self.assertEqual(tx["project_global_table_changes"]["cleaned_up_ids"], [])
         self.assertEqual(host.tables, [{"id": 14, "name": "Private table"}])
 
+    def test_table_remove_that_changes_staging_layer_inventory_fails_closed(self):
+        class TableSideEffectHost(FakeRustGisHost):
+            def _dispatch(self, command, params):
+                result = super()._dispatch(command, params)
+                if command == "layer.addData":
+                    self.tables.append({"id": 15, "name": "Private table"})
+                elif command == "table.remove":
+                    self._active().layers[0]["name"] = "Unexpected mutation"
+                return result
+
+        host = TableSideEffectHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "recovery_required")
+        self.assertTrue(tx["project_global_recovery_required"])
+        self.assertFalse(tx["project_global_inventory_verified"])
+        self.assertEqual(tx["project_global_table_changes"]["cleaned_up_ids"], [])
+        self.assertEqual(host.tables, [])
+        self.assertTrue(result["original_maps_preserved"])
+
     def test_multiple_unexpected_project_tables_require_manual_recovery(self):
         class TableSideEffectHost(FakeRustGisHost):
             def _dispatch(self, command, params):
