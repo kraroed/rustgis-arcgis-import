@@ -116,7 +116,7 @@ class ExecutionBudgetTests(unittest.TestCase):
             require_schedule_budget(
                 make_schedule(), existing_map_count=3,
                 source_bytes_by_node={"layer-1": 10_000_000},
-                calibration=make_calibration(deadline_seconds=10, cleanup_reserve_seconds=4),
+                calibration=make_calibration(deadline_seconds=10, cleanup_reserve_seconds=6),
             )
 
     def test_within_budget_selection_is_accepted(self):
