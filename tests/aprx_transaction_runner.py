@@ -10,7 +10,7 @@ import re
 import time
 from typing import Any
 
-from aprx_execution_budget import require_schedule_budget
+from aprx_execution_budget import require_schedule_budget, workspace_upper_bounds_by_node
 
 
 class TransactionFailure(RuntimeError):
@@ -157,6 +157,8 @@ class FakeHostTransactionRunner:
         *,
         budget_calibration: dict[str, Any] | None = None,
         source_bytes_by_node: dict[str, int] | None = None,
+        source_plan: dict[str, Any] | None = None,
+        package_files: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         if not isinstance(schedule, dict) or schedule.get("execution_enabled") is not False:
             raise ValueError("The runner accepts only an explicitly disabled, test schedule.")
@@ -167,6 +169,13 @@ class FakeHostTransactionRunner:
 
         budget_estimate = None
         if budget_calibration is not None:
+            if source_bytes_by_node is not None and (source_plan is not None or package_files is not None):
+                raise ValueError("Supply explicit source sizes or a plan plus package inventory, not both.")
+            if (source_plan is None) != (package_files is None):
+                raise ValueError("A source plan and package file inventory must be supplied together.")
+            if source_plan is not None and package_files is not None:
+                source_bytes_by_node = workspace_upper_bounds_by_node(source_plan, package_files)
+
             # Read only the map count first. An over-budget plan must be refused
             # before map.activate, map.new, or any other project-state mutation.
             inventory = self.host.call("info.project")
