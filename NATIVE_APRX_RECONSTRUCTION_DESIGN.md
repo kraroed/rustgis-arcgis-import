@@ -309,3 +309,11 @@ The new tests cover lifecycle call accounting, missing/invalid source sizes, mis
 ### Fake-host pre-mutation budget gate — 2026-12-19
 
 Integrated the estimator into the test-only `FakeHostTransactionRunner` as an optional preflight. When calibration is supplied, the runner makes one read-only `info.project` call to obtain the existing map count, then requires the full workload estimate to fit before taking per-map snapshots or issuing `map.activate`, `map.new`, `layer.addData`, or any other project-state command. The result includes the estimate. Three lifecycle regressions cover over-budget refusal, missing source-size refusal, and successful within-budget execution. The 11 standalone estimator/deadline tests remain separate. The per-call monotonic deadline helper is not yet wired around each fake-host request. Exact-head CI is pending; no live RustGIS command or measured desktop performance is claimed.
+
+### Budget prototype exact-head CI and package inspection — 2026-12-19
+
+The estimator and fake-host pre-mutation gate passed exact PR #5 head `bb0d761f79e096d2b5d14ff949db2c4fc21f51fb` in [run 50563622046](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50563622046) on Windows, macOS, and Linux. The unified suite ran 106 tests per platform with one private PPKX fixture test skipped. The 11 estimator tests and 3 pre-mutation refusal/acceptance tests are included. Preserved package importer tests: 62 passed; style converter: 5; layout converter: 4; helper protocol: 13 per platform with expected OS-specific skips.
+
+All three exact-head artifacts passed outer/inner ZIP checks, safe-entry/manifest checks, and cross-platform comparison. Each contains 20 unique entries; all 18 non-binary entries match after newline normalization; only the two expected platform helper binaries differ. No test files are packaged. Full artifact hashes are in `PROTOTYPE_STATUS.md`.
+
+This is still a planning/test-only gate. The private PPKX CI fixture remained skipped because `ARCGIS_FIXTURES_TOKEN` was unavailable. No real host call, measured desktop timing, project mutation, or visual-fidelity acceptance is implied.
