@@ -385,3 +385,24 @@ Source references:
 - [RustGIS v0.11.0 map import implementation](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/cmd/items.rs#L640-L710)
 - [RustGIS v0.11.0 sample map and layer identity renewal](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/sample.rs#L270-L278)
 - [RustGIS v0.11.0 project table inventory](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/cmd/project.rs#L1520-L1538)
+
+
+## Map-name recovery and temporary-file cleanup contract — 2026-12-20
+
+RustGIS v0.11.0 resolves map-name collisions case-insensitively by appending a numbered suffix and returns the actual imported map names. The fake-host runner now compares the response against the project inventory diff. If the response is lost or disagrees and exactly one new map is visible, the runner reports that actual inventory name while preserving the transaction as `imported_unverified`; it does not trust an inconsistent response.
+
+Temporary map-file handling is still a fake-host model, not a live filesystem implementation. The runner tests:
+- `map.save` response loss after the file is written, followed by cleanup.
+- `map.import` failure before or after mutation and response loss, followed by cleanup while the process remains alive.
+- Simulated process termination, where the temporary file and manifest remain tracked and a later run performs stale-run recovery.
+- A response mismatch after import, where the inventory-derived map name is reported and the saved file is cleaned up.
+
+No dedicated `file.remove`/ `file.delete` host command was found in the published RustGIS v0.11.0 command surface. A process plugin would need to remove its own temporary files using ordinary operating-system filesystem APIs. This is a trust-sensitive operation: use a dedicated private temporary directory, a durable manifest listing only files created by the current plugin, strict path-containment checks, symlink-safe validation, and exact-file deletion only. Never perform broad recursive deletion or trust paths supplied by a project/package.
+
+### Process-plugin security and permission boundary
+
+RustGIS documents process plugins as unsandboxed programs running on the user's computer. The manifest's `files`-only declaration is not an OS-level filesystem sandbox. Treat the process plugin as trusted executable code; its direct OS file access is not confined by the manifest.
+
+RustGIS v0.11.0 `map.save` is a `.view()` operation with the Files effect. `map.import` is a mutating command and policy adds the Edits effect; `table.remove` is also mutating. The current manifest intentionally remains `files`-only, so the production plugin cannot invoke `map.import` or `table.remove`. Do not enable `edit` until the user explicitly approves the broader process-plugin trust boundary and a disposable RustGIS Desktop acceptance test is available.
+
+This section records source-level constraints and fake-host evidence only. It does not prove real filesystem cleanup or live host behavior.
