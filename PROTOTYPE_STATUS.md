@@ -683,3 +683,11 @@ This is a newly documented compatibility/performance gate. No live import comman
 Published v0.11.0 source review confirms the desktop process-plugin command is capped at 120 seconds regardless of a longer declared timeout. Host calls already in progress cannot be cancelled; fatal timeout rolls back the entire plugin command. Tools cannot perform the same current-project mutation because they run off-thread against models/copies.
 
 The approved package-level undo design must therefore include a conservative internal deadline, preflight size/work estimation, and performance tests against realistic and largest-supported datasets. A 90-second internal target is proposed only as an engineering margin, not a proven safe limit. No runtime timing or desktop performance has been tested.
+
+## APRX desktop execution-budget model — 2026-12-19
+
+Added test-only `tests/aprx_execution_budget.py` and `tests/test_aprx_execution_budget.py` (11 regression tests). The estimator accepts only explicitly disabled schedules and requires caller-supplied measured upper bounds for each host command, preflight/report overhead, layer-add throughput, and a byte estimate for every selected dataset. Missing/invalid calibration or source sizes fail closed. The lifecycle estimate includes existing-map snapshot/restore, per-map staging/save/remove/import/verification, and temporary-file cleanup.
+
+A monotonic deadline guard refuses to start another host call unless its calibrated upper bound plus cleanup reserve fits. The proposed 90-second internal deadline and 15-second reserve are not measured values; the published RustGIS v0.11.0 desktop cap remains 120 seconds. The new code is under `tests/`, is not packaged, is not integrated with the fake-host transaction runner, and cannot call RustGIS. Local isolated validation: 11/11 new tests passed. Exact-head cross-platform CI is pending. No desktop timing, runtime mutation, edit permission, or performance acceptance is claimed.
+
+Next gates: exact-head Windows/Linux/macOS CI; integrate the budget refusal into the fake-host runner and prove it occurs before the first project mutation; define a defensible per-dataset size source; then collect conservative timing measurements in an approved disposable RustGIS project before any production calibration or runtime guard is considered.
