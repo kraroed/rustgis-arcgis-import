@@ -143,7 +143,7 @@ class AprxExecutionScheduleTests(unittest.TestCase):
         self.assertEqual(child_op["parent_node_key"], parent)
         self.assertIsNone(child_op["before_node_key"])
 
-    def test_mixed_outline_order_anchors_group_before_following_layer(self):
+    def test_mixed_outline_order_bottom_group_has_no_before_anchor(self):
         group = "groups/roads::$"
         first = "layers/roads::$"
         following = "layers/parcels::$"
@@ -164,7 +164,29 @@ class AprxExecutionScheduleTests(unittest.TestCase):
         op = next(op for op in schedule["operations"] if op["command"] == "group.setParent")
         self.assertEqual(op["group_node_key"], group)
         self.assertIsNone(op["parent_node_key"])
-        self.assertEqual(op["before_node_key"], following)
+        self.assertIsNone(op["before_node_key"])
+
+    def test_mixed_outline_order_top_group_anchors_before_previous_layer(self):
+        group = "groups/transport::$"
+        previous = "layers/roads::$"
+        child = "layers/rail::$"
+        plan = {
+            "strategy": "append_only", "status": "ready",
+            "requires_user_confirmation_before_execution": True,
+            "maps": [{
+                "action": "ready", "map_key": "map::$", "map_name": "Map",
+                "layers": [
+                    {"node_key": previous, "parent_key": None, "name": "Roads", "action": "add_layer", "order_path": [0], "workspace": "data.gdb", "source": self.matched("Roads")},
+                    {"node_key": group, "parent_key": None, "name": "Transport", "action": "create_group", "depth": 0, "order_path": [1]},
+                    {"node_key": child, "parent_key": group, "name": "Rail", "action": "add_layer", "order_path": [1, 0], "workspace": "data.gdb", "source": self.matched("Rail")},
+                ],
+                "tables": [],
+            }],
+        }
+        schedule = build_execution_schedule(plan, self.root)
+        op = next(op for op in schedule["operations"] if op["command"] == "group.setParent")
+        self.assertEqual(op["group_node_key"], group)
+        self.assertEqual(op["before_node_key"], previous)
 
     def test_malformed_sibling_order_path_is_rejected_cleanly(self):
         plan = {
