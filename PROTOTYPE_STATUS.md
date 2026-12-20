@@ -1,8 +1,8 @@
 # ArcGIS Import implementation status
 
-**Date:** 2026-12-19  
+**Date:** 2026-12-20  
 **Target RustGIS:** 0.11.0  
-**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. Exact-head Windows/Linux/macOS CI and artifact integrity passed at `c56fcc4`; the test-only fake-host transaction runner contains 27 tests and the unified suite passed 92 tests per platform with one private-fixture skip. No runtime host mutation or native project reconstruction is enabled; not approved for installation.
+**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. The test-only fake-host transaction runner now models per-add layer/group/table inventory diffs and reports project-global table recovery requirements without guessing destructive repairs. The latest pre-fix PR-head CI run (50571624699) failed two assertions on Linux/macOS; corrective code/tests are now committed through `0c055e2`, and exact-head CI is pending. No live host adapter, runtime mutation, or native project reconstruction is enabled; manifest remains `files`-only and PR #5 remains draft.
 
 ## Unified plugin foundation now present
 
@@ -760,3 +760,24 @@ Artifact IDs and SHA-256:
 - Linux artifact `17343053331`: outer `52162c09922d4da3cbe35f9c9b2e7ef32dc86124511963c200b656f827a3e7c7`; inner plugin `e80e99caae398ed2bdac6d0fc6c193309ba7476b71e9aadb05230351ddfcb79a`.
 
 This closes exact-head CI and package-integrity validation for the fake-host deadline/workspace-bound prototype. It does not establish real host timing, live desktop mutation, native APRX reconstruction, or visual fidelity. PR #5 remains draft and the manifest remains `files`-only.
+
+
+## Per-add resource inventory and project-global recovery reporting — 2026-12-20
+
+The test-only fake-host transaction runner now explicitly reports project-global table side effects around each `layer.addData` call.
+
+- Snapshot the full active-map inventory and project-global table inventory immediately before each add.
+- Compare the full post-add `info.project` inventory against that before-state: detect newly added layer IDs, removed/changed pre-existing layers or groups, map/active-map changes, and added/removed/changed project-global table IDs.
+- Treat table changes as project-global side effects that are not owned by the staging map. Removing the staging map is not described as a complete rollback when a table side effect remains.
+- Return a structured `project_global_recovery_required` flag, `manual_review_required` status, and separate added/removed/changed table ID lists. Do not attempt to delete or restore project-global resources without an exact, reviewed native API and ownership contract.
+- Validate malformed `layer.addData` response IDs separately from before/after inventory mismatch so failures identify the actual contract violation.
+- Add fake-host regressions for added, removed, and changed project tables, including proof that staging-map cleanup does not erase or misreport the remaining global side effect.
+
+Implementation commits:
+- Runner: `4bde3e9900d31b46e289b6470558078dd3f15024`.
+- Budget expectation correction: `b64dd0460f07ed7ea55a5295c9d14f736e7a0378`.
+- Runner regressions: `0c055e2d82264693b8233701089bdd0a6e729e49`.
+
+The preceding exact PR-head run [50571624699](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50571624699) failed on Linux/macOS because the estimator test expected 15 `info.project` calls instead of the current 17, and the malformed-response test expected a specific error that the combined validator no longer emitted. Windows passed that run. The expectation and validation diagnostics have been corrected; no passing result is claimed until the new exact-head CI finishes.
+
+This remains a fake-host/test-only contract model. It does not prove a real RustGIS `layer.addData` call creates project-global tables, does not implement a native recovery/delete operation, and does not enable host mutation. Real RustGIS desktop behavior, permission approval, and disposable-project acceptance remain separate gates.
