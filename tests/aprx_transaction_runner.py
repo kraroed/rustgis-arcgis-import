@@ -784,6 +784,12 @@ class FakeHostTransactionRunner:
                     raise TransactionFailure(
                         "Staging group structure failed verification: " + "; ".join(group_mismatches)
                     )
+                expected_outline = _expected_outline_from_operations(owned_ops, group_ids, layer_ids)
+                staged_outline = _rustgis_outline_tree(
+                    list(staged_inventory["layers"]), staged_inventory["groups"]
+                )
+                if staged_outline != expected_outline:
+                    raise TransactionFailure("Staging mixed layer/group outline failed verification.")
                 if staged_inventory["tables"] != original_tables:
                     added, removed, changed = _table_inventory_changes(
                         original_tables, staged_inventory["tables"]
@@ -848,6 +854,12 @@ class FakeHostTransactionRunner:
                     raise TransactionFailure(
                         "Imported map group structure failed verification: " + "; ".join(group_mismatches)
                     )
+                verified_outline = _rustgis_outline_tree(
+                    list(verified_inventory["layers"]), verified_inventory["groups"]
+                )
+                if verified_outline != expected_outline:
+                    imported_unverified = True
+                    raise TransactionFailure("Imported mixed layer/group outline failed verification.")
                 if verified_inventory["tables"] != original_tables:
                     added, removed, changed = _table_inventory_changes(
                         original_tables, verified_inventory["tables"]
