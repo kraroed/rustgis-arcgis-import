@@ -361,6 +361,13 @@ def _verify_extracted_data(req: Request, *, include_import_plan: bool = False) -
 
         plan_counts: Counter[str] = Counter()
         plan_statuses: Counter[str] = Counter()
+        group_layer_count = sum(
+            1
+            for graph in graphs
+            for reference in graph.get("map_layer_references", [])
+            if isinstance(reference, dict)
+            and str(reference.get("layer_type") or "").casefold() == "cimgrouplayer"
+        )
         for graph in graphs:
             plan_catalogs: dict[str, dict[str, Any] | None] = {}
             for source in graph.get("data_sources", []):
@@ -380,6 +387,20 @@ def _verify_extracted_data(req: Request, *, include_import_plan: bool = False) -
             and all(status == "ready" for status in plan_statuses)
             else ("partial" if plan_statuses or unsupported_aprx else "no_maps")
         )
+        preview_limitations = [
+            "This is a read-only preview; it does not create maps, groups, layers, or tables.",
+            "A unique feature-dataset member name may be selected, but its parent association is not preserved unless the native catalog exposes the qualified path.",
+            "A catalog name match does not validate feature rows, geometry, fields, CRS, rendering, or dataset readability.",
+            "The preview does not translate symbology, labels, map camera/CRS, layouts, or unsupported CIM properties.",
+            "Only catalogs in the selected workspace batch are assessed; use workspace_catalog_next_offset for later batches.",
+        ]
+        if group_layer_count:
+            preview_limitations.append(
+                "Nested CIMGroupLayer child-array direction is not specified by the public Esri API; "
+                "the current bottom-to-top interpretation is provisional and has not been verified "
+                "against a real PPKX Contents-pane order. Nested-group order fidelity is unverified."
+            )
+
         report["import_plan_preview"] = {
             "status": preview_status,
             "project_count": len(aprx_paths),
@@ -388,6 +409,14 @@ def _verify_extracted_data(req: Request, *, include_import_plan: bool = False) -
             "plan_status_counts": dict(sorted(plan_statuses.items())),
             "counts": dict(sorted(plan_counts.items())),
             "strategy": "append_only",
+            "ordering_assumptions": {
+                "map_layer_array": "documented_bottom_to_top",
+                "nested_group_array": "unverified" if group_layer_count else "not_applicable",
+                "nested_group_array_provisional_interpretation": (
+                    "bottom_to_top" if group_layer_count else None
+                ),
+                "group_layer_count": group_layer_count,
+            },
             "execution_available": False,
             "requires_user_confirmation_before_execution": True,
             "active_project_modified": False,
@@ -400,13 +429,7 @@ def _verify_extracted_data(req: Request, *, include_import_plan: bool = False) -
                 "connection_strings_included": False,
                 "raw_cim_included": False,
             },
-            "limitations": [
-                "This is a read-only preview; it does not create maps, groups, layers, or tables.",
-                "A unique feature-dataset member name may be selected, but its parent association is not preserved unless the native catalog exposes the qualified path.",
-                "A catalog name match does not validate feature rows, geometry, fields, CRS, rendering, or dataset readability.",
-                "The preview does not translate symbology, labels, map camera/CRS, layouts, or unsupported CIM properties.",
-                "Only catalogs in the selected workspace batch are assessed; use workspace_catalog_next_offset for later batches.",
-            ],
+            "limitations": preview_limitations,
         }
 
     host.log(
