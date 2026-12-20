@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-20  
 **Target RustGIS:** 0.11.0  
-**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. The test-only fake-host transaction runner now models per-add layer/group/table inventory diffs and reports project-global table recovery requirements without guessing destructive repairs. The latest pre-fix PR-head CI run (50571624699) failed two assertions on Linux/macOS; corrective code/tests are now committed through `0c055e2`, and exact-head CI is pending. No live host adapter, runtime mutation, or native project reconstruction is enabled; manifest remains `files`-only and PR #5 remains draft.
+**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. The test-only fake-host transaction runner now models per-add layer/group/table inventory diffs, removes at most one newly added standalone table by exact ID using the audited undoable `table.remove` command, and verifies the complete table inventory. It reports manual recovery for multiple additions or changes/removals of pre-existing tables. Exact-head CI for PR head `cde1651ba3896b9ff1b33cf74478dfa65a595d6a` is pending in run 50573167538. No live host adapter, runtime mutation, or native project reconstruction is enabled; manifest remains `files`-only and PR #5 remains draft.
 
 ## Unified plugin foundation now present
 
@@ -783,3 +783,26 @@ Implementation commits:
 The preceding exact PR-head run [50571624699](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50571624699) failed on Linux/macOS because the estimator test expected 15 `info.project` calls instead of the current 17, and the malformed-response test expected a specific error that the combined validator no longer emitted. Windows passed that run. The expectation and validation diagnostics have been corrected; no passing result is claimed until the new exact-head CI finishes.
 
 This remains a fake-host/test-only contract model. It does not prove a real RustGIS `layer.addData` call creates project-global tables or that its response/inventory timing matches the fake host. The published `table.remove` command's exact-ID and undo contract is source-audited, but no live importer host mutation is enabled. The manifest remains `files`-only; enabling the future transaction workflow requires explicit `edit` permission approval and disposable-project desktop acceptance.
+
+
+## Exact-ID standalone-table cleanup and failed-add recovery — 2026-12-20
+
+The earlier project-global inventory report has been extended using the published RustGIS v0.11.0 table-removal contract.
+
+- The runner now detects project-table side effects even when `layer.addData` mutates and then returns an error or loses its response.
+- For exactly one newly added standalone table whose ID is absent from the original inventory, it calls `table.remove` with that exact numeric ID and verifies the complete project-table inventory returns to the baseline.
+- If the `table.remove` response is lost after the host applies the removal, the follow-up `info.project` inventory determines whether cleanup succeeded.
+- It does not remove multiple newly added tables, restore changed/removed pre-existing tables, or guess when inventory verification fails; those cases remain `recovery_required`.
+- The execution budget now includes the possible `table.remove` call and reserved inventory-verification calls. Synthetic test calibration is not desktop timing evidence.
+- Added fake-host regressions for exact-ID cleanup, failed `layer.addData` after mutation, lost `table.remove` response, refused table removal, multiple table additions, and pre-existing table changes/removals.
+
+Relevant implementation commits:
+- Fake host table command: `e512ab75f4e508c5f629863e01baee2c1f87bb85`.
+- Budget and cleanup reserve: `aadc9363a7d5b13c82b1a008bdb2393ca843cffd`, `58d8adee5ba3e2257542950244d7788138d0e285`.
+- Runner cleanup and verification: `caf2c24e8753025106605a1e9888299a12c05020`, `4886478d0a629ecf7b4c9bf7c5825630215ccb12`.
+- Regression tests: `8b8d84bcfe42aae02ef223e47a6f668f953def23`, `fb801b61e1e3b4ebe24cb0ea4048d38954b6516b`.
+- Exact PR head including documentation: `cde1651ba3896b9ff1b33cf74478dfa65a595d6a`.
+
+Exact-head CI run [50573167538](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50573167538) was pending when this status was updated. Do not claim the new table-cleanup tests pass until all Windows/macOS/Linux jobs and artifacts are inspected.
+
+No live importer host adapter or runtime mutation is enabled. The manifest remains `files`-only. The `table.remove` permission/undo contract is source-audited, but live use still requires explicit `edit` permission approval and disposable RustGIS Desktop acceptance.
