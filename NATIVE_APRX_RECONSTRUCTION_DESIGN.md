@@ -491,3 +491,8 @@ This is fake-host verification only. The private fixture test remains skipped; n
 
 
 **Nested-group ordering limitation:** The preceding map-level ordering contract is grounded in the documented `CIMMap.layers` semantics. It is not evidence for the serialized direction of `CIMGroupLayer.Layers`. The current planner applies the same bottom-to-top assumption to nested group arrays as a provisional implementation choice, but the ArcGIS Pro 3.7 API and CIM v3 schema only describe the group property as an ordered array of layer URIs. They do not specify top-first versus bottom-first. Therefore nested-group sibling order is not accepted as fidelity-complete. Keep it explicitly unverified until the serialized order of a real PPKX group can be compared with a known original Contents-pane order. Do not silently describe the map-level rule as proof of nested-group ordering.
+
+
+## Read-only preview ordering disclosure
+
+The `preview-aprx-import-plan` response must not let a `ready` data-resolution status be mistaken for verified drawing-order fidelity. It now reports `ordering_assumptions.map_layer_array = documented_bottom_to_top`, and, when group layers exist, `ordering_assumptions.nested_group_array = unverified` with `nested_group_array_provisional_interpretation = bottom_to_top`. It also includes a clear limitation that nested-group order fidelity is unverified. If no group layer exists, nested group order is `not_applicable`. This is a reporting-only safeguard: the serialized child-array direction remains unchanged and provisional, no host operation is enabled, and real PPKX/Contents-pane comparison remains the acceptance criterion.
