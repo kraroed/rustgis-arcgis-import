@@ -1067,3 +1067,22 @@ Exact code head: `d604cf7bb0e8c54e7bce859f5725550a2750604a`.
 All three outer ZIPs passed integrity checks. Each inner plugin contains 20 unique safe entries and 15 Python source files; all Python files parse successfully. Manifests retain RustGIS `0.11.0`, process ABI 1, `files`-only permissions, and only the three existing non-mutating commands. All 18 normalized non-binary entries match across platforms. Platform binaries have the expected ELF64, Mach-O, and PE32+ x86-64 formats.
 
 This is still a test-only inventory/outline gate. The private real-PPKX test was skipped, so nested `CIMGroupLayer.Layers` direction remains unverified. No live RustGIS Desktop behavior, native project reconstruction, or production host mutation is established. Keep `execution_enabled=false`, manifest permissions `files`-only, and PR #5 draft.
+
+
+## Docs-inclusive CI and artifact verification — 2026-12-20
+
+The importer documentation refresh is at PR/branch head `68123f79bcabb9a9dc5f5e48a713da23a31dc556`; the implementation code remains at `d604cf7bb0e8c54e7bce859f5725550a2750604a`. Docs-inclusive push CI [50645527833](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50645527833) and PR CI [50645532979](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50645532979) passed on Windows, Linux, and macOS. Each platform ran 183 unified tests; 182 passed and the private real-PPKX inspection test was skipped because `ARCGIS_FIXTURES_TOKEN` is not configured. Style converter tests: 5 passed; layout converter tests: 4 passed; helper protocol: 13 tests per platform with expected OS-specific skips.
+
+The three PR artifacts were downloaded and inspected directly:
+
+| Platform | Artifact ID | Outer ZIP SHA-256 | Inner `.rgplugin` SHA-256 |
+|---|---:|---|---|
+| Windows | `17374007177` | `70ac362acddbabd98f1a09f8423edd779919157cf89e6efc2253ca06271b30fc` | `ae26b4ef05fd04141c052a253d39716b919b2f7e487a63e86e663a6a9de4c97e` |
+| Linux | `17373882615` | `04cdf81f5074ca8e78f8d012b3dd5f9845f6a036b726d284003048c8668956f4` | `bd77ef149ed7cd4319d49a6eef5f547d60ab7b4c22323d3bb2d95a06ec601e1a` |
+| macOS | `17374302149` | `00aecf79f21e3e0ed158eda9948ffd913c94d921a4b9f328160e63a722de06ff` | `a4a52d720d5c54341fae8f138f29b05f23ffb96e4fc683115434ae5f456ecb2d` |
+
+All outer and inner ZIPs passed integrity checks. Each plugin has 20 unique safe entries and 15 Python files that compile successfully; the APRX reader, graph, planner, and executor modules are packaged. All three manifests require RustGIS 0.11.0, use the process runtime, retain `files`-only permissions, and expose only the three non-mutating commands (`support-summary`, `verify-extracted-data`, and `preview-aprx-import`). All 18 common non-binary files match across platforms after CRLF/LF normalization.
+
+The private fixture checkout remains unavailable in CI, so its test is explicitly skipped rather than passed. Separately, the user reported a RustGIS desktop run of **Verify Extracted Project Data** against an extracted PPKX returning `status=verified`, two APRX projects (both readable), and two FileGDB workspaces catalog-read in the first 64-workspace batch. This is a real read-only package/catalog smoke test; it does not test nested group-array direction, project reconstruction, or map conversion.
+
+PR #5 remains draft and unmerged. Runtime execution remains disabled and the manifest remains files-only. Nested `CIMGroupLayer.Layers` direction and full live project-import fidelity remain unverified.
