@@ -299,6 +299,27 @@ def build_execution_schedule(
                 continue
             raise ValueError("A ready map contains a skipped or unsupported table.")
 
+    # Each map transaction owns one contiguous slice of the command list.
+    # This prevents future project-global work from silently entering a map's
+    # commit/rollback boundary.
+    expected_start = 0
+    supported_commands = {"map.new", "layer.addData", "group.add", "group.setParent"}
+    for transaction in map_transactions:
+        start = transaction["operation_start"]
+        end = transaction["operation_end"]
+        if start != expected_start or end < start or end > len(operations):
+            raise ValueError("Map transaction operation ranges are not contiguous and bounded.")
+        owned_operations = operations[start:end]
+        if any(
+            operation.get("map_key") != transaction["map_key"]
+            or operation.get("command") not in supported_commands
+            for operation in owned_operations
+        ):
+            raise ValueError("A map transaction contains a global or unsupported operation.")
+        expected_start = end
+    if expected_start != len(operations):
+        raise ValueError("The command schedule contains operations outside a map transaction.")
+
     return {
         "schema_version": 2,
         "strategy": "append_only",
