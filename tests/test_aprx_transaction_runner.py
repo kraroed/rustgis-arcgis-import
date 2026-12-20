@@ -263,6 +263,21 @@ class AprxTransactionRunnerTests(unittest.TestCase):
         self.assertIn("owned numeric group ID", tx["failure"])
         self.assertEqual(host.call("info.project")["maps"], ["Existing"])
 
+    def test_group_add_wrong_numeric_id_is_rejected_by_staging_inventory(self):
+        class WrongGroupIDHost(FakeRustGisHost):
+            def call(self, command, params=None):
+                response = super().call(command, params)
+                if command == "group.add":
+                    return {"group": response["group"] + 1000}
+                return response
+
+        host = WrongGroupIDHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "rolled_back")
+        self.assertIn("Staging group ID set", tx["failure"])
+        self.assertEqual(host.call("info.project")["maps"], ["Existing"])
+
     def test_malformed_layer_response_rolls_back_staging_map(self):
         class MalformedHost(FakeRustGisHost):
             def call(self, command, params=None):
