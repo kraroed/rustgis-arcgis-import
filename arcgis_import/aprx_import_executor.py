@@ -183,13 +183,21 @@ def build_execution_schedule(
                     "order_path": list(item.get("order_path") or []),
                 })
                 active_layer_items.append(item)
-            elif action.startswith("skip_"):
+            elif isinstance(action, str) and action.startswith("skip_"):
                 source = item.get("source") if isinstance(item.get("source"), dict) else {}
                 deferred_resources.append({
                     "resource_type": "group" if item.get("cim_type") == "CIMGroupLayer" else "map_layer",
                     "map_key": map_key, "node_key": node_key,
-                    "classification": "unresolved_reference" if action == "skip_unresolved_reference" else source.get("status", "unsupported"),
-                    "reason": item.get("reference_status") if action == "skip_unresolved_reference" else source.get("reason", action),
+                    "classification": (
+                        "unreachable_map" if action == "skip_unreachable_map"
+                        else "unresolved_reference" if action == "skip_unresolved_reference"
+                        else source.get("status", "unsupported")
+                    ),
+                    "reason": (
+                        "map_not_reachable_from_project_root" if action == "skip_unreachable_map"
+                        else item.get("reference_status") if action == "skip_unresolved_reference"
+                        else source.get("reason", action)
+                    ),
                 })
             else:
                 raise ValueError("A map contains an unknown layer/group action.")
