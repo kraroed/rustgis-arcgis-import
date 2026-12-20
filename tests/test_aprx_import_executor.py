@@ -65,10 +65,11 @@ class AprxExecutionScheduleTests(unittest.TestCase):
         tables = [op for op in ops if op.get("project_global_table")]
         self.assertEqual(len(groups), 2)
         self.assertEqual([op["name"] for op in groups], ["Group", "Group"])
-        self.assertEqual(groups[0]["node_key"], group_a)
-        self.assertEqual(groups[1]["node_key"], group_b)
-        self.assertEqual(groups[0]["layer_node_keys"], [layer_a])
-        self.assertEqual(groups[1]["layer_node_keys"], [layer_b])
+        # CIM order paths are bottom-to-top; groups are created top-first.
+        self.assertEqual(groups[0]["node_key"], group_b)
+        self.assertEqual(groups[1]["node_key"], group_a)
+        self.assertEqual(groups[0]["layer_node_keys"], [layer_b])
+        self.assertEqual(groups[1]["layer_node_keys"], [layer_a])
         self.assertEqual(len(tables), 0)
         self.assertEqual(len(schedule["deferred_resources"]), 2)
         self.assertTrue(all(
@@ -132,6 +133,7 @@ class AprxExecutionScheduleTests(unittest.TestCase):
                 "layers": [
                     {"node_key": parent, "parent_key": None, "name": "Outer", "action": "create_group", "depth": 0, "order_path": [0]},
                     {"node_key": child, "parent_key": parent, "name": "Inner", "action": "create_group", "depth": 1, "order_path": [0, 0]},
+                    {"node_key": "layers/roads::$", "parent_key": child, "name": "Roads", "action": "add_layer", "order_path": [0, 0, 0], "workspace": "data.gdb", "source": self.matched("Roads")},
                 ],
                 "tables": [],
             }],
