@@ -86,6 +86,15 @@ class ExecutionBudgetTests(unittest.TestCase):
                 source_bytes_by_node={"layer-1": 100}, calibration=values,
             )
 
+    def test_missing_table_remove_calibration_fails_closed(self):
+        values = make_calibration()
+        del values["seconds_per_command"]["table.remove"]
+        with self.assertRaisesRegex(ExecutionBudgetError, "No measured upper-bound"):
+            estimate_schedule_budget(
+                make_schedule(), existing_map_count=1,
+                source_bytes_by_node={"layer-1": 100}, calibration=values,
+            )
+
     def test_zero_throughput_fails_closed(self):
         with self.assertRaisesRegex(ExecutionBudgetError, "positive"):
             estimate_schedule_budget(
