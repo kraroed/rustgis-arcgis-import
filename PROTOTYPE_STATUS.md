@@ -514,3 +514,10 @@ Updated the fixture to use the explicit `defer_table_import` action and reason, 
 ### Per-map operation-range integrity — 2026-12-19
 
 The schedule builder now verifies that per-map operation ranges are contiguous, bounded, and collectively cover the entire command list. Every operation inside a map's range must carry that map's stable key and use one of the explicitly supported planned commands (`map.new`, `layer.addData`, `group.add`, `group.setParent`). Global or unsupported operations outside a map transaction are rejected. Regression coverage asserts the two-map range boundary and confirms deferred standalone tables do not create table operations or enter a transaction range. This remains planning-only and does not call the RustGIS host. Exact-head CI is still required.
+
+
+## Exact-head CI follow-up — incomplete standalone-table fixture correction (2026-12-20)
+
+Exact-head PR #5 run [50556859280](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50556859280) exposed a second stale declaration in the scheduler regression fixture: the second map still used the former `add_table` action even though the approved planner/scheduler contract requires every resolved standalone table to be represented as `defer_table_import`. Linux and macOS therefore failed the unified plugin tests with the expected rejection of a skipped/unsupported table; the first map's fixture had already been corrected, but the second had not. The Windows job was still running at review. Private-fixture checkout was skipped on all platforms because credentials were unavailable; this is not private-fixture coverage. No artifact was produced.
+
+Corrected the remaining fixture entry in commit `5455cb64657b330a5e513b04b42a00d4b6932108`, adding the explicit `deferred_reason: native_table_add_semantics_not_verified`. Production scheduling behavior was not relaxed: standalone tables remain deferred, never emitted as `layer.addData`, and outside map transaction ranges. A new exact-head Windows/Linux/macOS run and artifact inspection are required. PR #5 remains draft; no runtime host mutation or project reconstruction is enabled.
