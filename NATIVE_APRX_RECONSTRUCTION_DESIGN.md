@@ -317,3 +317,9 @@ The estimator and fake-host pre-mutation gate passed exact PR #5 head `bb0d761f7
 All three exact-head artifacts passed outer/inner ZIP checks, safe-entry/manifest checks, and cross-platform comparison. Each contains 20 unique entries; all 18 non-binary entries match after newline normalization; only the two expected platform helper binaries differ. No test files are packaged. Full artifact hashes are in `PROTOTYPE_STATUS.md`.
 
 This is still a planning/test-only gate. The private PPKX CI fixture remained skipped because `ARCGIS_FIXTURES_TOKEN` was unavailable. No real host call, measured desktop timing, project mutation, or visual-fidelity acceptance is implied.
+
+### Source-size evidence audit — 2026-12-19
+
+The published RustGIS v0.11.0 `info.fileLayers` implementation (`crates/engine/src/cmd/layer.rs::listed_layers`) returns a catalog `count` and dataset `layers` names for FileGDB workspaces; it does not return per-dataset byte sizes or feature counts. The APRX planner therefore cannot derive feature-level workload sizes from the current native catalog response.
+
+The PPKX inspection inventory does retain each extracted file's relative `path` and uncompressed `size_bytes`. A defensible conservative upper bound can be computed by summing all inventory bytes beneath a matched `.gdb` workspace and assigning that workspace total to each selected layer from it. This intentionally overcounts when multiple layers share a workspace and may reject work that would actually fit; it is safer than inventing per-layer sizes. The workspace-inventory mapping helper and regression tests are the next implementation step. Do not present this bound as a measured dataset size or performance result.
