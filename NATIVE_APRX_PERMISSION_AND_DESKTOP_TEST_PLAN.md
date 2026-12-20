@@ -156,3 +156,9 @@ Before enabling reconstruction:
 - [ ] Test and report the whole-command rollback plus stale-file recovery behavior when a timeout is forced in a disposable project.
 
 A single host call can still exceed the cap; the plugin cannot cancel it. If that occurs, RustGIS rolls back the entire command. Do not bypass the cap by declaring a longer timeout or by silently changing to a multi-command/session architecture.
+
+## 10. Planning-only workload budget model
+
+A test-only estimator and monotonic deadline guard are being developed under `tests/aprx_execution_budget.py`. They require measured upper-bound timings for every host command and a defensible byte estimate for every selected layer; missing values must refuse the workload before project mutation. The initial 90-second internal deadline and 15-second cleanup reserve are proposed targets only, not measured guarantees. They remain below the published 120-second desktop process-plugin cap but cannot interrupt a host call already in progress.
+
+The current model is not packaged or integrated into a production command. Before any mutation implementation, tests must prove over-budget work is refused before the first fake-host project mutation, and disposable-project measurements must establish conservative calibration values. This section does not approve the `edit` permission, install-prompt change, or desktop mutation test.
