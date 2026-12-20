@@ -519,6 +519,70 @@ class AprxExecutionScheduleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "declared depth does not match"):
             build_execution_schedule(plan, self.root)
 
+    def test_partial_map_schedules_verified_layers_and_defers_unsupported_items(self):
+        supported = "layers/roads::$"
+        deferred = "layers/unknown::$"
+        table = "tables/inspections::$"
+        plan = {
+            "strategy": "append_only", "status": "partial",
+            "requires_user_confirmation_before_execution": True,
+            "maps": [{
+                "action": "partial", "map_key": "map::$", "map_name": "Map",
+                "layers": [
+                    {"node_key": supported, "parent_key": None, "name": "Roads",
+                     "action": "add_layer", "order_path": [0],
+                     "workspace": "data.gdb", "source": self.matched("Roads")},
+                    {"node_key": deferred, "parent_key": None, "name": "Unknown",
+                     "action": "skip_unverified_source", "order_path": [1],
+                     "source": {"status": "ambiguous", "reason": "duplicate_catalog_names"}},
+                ],
+                "tables": [{
+                    "node_key": table, "name": "Inspections",
+                    "action": "skip_unverified_source",
+                    "source": {"status": "missing", "reason": "exact_dataset_name_not_found"},
+                }],
+            }],
+        }
+        schedule = build_execution_schedule(plan, self.root)
+        self.assertEqual(
+            [op["node_key"] for op in schedule["operations"] if op["command"] == "layer.addData"],
+            [supported],
+        )
+        scheduled_keys = {op.get("node_key") for op in schedule["operations"]}
+        self.assertNotIn(deferred, scheduled_keys)
+        self.assertNotIn(table, scheduled_keys)
+        deferred_by_key = {item["node_key"]: item for item in schedule["deferred_resources"]}
+        self.assertEqual(deferred_by_key[deferred]["classification"], "ambiguous")
+        self.assertEqual(deferred_by_key[table]["classification"], "missing")
+        self.assertEqual(len(schedule["transactions"]), 1)
+        self.assertFalse(schedule["execution_enabled"])
+
+    def test_skipped_parent_group_defers_descendants_without_commands(self):
+        parent = "groups/unresolved::$"
+        child = "layers/roads::$"
+        plan = {
+            "strategy": "append_only", "status": "partial",
+            "requires_user_confirmation_before_execution": True,
+            "maps": [{
+                "action": "partial", "map_key": "map::$", "map_name": "Map",
+                "layers": [
+                    {"node_key": parent, "parent_key": None, "name": "Group",
+                     "cim_type": "CIMGroupLayer", "action": "skip_unresolved_reference",
+                     "depth": 0, "order_path": [0], "reference_status": "unresolved"},
+                    {"node_key": child, "parent_key": parent, "name": "Roads",
+                     "action": "add_layer", "order_path": [0, 0],
+                     "workspace": "data.gdb", "source": self.matched("Roads")},
+                ],
+                "tables": [],
+            }],
+        }
+        schedule = build_execution_schedule(plan, self.root)
+        self.assertFalse(any(op["command"] in {"layer.addData", "group.add"} for op in schedule["operations"]))
+        self.assertTrue(any(
+            item["node_key"] == child and item["classification"] == "deferred_parent_group"
+            for item in schedule["deferred_resources"]
+        ))
+
     def test_eight_nested_groups_are_supported(self):
         layers = []
         parent = None
