@@ -1,6 +1,6 @@
 # RustGIS ArcGIS Import
 
-**Status: unified plugin skeleton with license-free APRX inspection, catalog verification, and read-only import-plan preview. Exact-head Windows/Linux/macOS CI and package integrity passed at `57bc67f`; test-only transaction lifecycle tests passed 24/24 per platform and the unified suite passed 89 tests. No native host mutation is enabled; not approved for installation or project reconstruction.**
+**Status: unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. Test-only fake-host transaction checks now cover exact layer/group IDs, table invariants, group parentage, direct membership, names, response recovery, and cleanup. Exact-head Windows/macOS/Linux PR CI and artifact integrity passed at code head `9db0a7c16e42e4522d3c7bdf18ab4877d44364e9` in [run 50576595301](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50576595301): 150 unified tests per platform (1 private fixture skipped). No live host adapter, project mutation, or native APRX reconstruction is enabled; manifest remains `files`-only and PR #5 remains draft.**
 
 ArcGIS Import is the unified RustGIS process plugin for supported ArcGIS data,
 styles, layouts, projects, and project packages. Its user-facing design is one
