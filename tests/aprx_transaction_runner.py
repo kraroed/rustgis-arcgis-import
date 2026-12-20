@@ -10,6 +10,8 @@ import re
 import time
 from typing import Any
 
+from aprx_execution_budget import require_schedule_budget
+
 
 class TransactionFailure(RuntimeError):
     pass
@@ -149,13 +151,34 @@ class FakeHostTransactionRunner:
         self.host.call("map.activate", {"name": original_active})
         return "restored" if _map_inventory(self.host)["active"] == original_active else "not_restored"
 
-    def run(self, schedule: dict[str, Any]) -> dict[str, Any]:
+    def run(
+        self,
+        schedule: dict[str, Any],
+        *,
+        budget_calibration: dict[str, Any] | None = None,
+        source_bytes_by_node: dict[str, int] | None = None,
+    ) -> dict[str, Any]:
         if not isinstance(schedule, dict) or schedule.get("execution_enabled") is not False:
             raise ValueError("The runner accepts only an explicitly disabled, test schedule.")
         transactions = schedule.get("transactions")
         operations = schedule.get("operations")
         if not isinstance(transactions, list) or not isinstance(operations, list):
             raise ValueError("The schedule transaction/operation inventory is malformed.")
+
+        budget_estimate = None
+        if budget_calibration is not None:
+            # Read only the map count first. An over-budget plan must be refused
+            # before map.activate, map.new, or any other project-state mutation.
+            inventory = self.host.call("info.project")
+            names = inventory.get("maps") if isinstance(inventory, dict) else None
+            if not isinstance(names, list) or not names or not all(isinstance(name, str) for name in names):
+                raise ValueError("Cannot estimate the execution budget from a malformed map inventory.")
+            budget_estimate = require_schedule_budget(
+                schedule,
+                existing_map_count=len(names),
+                source_bytes_by_node=source_bytes_by_node or {},
+                calibration=budget_calibration,
+            )
 
         original = _snapshot_all_maps(self.host)
         self.host.temp_runs[self.manifest_path] = {
@@ -415,4 +438,5 @@ class FakeHostTransactionRunner:
             "temp_saved_maps_remaining": sorted(self.host.saved_maps),
             "stale_temp_recovery": self.temp_recovery,
             "temp_run_manifest_remaining": self.manifest_path in self.host.temp_runs,
+            "execution_budget": budget_estimate,
         }
