@@ -68,6 +68,14 @@ class ExecutionBudgetTests(unittest.TestCase):
                 source_bytes_by_node={}, calibration=make_calibration(),
             )
 
+    def test_cleanup_reserve_below_conservative_rollback_cost_fails_closed(self):
+        with self.assertRaisesRegex(ExecutionBudgetError, "below the conservative"):
+            estimate_schedule_budget(
+                make_schedule(), existing_map_count=1,
+                source_bytes_by_node={"layer-1": 100},
+                calibration=make_calibration(cleanup_reserve_seconds=3),
+            )
+
     def test_missing_command_calibration_fails_closed(self):
         values = make_calibration()
         del values["seconds_per_command"]["map.import"]
