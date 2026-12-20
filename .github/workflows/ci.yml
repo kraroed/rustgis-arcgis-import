@@ -50,24 +50,34 @@ jobs:
           - os: macos-latest
             platform: macos
     runs-on: ${{ matrix.os }}
-    env:
-      ARCGIS_FIXTURES_TOKEN: ${{ secrets.ARCGIS_FIXTURES_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
+      - name: Detect private fixture credential
+        id: fixture-token
+        env:
+          ARCGIS_FIXTURES_TOKEN: ${{ secrets.ARCGIS_FIXTURES_TOKEN }}
+        shell: bash
+        run: |
+          if [ -n "${ARCGIS_FIXTURES_TOKEN}" ]; then
+            echo "available=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "available=false" >> "${GITHUB_OUTPUT}"
+          fi
+
       - name: Check out private ArcGIS package fixtures
-        if: ${{ env.ARCGIS_FIXTURES_TOKEN != '' }}
+        if: steps.fixture-token.outputs.available == 'true'
         uses: actions/checkout@v4
         with:
           repository: kraroed/rustgis-arcgis-test-fixtures
           ref: main
-          token: ${{ env.ARCGIS_FIXTURES_TOKEN }}
+          token: ${{ secrets.ARCGIS_FIXTURES_TOKEN }}
           path: arcgis-fixtures
           persist-credentials: false
 
       - name: Note unavailable private fixtures
-        if: ${{ env.ARCGIS_FIXTURES_TOKEN == '' }}
-        run: echo "ARCGIS_FIXTURES_TOKEN is not configured; real PPKX inspection tests will be skipped."
+        if: steps.fixture-token.outputs.available != 'true'
+        run: echo "::warning::ARCGIS_FIXTURES_TOKEN is not configured; real PPKX inspection tests are skipped, not passed."
 
       - name: Check out preserved converter sources
         run: |
@@ -111,7 +121,7 @@ jobs:
 
       - name: Test unified plugin foundation
         env:
-          RUSTGIS_FIXTURE_DIR: ${{ env.ARCGIS_FIXTURES_TOKEN != '' && format('{0}/arcgis-fixtures', github.workspace) || '' }}
+          RUSTGIS_FIXTURE_DIR: ${{ steps.fixture-token.outputs.available == 'true' && format('{0}/arcgis-fixtures', github.workspace) || '' }}
         run: |
           python -m compileall -q main.py rustgis_plugin.py arcgis_import source/package/plugin/main.py
           python -m unittest discover -s tests -p "test_*.py" -v
