@@ -8,7 +8,7 @@
 
 The current importer can parse APRX CIM structure, build a typed relationship/data-source graph, and verify FileGDB catalog names through the read-only `verify-extracted-data` command. A user also confirmed extraction of 113 resources and a separate live catalog verification with two APRX files, two FileGDB workspaces, and four of four referenced datasets found. These results establish extraction and catalog-name verification only. They do not establish dataset loading, feature-content validity, map reconstruction, table import, or visual fidelity.
 
-The active PR #5 remains draft. Exact-head cross-platform CI for the fake-host contract suite passed in run 50558435902; the test-only transaction lifecycle runner then passed 11 tests per platform in exact-head run 50558922544. The broader before/after fault matrix remains incomplete. No runtime importer should be enabled on the basis of the schedule builder or fake-host model.
+The active PR #5 remains draft. Exact-head cross-platform CI for the fake-host contract suite passed in run 50558435902; the test-only transaction lifecycle runner then passed 11 tests per platform in exact-head run 50558922544. The expanded fake-host before/after fault matrix subsequently passed on all three platforms in run 50559454781; it is simulation evidence only and does not establish real host IPC or desktop behavior. No runtime importer should be enabled on the basis of the schedule builder or fake-host model.
 
 ## 2. Native capability constraints
 
@@ -180,4 +180,21 @@ The first lifecycle test set covers:
 
 Exact PR #5 head `57bc67f7014afa5b72ba0950e84e3bec4c31428e` passed [run 50558922544](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50558922544) on Windows, Linux, and macOS. The lifecycle suite ran 11 tests per platform; the unified suite ran 76 tests with one private-fixture test skipped. All three exact-head platform artifacts passed archive, manifest, path-safety, binary-format, and cross-platform non-binary-content checks; details and hashes are in `PROTOTYPE_STATUS.md`.
 
-This is a test-only orchestration milestone, not a host adapter or runtime reconstruction. The remaining fault matrix must exercise before/after failures for `map.new`, `layer.addData`, `group.add`, `group.setParent`, `map.save`, `map.remove`, and `map.import`; malformed responses; timeout/termination; post-import verification failure; temporary-file cleanup failure; and active-map restoration failure. A skipped private-fixture test is not a pass. Do not request `edit` permission or enable host mutation before the expanded fake-host matrix, separate permission review, and disposable-project desktop gate pass.
+This is a test-only orchestration milestone, not a host adapter or runtime reconstruction. The expanded fake-host matrix now covers before/after failures for `map.new`, `layer.addData`, `group.add`, `group.setParent`, `map.save`, `map.remove`, and `map.import`; malformed layer responses; lost post-mutation responses; post-import verification failure; simulated timeout/termination; temporary cleanup failure; rollback failure; and active-map restoration failure. Exact PR #5 head `142d4171b715ce65d237e036bac9ade8597e92c8` passed [run 50559454781](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50559454781): 22 lifecycle tests and 87 unified tests per platform (one private fixture test skipped). All three exact-head artifacts passed ZIP, manifest, path-safety, binary-format, and cross-platform non-binary-content checks; hashes are in `PROTOTYPE_STATUS.md`. This remains fake-host simulation: no real RustGIS process/IPC, desktop mutation, or visual fidelity was tested. Do not request `edit` permission or enable host mutation before separate permission review and disposable-project desktop approval.
+
+
+## Expanded transaction fault matrix — exact-head CI passed (2026-12-20)
+
+The test-only lifecycle runner now has 22 tests and passed on Windows, Linux, and macOS in exact PR #5 head `142d4171b715ce65d237e036bac9ade8597e92c8`, [run 50559454781](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50559454781). The unified suite ran 87 tests per platform with one skipped private-PPKX fixture test.
+
+Added coverage for:
+- Before/after injected failures across map creation, data-layer addition, group creation/reparenting, staging save/removal, and append import.
+- Malformed layer-add responses and lost responses after mutation.
+- Pre-append import failure versus post-append uncertainty; only the latter is retained as `imported_unverified`.
+- Post-import inventory verification failure without deleting the possibly imported map.
+- Rollback failure, simulated host request timeout/termination, temporary saved-map cleanup failure, and active-map restoration failure.
+- Preservation of pre-existing maps and earlier successful map commits.
+
+All three exact-head platform artifacts were downloaded and validated; hashes and binary/package details are in `PROTOTYPE_STATUS.md`. This does not validate real IPC, process-tree termination, desktop project mutations, feature contents, or fidelity. The private real-PPKX CI fixture remains skipped.
+
+The fake-host lifecycle gate is now complete at the simulation level. Next gates are a separately reviewed `edit` permission escalation and an approved disposable-project desktop test plan. Do not implement or enable real host mutation before those gates. PR #5 remains draft.

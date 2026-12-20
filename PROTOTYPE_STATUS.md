@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-20  
 **Target RustGIS:** 0.11.0  
-**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. Exact-head Windows/Linux/macOS CI and artifact integrity passed at `57bc67f`; the test-only fake-host transaction runner passed 11 tests on each platform. Private real-PPKX CI fixtures remain skipped. No runtime host mutation or native project reconstruction is enabled; not approved for installation.
+**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. Exact-head Windows/Linux/macOS CI and artifact integrity passed at `142d417`; the test-only fake-host transaction runner passed 22 tests on each platform and the unified suite passed 87 tests with one private-fixture skip. No runtime host mutation or native project reconstruction is enabled; not approved for installation.
 
 ## Unified plugin foundation now present
 
@@ -568,3 +568,23 @@ This validates CI, test-only transaction orchestration, and package integrity on
 ### Remaining fake-host lifecycle coverage
 
 The first runner milestone covers successful single-/multi-map commits, duplicate display names, preservation of earlier commits, staging cleanup, cleanup failures, post-mutation response loss, and active-map restoration on the normal path. The broader fault matrix remains open: before/after failures for every group/layer/map mutation, malformed host responses, explicit host timeout/termination cases, post-import verification faults, and active-map restoration failure. Add those tests before considering the fake-host lifecycle gate complete. Keep all production host mutations disabled.
+
+
+## Expanded fake-host transaction fault matrix CI and package gate — 2026-12-20
+
+Exact PR #5 head `142d4171b715ce65d237e036bac9ade8597e92c8` passed Windows, Linux, and macOS in [CI run 50559454781](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50559454781).
+
+- Test-only APRX transaction lifecycle suite: **22 tests passed per platform**.
+- Unified plugin test suite: **87 passed, 1 skipped per platform**. The skipped test requires private PPKX fixtures; `ARCGIS_FIXTURES_TOKEN` is unavailable to Actions.
+- Preserved package importer suite: **62 passed** with one expected duplicate-archive-member warning per platform.
+- Style converter tests: **5 passed**; layout converter tests: **4 passed**.
+- Helper protocol suite: 13 tests per platform; Windows/POSIX-only fixture skips were platform-appropriate.
+- Fault coverage now includes before/after failures for `map.new`, `layer.addData`, `group.add`, `group.setParent`, `map.save`, `map.remove`, and `map.import`; malformed layer response; lost map creation/import responses; post-import inventory failure; staging rollback failure; simulated host timeout/termination; temporary saved-map cleanup failure; and active-map restoration failure.
+- All three exact-head artifacts were downloaded and inspected:
+  - Windows artifact `17338413156`: outer SHA-256 `b789a81cbfb39eae36ef128d0f4c4dffe9715cea889f451070f32faa221673e0`; inner `.rgplugin` SHA-256 `d420733316604ed48f8f3b9d4f0b32d1336ce3c746627e52d4f3e717ea23eaf7`.
+  - macOS artifact `17339030203`: outer SHA-256 `f8e586f495d8fb4f44e4c0f91b7f13fffb0a597b1d2e54a20b1110abe1c57a31`; inner `.rgplugin` SHA-256 `083afc2b3b113b4570037bd692455a70edb69a07d02ec46de8c309e7f706b331`.
+  - Linux artifact `17337874939`: outer SHA-256 `d267f4740b5d7b3faecbaa8b2dd2bd6014ccd83e3c2b03c5967071584dcfc792`; inner `.rgplugin` SHA-256 `3f5f23f8b016c1cf14df7770a4cf84f006ccf321f0d8127d764421b188417b92`.
+- All outer and inner ZIP integrity checks passed. Each package has 20 unique safe entries with no duplicate, absolute, traversal, or backslash paths. Manifest: ArcGIS Import 0.1.0, process ABI 1, minimum RustGIS 0.11.0, `files` permission only.
+- Converter binaries were identified as Windows PE32+ x86-64, macOS Mach-O arm64, and Linux ELF64 x86-64. Normalized non-binary package paths and contents match across all platforms.
+
+The expanded fault matrix is a fake-host simulation only. It does not test a live RustGIS process, real IPC timeout/termination, desktop project mutation, or visual fidelity. The private fixture test remains skipped, not passed. PR #5 remains open and draft; no runtime host mutation is enabled.

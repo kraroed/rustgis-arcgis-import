@@ -1,6 +1,6 @@
 # RustGIS ArcGIS Import
 
-**Status: unified plugin skeleton with license-free APRX inspection, catalog verification, and read-only import-plan preview. Exact-head Windows/Linux/macOS CI and package integrity passed at `57bc67f`; test-only transaction lifecycle tests passed 11/11 per platform. No native host mutation is enabled; not approved for installation or project reconstruction.**
+**Status: unified plugin skeleton with license-free APRX inspection, catalog verification, and read-only import-plan preview. Exact-head Windows/Linux/macOS CI and package integrity passed at `57bc67f`; test-only transaction lifecycle tests passed 22/22 per platform and the unified suite passed 87 tests. No native host mutation is enabled; not approved for installation or project reconstruction.**
 
 ArcGIS Import is the unified RustGIS process plugin for supported ArcGIS data,
 styles, layouts, projects, and project packages. Its user-facing design is one
@@ -348,6 +348,13 @@ The published RustGIS v0.11.0 map/group command contract has been audited. A tes
 
 ## Current validation boundary
 
-The test-only fake-host transaction lifecycle runner is validated in [CI run 50558922544](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50558922544): 11 lifecycle tests and 76 unified tests passed on Windows, Linux, and macOS (one private real-PPKX test skipped per platform because Actions could not check out the private fixtures). The exact-head platform packages passed ZIP, manifest, path-safety, binary-format, and cross-platform content checks. See `PROTOTYPE_STATUS.md` and `NATIVE_APRX_RECONSTRUCTION_DESIGN.md`.
+The test-only fake-host transaction lifecycle runner is validated in [CI run 50558922544](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50558922544): 22 lifecycle tests and 87 unified tests passed on Windows, Linux, and macOS (one private real-PPKX test skipped per platform because Actions could not check out the private fixtures). The exact-head platform packages passed ZIP, manifest, path-safety, binary-format, and cross-platform content checks. See `PROTOTYPE_STATUS.md` and `NATIVE_APRX_RECONSTRUCTION_DESIGN.md`.
 
 The runner is test-only. It does not call RustGIS, and the plugin manifest still requests only `files`. Native map reconstruction, dataset loading, desktop runtime validation, and visual fidelity remain unaccepted. The expanded fault-injection matrix and separate `edit` permission review are still required; PR #5 remains draft.
+
+
+## Expanded transaction fault matrix
+
+The test-only fake-host lifecycle suite now contains 22 tests and passed on Windows, Linux, and macOS in [exact-head CI run 50559454781](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50559454781). It covers before/after injected failures across map, layer and group mutations; malformed/lost responses; post-import verification; rollback and cleanup failure; simulated timeout/termination; and active-map restoration failure. The unified suite passed 87 tests per platform with one private-fixture test skipped.
+
+All three exact-head packages passed archive, manifest, path-safety, binary-format and cross-platform content checks. The runner remains test-only and does not exercise a live RustGIS process or actual desktop mutation. The next gates are separate `edit` permission review and disposable-project desktop approval. No native reconstruction or fidelity acceptance is claimed; PR #5 remains draft.
