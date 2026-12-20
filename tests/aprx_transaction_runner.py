@@ -355,8 +355,8 @@ class FakeHostTransactionRunner:
             cleanup_attempted = False
             temporary_cleanup = "not_required"
             unexpected_table_ids: set[Any] = set()
+            removed_table_ids: set[Any] = set()
             changed_table_ids: set[Any] = set()
-            table_inventory_verified = True
             project_global_recovery_required = False
             layer_add_started = False
 
@@ -384,7 +384,8 @@ class FakeHostTransactionRunner:
                         if before_add["tables"] != original_tables:
                             added, removed, changed = _table_inventory_changes(original_tables, before_add["tables"])
                             unexpected_table_ids.update(added)
-                            changed_table_ids.update(removed + changed)
+                            removed_table_ids.update(removed)
+                            changed_table_ids.update(changed)
                             project_global_recovery_required = True
                             raise TransactionFailure("Project-global table inventory changed before layer.addData.")
                         before_layer_ids = set(before_add["layers"])
@@ -399,7 +400,8 @@ class FakeHostTransactionRunner:
                             original_tables, after_add["tables"]
                         )
                         unexpected_table_ids.update(added_tables)
-                        changed_table_ids.update(removed_tables + changed_tables)
+                        removed_table_ids.update(removed_tables)
+                        changed_table_ids.update(changed_tables)
                         if added_tables or removed_tables or changed_tables:
                             project_global_recovery_required = True
                             raise TransactionFailure(
@@ -422,13 +424,21 @@ class FakeHostTransactionRunner:
                             not isinstance(ids, list) or len(ids) != 1
                             or isinstance(ids[0], bool) or not isinstance(ids[0], int)
                             or isinstance(primary, bool) or not isinstance(primary, int) or primary != ids[0]
-                            or response_tables not in ([], None)
-                            or len(new_layer_ids) != 1 or ids[0] not in new_layer_ids
                         ):
-                            if response_tables not in ([], None):
-                                project_global_recovery_required = True
                             raise TransactionFailure(
-                                "layer.addData response did not match the exact before/after layer and table inventory diff."
+                                "layer.addData must return exactly one owned layer ID in its response."
+                            )
+                        if response_tables not in ([], None):
+                            project_global_recovery_required = True
+                            for table in response_tables if isinstance(response_tables, list) else []:
+                                if isinstance(table, dict) and table.get("id") is not None:
+                                    unexpected_table_ids.add(table["id"])
+                            raise TransactionFailure(
+                                "layer.addData reported project-global tables; exact table recovery is required."
+                            )
+                        if len(new_layer_ids) != 1 or ids[0] not in new_layer_ids:
+                            raise TransactionFailure(
+                                "layer.addData response did not match the exact before/after layer inventory diff."
                             )
                         layer_ids[operation["node_key"]] = ids[0]
                         layer_add_started = False
@@ -586,6 +596,11 @@ class FakeHostTransactionRunner:
                     except Exception as cleanup_exc:
                         temporary_cleanup = f"failed: {cleanup_exc}"
 
+            if project_global_recovery_required and state in {"rolled_back", "failed_before_mutation"}:
+                # The staging map can be removed, but project-global table side
+                # effects are not owned by that map and must never be guessed away.
+                state = "recovery_required"
+
             results.append({
                 "transaction_key": transaction.get("transaction_key"),
                 "map_key": map_key,
@@ -595,6 +610,15 @@ class FakeHostTransactionRunner:
                 "imported_unverified": imported_unverified,
                 "cleanup": cleanup,
                 "temporary_cleanup": temporary_cleanup,
+                "project_global_recovery_required": project_global_recovery_required,
+                "project_global_recovery_status": (
+                    "manual_review_required" if project_global_recovery_required else "not_required"
+                ),
+                "project_global_table_changes": {
+                    "added_ids": sorted(unexpected_table_ids, key=str),
+                    "removed_ids": sorted(removed_table_ids, key=str),
+                    "changed_ids": sorted(changed_table_ids, key=str),
+                },
                 "failure": failure,
             })
 
