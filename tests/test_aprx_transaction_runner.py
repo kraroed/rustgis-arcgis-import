@@ -445,6 +445,116 @@ class AprxTransactionRunnerTests(unittest.TestCase):
         self.assertEqual(tx["project_global_table_changes"]["cleaned_up_ids"], [])
         self.assertEqual(host.tables, [])
 
+    def test_map_import_layer_id_mismatch_is_unverified(self):
+        class LayerIDMutationHost(FakeRustGisHost):
+            def _dispatch(self, command, params):
+                result = super()._dispatch(command, params)
+                if command == "map.import":
+                    self._active().layers[0]["id"] += 1000
+                return result
+
+        host = LayerIDMutationHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "imported_unverified")
+        self.assertTrue(tx["imported_unverified"])
+        self.assertIn("layer ID set", tx["failure"])
+        self.assertEqual(tx["imported_map"], "Imported Map")
+        self.assertEqual(host.call("info.project")["maps"], ["Existing", "Imported Map"])
+
+    def test_map_import_group_id_mismatch_is_unverified(self):
+        class GroupIDMutationHost(FakeRustGisHost):
+            def _dispatch(self, command, params):
+                result = super()._dispatch(command, params)
+                if command == "map.import":
+                    self._active().groups[0]["id"] += 1000
+                return result
+
+        host = GroupIDMutationHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "imported_unverified")
+        self.assertTrue(tx["imported_unverified"])
+        self.assertIn("group ID set", tx["failure"])
+        self.assertEqual(tx["imported_map"], "Imported Map")
+
+    def test_map_import_unexpected_table_addition_is_unverified(self):
+        class TableSideEffectHost(FakeRustGisHost):
+            def _dispatch(self, command, params):
+                result = super()._dispatch(command, params)
+                if command == "map.import":
+                    self.tables.append({"id": 16, "name": "Unexpected import table"})
+                return result
+
+        host = TableSideEffectHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "imported_unverified")
+        self.assertTrue(tx["project_global_recovery_required"])
+        self.assertEqual(tx["project_global_table_changes"]["added_ids"], [16])
+        self.assertEqual(tx["project_global_table_changes"]["cleaned_up_ids"], [])
+        self.assertEqual(host.tables, [{"id": 16, "name": "Unexpected import table"}])
+        self.assertEqual([c for c, _ in host.calls].count("table.remove"), 0)
+
+    def test_map_import_removed_preexisting_table_is_unverified(self):
+        class TableSideEffectHost(FakeRustGisHost):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                self.tables = [{"id": 17, "name": "Existing table"}]
+
+            def _dispatch(self, command, params):
+                result = super()._dispatch(command, params)
+                if command == "map.import":
+                    self.tables.clear()
+                return result
+
+        host = TableSideEffectHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "imported_unverified")
+        self.assertTrue(tx["project_global_recovery_required"])
+        self.assertEqual(tx["project_global_table_changes"]["removed_ids"], [17])
+        self.assertEqual(host.tables, [])
+
+    def test_map_import_changed_preexisting_table_is_unverified(self):
+        class TableSideEffectHost(FakeRustGisHost):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                self.tables = [{"id": 18, "name": "Existing table"}]
+
+            def _dispatch(self, command, params):
+                result = super()._dispatch(command, params)
+                if command == "map.import":
+                    self.tables[0]["name"] = "Changed table"
+                return result
+
+        host = TableSideEffectHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "imported_unverified")
+        self.assertTrue(tx["project_global_recovery_required"])
+        self.assertEqual(tx["project_global_table_changes"]["changed_ids"], [18])
+        self.assertEqual(host.tables, [{"id": 18, "name": "Changed table"}])
+
+    def test_map_import_response_lost_after_table_addition_is_detected(self):
+        class TableSideEffectHost(FakeRustGisHost):
+            def _dispatch(self, command, params):
+                result = super()._dispatch(command, params)
+                if command == "map.import":
+                    self.tables.append({"id": 19, "name": "Unexpected import table"})
+                return result
+
+        host = TableSideEffectHost(("Existing",), active_map="Existing")
+        host.inject_failure("map.import", when="after", message="import response lost")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "imported_unverified")
+        self.assertTrue(tx["project_global_recovery_required"])
+        self.assertIn("import response lost", tx["failure"])
+        self.assertEqual(tx["imported_map"], "Imported Map")
+        self.assertEqual(tx["project_global_table_changes"]["added_ids"], [19])
+        self.assertEqual(host.tables, [{"id": 19, "name": "Unexpected import table"}])
+
     def test_post_import_inventory_failure_preserves_imported_map_as_unverified(self):
         class FailOnceAfterImportHost(FakeRustGisHost):
             fail_next_info = False
