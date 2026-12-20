@@ -348,7 +348,7 @@ The published RustGIS v0.11.0 map/group command contract has been audited. A tes
 
 ## Current validation boundary
 
-The test-only fake-host transaction lifecycle runner is validated in [CI run 50558922544](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50558922544): 22 lifecycle tests and 87 unified tests passed on Windows, Linux, and macOS (one private real-PPKX test skipped per platform because Actions could not check out the private fixtures). The exact-head platform packages passed ZIP, manifest, path-safety, binary-format, and cross-platform content checks. See `PROTOTYPE_STATUS.md` and `NATIVE_APRX_RECONSTRUCTION_DESIGN.md`.
+The test-only fake-host transaction lifecycle runner is validated in [CI run 50558922544](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50558922544): 22 lifecycle tests and 87 unified tests passed on Windows, Linux, and macOS (one private real-PPKX test skipped per platform because Actions could not check out the private fixtures). The exact-head platform packages passed ZIP, manifest, path-safety, binary-format, and cross-platform content checks. See `PROTOTYPE_STATUS.md`, `NATIVE_APRX_RECONSTRUCTION_DESIGN.md`, and the review-ready `NATIVE_APRX_PERMISSION_AND_DESKTOP_TEST_PLAN.md`.
 
 The runner is test-only. It does not call RustGIS, and the plugin manifest still requests only `files`. Native map reconstruction, dataset loading, desktop runtime validation, and visual fidelity remain unaccepted. The expanded fault-injection matrix and separate `edit` permission review are still required; PR #5 remains draft.
 
@@ -358,3 +358,6 @@ The runner is test-only. It does not call RustGIS, and the plugin manifest still
 The test-only fake-host lifecycle suite now contains 22 tests and passed on Windows, Linux, and macOS in [exact-head CI run 50559454781](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50559454781). It covers before/after injected failures across map, layer and group mutations; malformed/lost responses; post-import verification; rollback and cleanup failure; simulated timeout/termination; and active-map restoration failure. The unified suite passed 87 tests per platform with one private-fixture test skipped.
 
 All three exact-head packages passed archive, manifest, path-safety, binary-format and cross-platform content checks. The runner remains test-only and does not exercise a live RustGIS process or actual desktop mutation. The next gates are separate `edit` permission review and disposable-project desktop approval. No native reconstruction or fidelity acceptance is claimed; PR #5 remains draft.
+
+
+A review-ready permission and disposable-project desktop test proposal is available in `NATIVE_APRX_PERMISSION_AND_DESKTOP_TEST_PLAN.md`. It does not change the manifest or authorize project mutation; explicit user approval remains required.

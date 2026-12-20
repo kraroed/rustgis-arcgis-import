@@ -198,3 +198,8 @@ Added coverage for:
 All three exact-head platform artifacts were downloaded and validated; hashes and binary/package details are in `PROTOTYPE_STATUS.md`. This does not validate real IPC, process-tree termination, desktop project mutations, feature contents, or fidelity. The private real-PPKX CI fixture remains skipped.
 
 The fake-host lifecycle gate is now complete at the simulation level. Next gates are a separately reviewed `edit` permission escalation and an approved disposable-project desktop test plan. Do not implement or enable real host mutation before those gates. PR #5 remains draft.
+
+
+## Permission and desktop acceptance review
+
+A separate review-ready proposal is maintained in `NATIVE_APRX_PERMISSION_AND_DESKTOP_TEST_PLAN.md`. It defines the proposed `edit` + `files` permission delta (no `network`), user-facing install explanation, the not-sandboxed process-plugin limitation, required host commands, and a disposable-project success/recovery test plan. It is a proposal only: the manifest remains `files`-only, no real host mutation is enabled, and user approval is required before permission escalation or desktop mutation testing.
