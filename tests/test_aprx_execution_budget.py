@@ -54,7 +54,7 @@ class ExecutionBudgetTests(unittest.TestCase):
             calibration=make_calibration(),
         )
         self.assertEqual(result["operation_counts"]["map.activate"], 5)
-        self.assertEqual(result["operation_counts"]["info.project"], 17)
+        self.assertEqual(result["operation_counts"]["info.project"], 18)
         self.assertEqual(result["operation_counts"]["map.save"], 1)
         self.assertEqual(result["operation_counts"]["map.remove"], 1)
         self.assertEqual(result["operation_counts"]["map.import"], 1)
