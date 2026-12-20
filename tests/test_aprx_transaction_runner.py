@@ -475,6 +475,44 @@ class AprxTransactionRunnerTests(unittest.TestCase):
         self.assertEqual(tx["project_global_table_changes"]["cleaned_up_ids"], [])
         self.assertEqual(host.tables, [])
 
+    def test_staging_group_name_mismatch_is_rejected(self):
+        class NameMutationHost(FakeRustGisHost):
+            def _dispatch(self, command, params):
+                result = super()._dispatch(command, params)
+                if command == "group.add":
+                    self._active().groups[-1]["name"] = "Unexpected name"
+                return result
+
+        host = NameMutationHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "rolled_back")
+        self.assertIn("name mismatch", tx["failure"])
+
+    def test_imported_group_name_mismatch_is_unverified(self):
+        class NameMutationHost(FakeRustGisHost):
+            def _dispatch(self, command, params):
+                result = super()._dispatch(command, params)
+                if command == "map.import":
+                    self._active().groups[0]["name"] = "Unexpected name"
+                return result
+
+        host = NameMutationHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "imported_unverified")
+        self.assertTrue(tx["imported_unverified"])
+        self.assertIn("name mismatch", tx["failure"])
+
+    def test_group_name_whitespace_is_normalized_by_host(self):
+        schedule = one_map_schedule()
+        schedule["operations"][2]["name"] = "  Transport  "
+        host = FakeRustGisHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(schedule)
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "committed")
+        self.assertEqual(host._active().groups[0]["name"], "Transport")
+
     def test_staging_group_parent_mismatch_is_rejected(self):
         class ParentMutationHost(FakeRustGisHost):
             def _dispatch(self, command, params):
