@@ -1,7 +1,7 @@
 import unittest
 
 from aprx_execution_budget import ExecutionBudgetError
-from aprx_transaction_runner import FakeHostTransactionRunner, recover_stale_temp_runs
+from aprx_transaction_runner import FakeHostTransactionRunner, _DeadlineHost, recover_stale_temp_runs
 from fake_rustgis_host import FakeMap, FakeRustGisHost, HostCommandError, ProcessTermination
 
 
@@ -57,6 +57,17 @@ def budget_calibration(**overrides):
     }
     values.update(overrides)
     return values
+
+class FakeClock:
+    def __init__(self):
+        self.value = 0.0
+
+    def __call__(self):
+        return self.value
+
+    def advance(self, seconds):
+        self.value += seconds
+
 
 def run_as_mutating_plugin_command(host, schedule):
     """Model RustGIS run_plugin()/guarded(): one outer snapshot for the whole command."""
@@ -406,6 +417,60 @@ class AprxTransactionRunnerTests(unittest.TestCase):
         )
         self.assertTrue(result["execution_budget"]["fits"])
         self.assertEqual(result["transactions"][0]["state"], "committed")
+
+    def test_deadline_refuses_next_host_call_when_time_elapsed_between_operations(self):
+        host = FakeRustGisHost(("Existing",), active_map="Existing")
+        clock = FakeClock()
+        guarded = _DeadlineHost(
+            host,
+            budget_calibration(cleanup_reserve_seconds=1),
+            {"layer-roads": 100},
+            clock=clock,
+        )
+        guarded.call("info.project")
+        clock.advance(89.2)
+        before = len(host.calls)
+        with self.assertRaisesRegex(ExecutionBudgetError, "remaining cleanup reserve"):
+            guarded.call("map.new", {"name": "Must Not Start"})
+        self.assertEqual(len(host.calls), before)
+        self.assertEqual(host.call("info.project")["maps"], ["Existing"])
+
+    def test_cleanup_calls_are_limited_to_the_remaining_reserved_pool(self):
+        host = FakeRustGisHost(("Existing",), active_map="Existing")
+        clock = FakeClock()
+        guarded = _DeadlineHost(
+            host,
+            budget_calibration(cleanup_reserve_seconds=1),
+            {"layer-roads": 100},
+            clock=clock,
+        )
+        clock.advance(89.2)
+        for _ in range(9):
+            guarded.call("info.project", cleanup=True)
+        before = len(host.calls)
+        with self.assertRaisesRegex(ExecutionBudgetError, "cleanup reserve remains"):
+            guarded.call("map.remove", {"name": "Staging"}, cleanup=True)
+        self.assertEqual(len(host.calls), before)
+
+    def test_host_call_exceeding_its_calibrated_upper_bound_is_reported(self):
+        clock = FakeClock()
+
+        class SlowHost(FakeRustGisHost):
+            def call(self, command, params=None):
+                response = super().call(command, params)
+                clock.advance(0.2)
+                return response
+
+        host = SlowHost(("Existing",), active_map="Existing")
+        guarded = _DeadlineHost(
+            host,
+            budget_calibration(),
+            {"layer-roads": 100},
+            clock=clock,
+        )
+        with self.assertRaisesRegex(ExecutionBudgetError, "exceeded its calibrated upper bound"):
+            guarded.call("info.project")
+        self.assertEqual([command for command, _ in host.calls], ["info.project"])
 
     def test_package_inventory_derives_conservative_workspace_bound_for_budget(self):
         host = FakeRustGisHost(("Existing",), active_map="Existing")
