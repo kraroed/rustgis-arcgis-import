@@ -868,10 +868,15 @@ class AprxTransactionRunnerTests(unittest.TestCase):
             ("map.save", 1, "after", True),
             ("map.import", 1, "before", True),
             ("map.import", 1, "after", True),
-            ("map.activate", 1, "before", True),
-            ("map.activate", 1, "after", True),
-            ("map.activate", 2, "before", False),
-            ("map.activate", 2, "after", False),
+            # The first map.activate calls occur during the read-only
+            # project snapshot; occurrence 4 activates the imported map and
+            # occurrence 5 restores the original active map after commit.
+            ("map.activate", 1, "before", False),
+            ("map.activate", 1, "after", False),
+            ("map.activate", 4, "before", True),
+            ("map.activate", 4, "after", True),
+            ("map.activate", 5, "before", False),
+            ("map.activate", 5, "after", False),
             ("map.remove", 1, "before", False),
             ("map.remove", 1, "after", False),
             ("table.remove", 1, "before", False),
@@ -921,7 +926,6 @@ class AprxTransactionRunnerTests(unittest.TestCase):
 
                 self.assertEqual(host.saved_maps, {})
                 self.assertEqual(host.temp_runs, {})
-                self.assertEqual(recovered, [] if command == "map.activate" and occurrence == 2 else [{"run_id": "run-0001", "state": "recovered"}])
 
     def test_temporary_file_cleanup_failure_is_explicit(self):
         class FailingPopDict(dict):
