@@ -410,3 +410,8 @@ Workspace-size preflight also cross-checks the layer/source workspace identity a
 The first CI pass for the workspace provenance tests found a fixture that reached the layer/source mismatch guard before the intended traversal guard. The fixture was corrected to give both records the same unsafe path; exact-head cross-platform CI for commit `23b9389ea84d8310e8147b9c75b87bbfbd48eaf9` is pending.
 
 The monotonic deadline guard, workspace-size upper-bound mapping, and inventory provenance regressions passed exact-head Windows/macOS/Linux CI in [run 50570988332](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50570988332): 124 unified tests per platform (one private PPKX fixture test skipped), plus 62 preserved package importer tests per platform. All three platform artifacts passed ZIP, manifest, path-safety, and cross-platform source-content checks. This is test-only validation, not measured desktop performance or real project mutation; see `PROTOTYPE_STATUS.md` for hashes and limitations.
+
+
+### Partial APRX planning
+
+The read-only planner records unresolved, unsupported, missing, ambiguous, unreachable, and standalone-table resources in a deterministic deferred-resource inventory. Verified layers can be scheduled independently in a partial map; deferred items never produce host commands. This remains a non-executing schedule, not a live import capability.
