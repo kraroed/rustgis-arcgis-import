@@ -73,6 +73,11 @@ class AprxImportPlanTests(unittest.TestCase):
         self.assertEqual(plan["counts"]["layers_add_layer"], 2)
         self.assertEqual(plan["counts"]["tables_defer_table_import"], 1)
         self.assertEqual(plan["maps"][0]["tables"][0]["action"], "defer_table_import")
+        self.assertTrue(any(
+            item["resource_type"] == "standalone_table"
+            and item["classification"] == "deferred"
+            for item in plan["deferred_resources"]
+        ))
         self.assertEqual(
             plan["maps"][0]["tables"][0]["deferred_reason"],
             "native_table_add_semantics_not_verified",
