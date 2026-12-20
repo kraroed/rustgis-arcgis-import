@@ -224,12 +224,18 @@ def _group_structure_mismatches(
         if not isinstance(actual, dict):
             mismatches.append(f"group {group_id} is missing")
             continue
-        if actual.get("parent") != structure["parent"]:
+        actual_parent = actual.get("parent")
+        expected_parent = structure["parent"]
+        if (
+            (actual_parent is not None and (isinstance(actual_parent, bool) or not isinstance(actual_parent, int)))
+            or actual_parent != expected_parent
+        ):
             mismatches.append(f"group {group_id} parent mismatch")
         actual_layers = actual.get("layers")
         expected_layers = structure["layers"]
         if (
             not isinstance(actual_layers, list)
+            or any(isinstance(identity, bool) or not isinstance(identity, int) for identity in actual_layers)
             or len(actual_layers) != len(expected_layers)
             or set(actual_layers) != expected_layers
         ):
