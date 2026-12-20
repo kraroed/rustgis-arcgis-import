@@ -1,4 +1,4 @@
-# ArcGIS Import implementation status
+**Status:** Unified RustGIS ArcGIS importer prototype with license-free APRX inspection, partial planning, explicit deferred resources, and a fake-host-only transaction runner. Latest transaction fault-matrix head `89cfa6e499721177523b12192c90d579daf5d534` passed exact-head Windows/macOS/Linux push and PR CI; private real-PPKX fixture validation remains pending because `ARCGIS_FIXTURES_TOKEN` is not configured. PR #5 remains draft; manifest permissions are `files`-only and execution remains disabled.
 
 **Date:** 2026-12-20  
 **Target RustGIS:** 0.11.0  
@@ -1002,3 +1002,23 @@ Exact implementation head: `6d26a539047de62a1402212a3860e9afef3e1076`.
 The private real-PPKX test was skipped on all platforms; the workflow explicitly warns that it is skipped, not passed. Therefore this accepts the synthetic partial-planning/deferred-resource implementation and its cross-platform test artifacts only. It does not validate private PPKX inspection, nested `CIMGroupLayer.Layers` ordering, live RustGIS Desktop behavior, native project reconstruction, or real host mutation.
 
 The schedule remains read-only with `execution_enabled=false`; manifest permissions remain `files`-only; PR #5 remains draft.
+
+## Transaction process-termination matrix — exact-head test-only acceptance — 2026-12-20
+
+Exact test head: `89cfa6e499721177523b12192c90d579daf5d534`.
+
+- Push CI [50641945685](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50641945685) and PR CI [50641949417](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50641949417) passed on Windows, macOS, and Linux.
+- The unified plugin foundation ran 169 tests per platform; one private real-PPKX inspection test was skipped per platform because `ARCGIS_FIXTURES_TOKEN` was not configured.
+- The new 20-case matrix injects process termination before and after `map.new`, `layer.addData`, `group.add`, `group.setParent`, `map.save`, `map.import`, snapshot/import/final `map.activate` calls, staging `map.remove`, and exact-ID `table.remove`.
+- Each case verifies outer-command rollback restores the original map set, active map, and pre-existing project-global tables. Any external temporary file must be listed in the exact run manifest; a later recovery removes only old manifest-owned files.
+- Recovery now tolerates a path recorded before `map.save` that was never written because termination happened before the save call. It still refuses unsafe paths, duplicate entries, and actual files not listed in the manifest.
+
+| Platform | PR artifact ID | Outer ZIP SHA-256 | Inner `.rgplugin` SHA-256 |
+|---|---:|---|---|
+| Windows | `17372397539` | `b2a1a55a85e28148373257c927824bbe505ed0329f83b5a1d7ba26fcdda13509` | `6c3492bebc6d60eee64019a7e283e3b952ff3122dc0751bbed182cc5087dfba4` |
+| Linux | `17372477222` | `b6d46e967a49b5794216fe6ba66a8439e30e921efe121111b2fc0d5159136b00` | `6f9e1cdc521c9253c8c5b219d7da9a68458ed52cb4adbbc599ae369b2587179a` |
+| macOS | `17371644525` | `c79ee37379a90034d212f1a34677a5ced73592fa205cfb7405d7a53e791c6206` | `303eb64f1103ebf454f379a780d6114cac4421f2d4024e23862a5ef202f7a469` |
+
+All three artifacts passed outer/inner ZIP integrity checks, contained 20 entries, included the APRX planner/executor/reader/graph modules, retained `files`-only permissions and RustGIS minimum version 0.11.0, and contained the expected PE32+, ELF64, and Mach-O platform binaries. The 18 common non-binary entries matched after CRLF/LF normalization.
+
+This accepts the process-termination matrix and recovery model as fake-host test evidence only. It does not validate real PPKX fidelity, nested `CIMGroupLayer.Layers` direction, live RustGIS Desktop behavior, or production host mutation. PR #5 remains draft; `execution_enabled=false`.
