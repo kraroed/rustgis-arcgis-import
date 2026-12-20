@@ -339,3 +339,7 @@ The inventory-call estimate now accounts for all success-path fake-runner invent
 ### Workspace inventory identity and provenance checks — 2026-12-19
 
 The byte-bound mapper now cross-checks the layer's workspace against the matched source workspace, rejects duplicate selected node keys, and sums only package inventory members classified as `File geodatabase component`. This avoids deriving a source-size bound from a mismatched path or unrelated package resource. It also normalizes Windows single-backslash separators. Three additional regressions were added; exact-head CI is pending.
+
+### Workspace-path regression fixture correction — 2026-12-20
+
+Run 50570761595 failed on macOS and Linux because the invalid-workspace test used mismatched layer/source paths and therefore correctly hit the identity guard before the traversal guard. The fixture now uses the same unsafe path in both records. No production validation logic changed; exact-head cross-platform CI for the corrected test fixture is pending.
