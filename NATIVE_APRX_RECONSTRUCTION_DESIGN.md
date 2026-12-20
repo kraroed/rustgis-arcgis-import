@@ -297,3 +297,11 @@ Implications for the approved one-command/package-level-undo design:
 6. Do not silently split the workflow into separate commands; that would change the approved one-undo architecture and requires a new scope decision.
 
 This is a newly documented compatibility/performance gate. No live import command exists yet, so no performance or timing acceptance is claimed.
+
+## Test-only execution budget model — 2026-12-19
+
+Added `tests/aprx_execution_budget.py` and `tests/test_aprx_execution_budget.py`. The model is deliberately outside the shipped plugin and accepts only schedules with `execution_enabled: false`. It requires measured upper-bound calibration for every host command, preflight/report overhead, conservative layer-add throughput, and a defensible byte estimate for every selected layer. Missing calibration or source size fails closed; the estimator does not substitute zero or guessed values.
+
+The lifecycle estimate includes the existing-map snapshot, map activation/inventory calls, per-map staging/save/removal/import/verification, and local temporary-file cleanup. A separate monotonic deadline guard refuses to start a host call unless its calibrated upper bound plus cleanup reserve still fits. The initial 90-second internal deadline and 15-second cleanup reserve are proposed engineering targets only; they are not measured performance claims and do not override RustGIS v0.11.0's 120-second desktop cap.
+
+The new tests cover lifecycle call accounting, missing/invalid source sizes, missing command calibration, over-budget refusal, accepted budgets, and deadline reserve behavior. These tests do not execute a RustGIS host or integrate the guard into a production mutation path. No runtime execution, edit permission, or desktop mutation is enabled. Next: prove budget rejection occurs before the first fake-host mutation, then obtain real disposable-desktop measurements before supplying production calibration values.
