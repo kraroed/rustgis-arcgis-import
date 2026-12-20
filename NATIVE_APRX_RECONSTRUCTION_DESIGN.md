@@ -454,3 +454,10 @@ Source references:
 - [RustGIS v0.11.0 place_group](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/map/src/lib.rs#L3563-L3618)
 
 This remains a test-only contract milestone. It does not authorize production host mutation, `edit` permission, live APRX execution, or live RustGIS Desktop acceptance.
+
+
+## Partial import and deferred-resource policy — 2026-12-20
+
+A partial APRX graph must not force the importer to discard independently verified content. The pure planner exposes a deterministic `deferred_resources` inventory with resource type, stable map/object keys, classification, and reason. The schedule builder may schedule a map marked `partial`, but it emits native operations only for verified layers and supported structural groups. Ambiguous, missing, unverified, unsupported, unresolved, unreachable, and standalone-table resources remain deferred and never produce host commands. A deferred parent group causes all descendant layers/groups to remain deferred; the scheduler must not reparent descendants at the map root.
+
+Map transactions remain independent and append-only. This does not enable execution: `execution_enabled=false`, `files`-only manifest, and draft PR remain mandatory. Exact-head cross-platform CI and artifact inspection are required before accepting the planner/scheduler change.
