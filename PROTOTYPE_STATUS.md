@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-20  
 **Target RustGIS:** 0.11.0  
-**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. The test-only fake-host transaction runner now models per-add layer/group/table inventory diffs, removes at most one newly added standalone table by exact ID using the audited undoable `table.remove` command, verifies the full relevant project inventory, and fails closed on unresolved side effects. Exact-head Windows/Linux/macOS CI passed at implementation code head `c3ef677ef006deae192ebdab179edd42b25f96e1` in run 50573632648; all three platform artifacts were downloaded and inspected. No live host adapter, runtime mutation, or native project reconstruction is enabled; manifest remains `files`-only and PR #5 remains draft.
+**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. The test-only fake-host transaction runner now verifies exact staged/imported layer and group ID sets, checks project-global table invariants across staging and map import, and preserves imported maps as unverified when a post-import contract check fails. Exact-head Windows/Linux/macOS CI passed at implementation code head `b16263fefcaa12f86e07a739f2b358481c185dd1` in run 50574716468; all three platform artifacts were downloaded and inspected. No live host adapter, runtime mutation, or native project reconstruction is enabled; manifest remains `files`-only and PR #5 remains draft.
 
 ## Unified plugin foundation now present
 
@@ -831,4 +831,34 @@ Package inspection:
 
 This accepts the test-only transaction-safety changes and packaged build artifacts for the validated code head. It does not establish a live RustGIS Desktop import, real host timing, or native APRX reconstruction. The manifest remains `files`-only, PR #5 remains draft, and no release or merge is authorized.
 
-Next acceptance criterion: strengthen the post-`map.import` verification to compare exact layer/group ID sets and confirm that the project-global standalone-table inventory is unchanged, including failed/response-lost import cases. The RustGIS v0.11.0 source audit for this boundary is recorded in the suite's `NATIVE_CAPABILITY_AUDIT.md` and `TASK_CHECKLIST.md`.
+The next map-import verification criterion was completed and accepted at code head `b16263fefcaa12f86e07a739f2b358481c185dd1` in run 50574716468; see the acceptance record below.
+
+
+## Map-import identity and standalone-table invariants — exact-head acceptance — 2026-12-20
+
+Implementation code head `b16263fefcaa12f86e07a739f2b358481c185dd1` passed Windows, macOS, and Linux in [CI run 50574716468](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50574716468).
+
+The test-only runner now:
+- Compares the exact staged layer/group ID sets against transaction-owned IDs before saving.
+- Compares exact imported layer/group ID sets after explicit activation; count-only verification is no longer sufficient.
+- Verifies standalone-table inventory remains identical after `map.import` and after activation.
+- Inspects full map/table inventory after a failed or response-lost `map.import`; any added, removed, or changed table is reported as project-global recovery required, and the imported map remains unverified.
+- Rejects boolean group IDs and cross-checks numeric group IDs against the actual staged inventory.
+- Includes the extra post-import failure inventory read and `table.remove` command in the execution-budget model. The cleanup reserve now accounts for nine `info.project` reads, two `map.activate` calls, one `map.remove`, one `table.remove`, and one temporary-file cleanup upper bound.
+
+Per-platform tests:
+- Unified plugin foundation: **141 passed, 1 skipped**. The private PPKX fixture remains skipped because `ARCGIS_FIXTURES_TOKEN` is unavailable.
+- Preserved package importer: **62 passed, 1 warning**.
+- Helper protocol: **13 tests**; Windows skipped 5 platform-specific tests, macOS/Linux skipped 2 each.
+- Runner test module: 52 test methods. Execution-budget test module: 25 test methods.
+
+Artifacts for run 50574716468:
+- Linux artifact `17344653639`, outer ZIP SHA-256 `70ff3a6ea60939b655c35f653f0efb8dc47974c319ea3f1a242e55c7bc752388`, inner `.rgplugin` SHA-256 `447b52bd83f2a177ad748d61c76d2572a530dd5679aa90c89c34e3256ebfcc1`.
+- macOS artifact `17345530226`, outer ZIP SHA-256 `7ba337f70875a782e11df8b914cf69fc566aa54fc38da662d942078d8bbf4be7`, inner `.rgplugin` SHA-256 `a5637068456da63d7fc3175500dfacc8b1bbf8da41da874162b4d0b74dcc1482`.
+- Windows artifact `17345186142`, outer ZIP SHA-256 `51a22f101a0ce7ada01e89a23e44d79d038ac240a141b8ef037626497da76edd`, inner `.rgplugin` SHA-256 `fc55d0e4db8a47577a581309799f9d1bb116ae0bd203ad1c992b0db738bbe2d1`.
+
+All three packages contain 20 unique safe entries, no symlinks/path traversal/case collisions/development files, and 18 shared non-binary files that match after CRLF/LF normalization. Manifest metadata is consistent: process runtime, ABI 1, minimum RustGIS 0.11.0, `files`-only permissions, and only the three existing read-only commands. The binaries are Linux ELF64 x86-64, macOS Mach-O arm64, and Windows PE32+ x86-64.
+
+This accepts the fake-host map-import identity and table-inventory verification model and its packaged artifacts. It does not establish live RustGIS Desktop behavior, real host timing, or native APRX reconstruction. Keep the manifest `files`-only and PR #5 draft.
+
+Next acceptance criterion: audit map-name collision/response-mismatch handling so an imported map is identified from the verified inventory rather than a possibly inconsistent response, then review temporary-file cleanup and remaining native transaction failure paths.
