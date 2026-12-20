@@ -266,6 +266,30 @@ class FakeHostTransactionRunner:
         after = _map_inventory(self.host, cleanup=cleanup_mode)["maps"]
         return "removed" if name not in after else "still_present"
 
+    def _cleanup_added_project_table(self, identity: Any, original_tables: dict[Any, Any]) -> str:
+        """Remove only one newly added table by its exact, transaction-observed ID."""
+        try:
+            before = _map_inventory(self.host, cleanup=True)["tables"]
+        except Exception as exc:
+            return f"inventory_failed: {exc}"
+        added, removed, changed = _table_inventory_changes(original_tables, before)
+        if added != [identity] or removed or changed:
+            return "manual_review_required: table inventory is not exactly one owned addition"
+        command_error = None
+        try:
+            _host_call(self.host, "table.remove", {"table": identity}, cleanup=True)
+        except Exception as exc:
+            command_error = exc
+        try:
+            after = _map_inventory(self.host, cleanup=True)["tables"]
+        except Exception as exc:
+            return f"verification_failed: {exc}"
+        if after == original_tables:
+            return "removed_after_error" if command_error else "removed"
+        if command_error:
+            return f"remove_failed: {command_error}"
+        return "verification_failed: project table inventory did not return to its baseline"
+
     def _restore_active(self, original_active: str) -> str:
         names = _map_inventory(self.host, cleanup=True)["maps"]
         if original_active not in names:
@@ -357,7 +381,10 @@ class FakeHostTransactionRunner:
             unexpected_table_ids: set[Any] = set()
             removed_table_ids: set[Any] = set()
             changed_table_ids: set[Any] = set()
+            cleaned_up_table_ids: set[Any] = set()
             project_global_recovery_required = False
+            project_global_inventory_verified = True
+            table_cleanup_attempted = False
             layer_add_started = False
 
             try:
@@ -403,9 +430,17 @@ class FakeHostTransactionRunner:
                         removed_table_ids.update(removed_tables)
                         changed_table_ids.update(changed_tables)
                         if added_tables or removed_tables or changed_tables:
+                            if added_tables and not removed_tables and not changed_tables and len(added_tables) == 1:
+                                table_cleanup_attempted = True
+                                table_cleanup = self._cleanup_added_project_table(added_tables[0], original_tables)
+                                if table_cleanup in {"removed", "removed_after_error"}:
+                                    cleaned_up_table_ids.add(added_tables[0])
+                                    raise TransactionFailure(
+                                        "layer.addData added an unexpected project-global table; it was removed by exact ID."
+                                    )
                             project_global_recovery_required = True
                             raise TransactionFailure(
-                                "layer.addData changed project-global tables; exact table recovery is required."
+                                "layer.addData changed project-global tables; safe exact-ID cleanup was unavailable or incomplete."
                             )
                         new_layer_ids = set(after_add["layers"]) - before_layer_ids
                         removed_layer_ids = before_layer_ids - set(after_add["layers"])
@@ -529,6 +564,29 @@ class FakeHostTransactionRunner:
                     # A pre-call refusal did not attempt the host mutation. Allow
                     # the reserved cleanup pool to retry any pending staging removal.
                     cleanup_attempted = False
+                if layer_add_started and not table_cleanup_attempted:
+                    # layer.addData may have changed project-global tables before its
+                    # response failed or was lost. Inspect before removing the staging map.
+                    try:
+                        failed_add_tables = _map_inventory(self.host, cleanup=True)["tables"]
+                        added, removed, changed = _table_inventory_changes(original_tables, failed_add_tables)
+                        unexpected_table_ids.update(added)
+                        removed_table_ids.update(removed)
+                        changed_table_ids.update(changed)
+                        if added or removed or changed:
+                            if added and not removed and not changed and len(added) == 1:
+                                table_cleanup_attempted = True
+                                table_cleanup = self._cleanup_added_project_table(added[0], original_tables)
+                                if table_cleanup in {"removed", "removed_after_error"}:
+                                    cleaned_up_table_ids.add(added[0])
+                                else:
+                                    project_global_recovery_required = True
+                            else:
+                                project_global_recovery_required = True
+                    except Exception as inventory_exc:
+                        project_global_inventory_verified = False
+                        project_global_recovery_required = True
+                        failure = f"{failure}; project-global inventory verification failed: {inventory_exc}"
                 if imported_name is not None:
                     imported_unverified = True
                     state = "imported_unverified"
@@ -611,13 +669,17 @@ class FakeHostTransactionRunner:
                 "cleanup": cleanup,
                 "temporary_cleanup": temporary_cleanup,
                 "project_global_recovery_required": project_global_recovery_required,
+                "project_global_inventory_verified": project_global_inventory_verified,
                 "project_global_recovery_status": (
-                    "manual_review_required" if project_global_recovery_required else "not_required"
+                    "inventory_unverified_manual_review_required" if not project_global_inventory_verified
+                    else "manual_review_required" if project_global_recovery_required
+                    else "cleaned_up" if cleaned_up_table_ids else "not_required"
                 ),
                 "project_global_table_changes": {
                     "added_ids": sorted(unexpected_table_ids, key=str),
                     "removed_ids": sorted(removed_table_ids, key=str),
                     "changed_ids": sorted(changed_table_ids, key=str),
+                    "cleaned_up_ids": sorted(cleaned_up_table_ids, key=str),
                 },
                 "failure": failure,
             })
