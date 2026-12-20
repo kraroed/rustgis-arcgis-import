@@ -343,3 +343,9 @@ The byte-bound mapper now cross-checks the layer's workspace against the matched
 ### Workspace-path regression fixture correction — 2026-12-20
 
 Run 50570761595 failed on macOS and Linux because the invalid-workspace test used mismatched layer/source paths and therefore correctly hit the identity guard before the traversal guard. The fixture now uses the same unsafe path in both records. No production validation logic changed; exact-head cross-platform CI for the corrected test fixture is pending.
+
+### Deadline and workspace-provenance exact-head acceptance — 2026-12-20
+
+Corrected exact PR #5 head `8567d5504014df2388f8fb25b1ff86cd4f7a6720` passed Windows/macOS/Linux in [run 50570988332](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50570988332). The unified suite ran 124 tests per platform (one private fixture test skipped); preserved package importer tests ran 62 per platform with one expected warning. The 23 budget tests and 36 transaction-runner tests passed within the unified suite. All three artifacts passed archive/manifest/path-safety checks and cross-platform non-binary content comparison; hashes and binary formats are in `PROTOTYPE_STATUS.md`.
+
+This accepts the test-only deadline and workspace-bound model, not a live host adapter, measured timing, real project mutation, or native APRX reconstruction. Keep `execution_enabled: false`, permissions `files`-only, and PR #5 draft until separate host-permission review and disposable-project desktop approval.
