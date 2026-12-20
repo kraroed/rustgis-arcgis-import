@@ -491,6 +491,21 @@ class AprxTransactionRunnerTests(unittest.TestCase):
         self.assertIn("parent mismatch", tx["failure"])
         self.assertEqual(host.call("info.project")["maps"], ["Existing"])
 
+    def test_staging_boolean_group_parent_id_is_rejected(self):
+        class BooleanParentHost(FakeRustGisHost):
+            def _dispatch(self, command, params):
+                result = super()._dispatch(command, params)
+                if command == "group.setParent" and params.get("parent") is not None:
+                    child = next(g for g in self._active().groups if g["id"] == params["group"])
+                    child["parent"] = True
+                return result
+
+        host = BooleanParentHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(nested_group_schedule())
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "rolled_back")
+        self.assertIn("parent mismatch", tx["failure"])
+
     def test_staging_group_layer_membership_mismatch_is_rejected(self):
         class MembershipMutationHost(FakeRustGisHost):
             def _dispatch(self, command, params):
