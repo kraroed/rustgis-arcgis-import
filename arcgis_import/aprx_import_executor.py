@@ -282,7 +282,6 @@ def build_execution_schedule(
                 ):
                     before_key = previous_key
             operations.append({
-            operations.append({
                 "command": "group.setParent",
                 "map_key": map_key,
                 "group_node_key": node_key,
