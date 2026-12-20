@@ -219,6 +219,7 @@ class WorkspaceUpperBoundTests(unittest.TestCase):
         from aprx_execution_budget import workspace_upper_bounds_by_node
         plan = self.plan()
         plan["maps"][0]["layers"][0]["workspace"] = "../outside.gdb"
+        plan["maps"][0]["layers"][0]["source"]["workspace"] = "../outside.gdb"
         with self.assertRaisesRegex(ExecutionBudgetError, "unsafe or non-FileGDB"):
             workspace_upper_bounds_by_node(plan, self.files())
 
