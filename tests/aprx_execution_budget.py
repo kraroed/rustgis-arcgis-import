@@ -64,13 +64,14 @@ def estimate_schedule_budget(
     costs = calibration.get("seconds_per_command")
     if not isinstance(costs, dict):
         raise ExecutionBudgetError("seconds_per_command calibration is required.")
-    for command in ("info.project", "map.activate", "map.remove"):
+    for command in ("info.project", "map.activate", "map.remove", "file.cleanup"):
         if command not in costs:
             raise ExecutionBudgetError(f"No measured upper-bound calibration exists for {command}.")
     cleanup_required = (
         6 * _number(costs["info.project"], "seconds_per_command[info.project]")
         + 2 * _number(costs["map.activate"], "seconds_per_command[map.activate]")
         + _number(costs["map.remove"], "seconds_per_command[map.remove]")
+        + _number(costs["file.cleanup"], "seconds_per_command[file.cleanup]")
     )
     if reserve < cleanup_required:
         raise ExecutionBudgetError(
