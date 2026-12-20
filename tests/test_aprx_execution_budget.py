@@ -174,9 +174,9 @@ class WorkspaceUpperBoundTests(unittest.TestCase):
 
     def files(self):
         return [
-            {"path": "data.gdb/a00000001.gdbtable", "size_bytes": 100},
-            {"path": "data.gdb/a00000001.gdbtablx", "size_bytes": 50},
-            {"path": "other.gdb/a00000001.gdbtable", "size_bytes": 500},
+            {"path": "data.gdb/a00000001.gdbtable", "size_bytes": 100, "type": "File geodatabase component"},
+            {"path": "data.gdb/a00000001.gdbtablx", "size_bytes": 50, "type": "File geodatabase component"},
+            {"path": "other.gdb/a00000001.gdbtable", "size_bytes": 500, "type": "File geodatabase component"},
         ]
 
     def test_assigns_whole_workspace_upper_bound_to_each_selected_layer(self):
@@ -190,7 +190,7 @@ class WorkspaceUpperBoundTests(unittest.TestCase):
         from aprx_execution_budget import workspace_upper_bounds_by_node
         with self.assertRaisesRegex(ExecutionBudgetError, "no files for a selected"):
             workspace_upper_bounds_by_node(
-                self.plan(), [{"path": "other.gdb/a.gdbtable", "size_bytes": 10}]
+                self.plan(), [{"path": "other.gdb/a.gdbtable", "size_bytes": 10, "type": "File geodatabase component"}]
             )
 
     def test_unsafe_inventory_path_is_rejected(self):
@@ -205,7 +205,7 @@ class WorkspaceUpperBoundTests(unittest.TestCase):
         with self.assertRaisesRegex(ExecutionBudgetError, "duplicate or case-colliding"):
             workspace_upper_bounds_by_node(self.plan(), [
                 {"path": "data.gdb/a.gdbtable", "size_bytes": 10},
-                {"path": "DATA.GDB/A.GDBTABLE", "size_bytes": 20},
+                {"path": "DATA.GDB/A.GDBTABLE", "size_bytes": 20, "type": "File geodatabase component"},
             ])
 
     def test_unverified_source_is_not_estimated(self):
@@ -221,6 +221,27 @@ class WorkspaceUpperBoundTests(unittest.TestCase):
         plan["maps"][0]["layers"][0]["workspace"] = "../outside.gdb"
         with self.assertRaisesRegex(ExecutionBudgetError, "unsafe or non-FileGDB"):
             workspace_upper_bounds_by_node(plan, self.files())
+
+    def test_layer_and_matched_source_workspace_must_agree(self):
+        from aprx_execution_budget import workspace_upper_bounds_by_node
+        plan = self.plan()
+        plan["maps"][0]["layers"][0]["workspace"] = "other.gdb"
+        with self.assertRaisesRegex(ExecutionBudgetError, "disagree about the workspace"):
+            workspace_upper_bounds_by_node(plan, self.files())
+
+    def test_duplicate_selected_node_keys_are_rejected(self):
+        from aprx_execution_budget import workspace_upper_bounds_by_node
+        plan = self.plan()
+        plan["maps"][0]["layers"][1]["node_key"] = "roads"
+        with self.assertRaisesRegex(ExecutionBudgetError, "node key is reused"):
+            workspace_upper_bounds_by_node(plan, self.files())
+
+    def test_workspace_members_must_be_classified_as_geodatabase_components(self):
+        from aprx_execution_budget import workspace_upper_bounds_by_node
+        files = self.files()
+        files[0]["type"] = "Package resource"
+        with self.assertRaisesRegex(ExecutionBudgetError, "not classified as a FileGDB component"):
+            workspace_upper_bounds_by_node(self.plan(), files)
 
 
 if __name__ == "__main__":
