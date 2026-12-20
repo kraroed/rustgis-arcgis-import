@@ -438,10 +438,11 @@ Exact-head code commit `10c9177025c3f63250f4ca66b8d17a19a9487894` passed Windows
 
 ### Remaining evidence and safety gates
 
-- RustGIS v0.11.0 defines `MAX_GROUP_DEPTH = 8`; enforce this in the read-only plan builder before any host call and use the same limit in the fake host and outline reconstruction.
-- Validate non-empty, parent-consistent, unique `order_path` values during plan construction, before staging commands begin.
-- Esri documents `CIMGroupLayer.Layers` as an ordered collection but does not explicitly state its direction in the public property description. The current implementation applies the CIMMap bottom-to-top assumption to nested group arrays; validate this against representative PPKX data before claiming nested-group order fidelity. The private fixture test was skipped in the accepted CI run.
-- Add regressions for multiple layers within nested groups, multiple empty groups at root and nested levels, and duplicate/missing IDs.
+- [x] RustGIS v0.11.0 defines `MAX_GROUP_DEPTH = 8`; the read-only planner enforces it before schedule construction, and the executor, fake host, and outline reconstruction share the same constant.
+- [x] The planner rejects empty/malformed, duplicate-sibling, and parent-inconsistent `order_path` values; the executor repeats structural validation before any host operation.
+- [x] Regressions cover eight-level acceptance, nine-level rejection (including a deferred group), multiple layers inside nested groups, and multiple empty groups at root and nested levels.
+- [ ] Esri documents `CIMGroupLayer.Layers` as an ordered collection but does not explicitly state its direction in the public property description. The current implementation applies the CIMMap bottom-to-top assumption to nested group arrays; validate this against representative PPKX data before claiming nested-group order fidelity. The private fixture test remains skipped.
+- [ ] Duplicate/missing stable identity edge cases remain part of the broader outline audit.
 
 Source references:
 - [Esri CIMMap ordered drawing semantics](https://pro.arcgis.com/en/pro-app/3.5/sdk/api-reference/topic2824.html)
@@ -469,3 +470,12 @@ The fake-host transaction model now exercises a 20-case process-termination matr
 The matrix found and corrected a recovery edge case: the runner records the intended temporary path before `map.save` so a process kill cannot create an untracked file, therefore a crash before the write may leave a manifest entry for a file that does not exist. Recovery now allows missing manifest-listed files but still refuses any actual unlisted file, unsafe path, or duplicate path.
 
 Exact-head push CI `50641945685` and PR CI `50641949417` passed on Windows/macOS/Linux at `89cfa6e499721177523b12192c90d579daf5d534`; the unified suite ran 169 tests per platform with one private real-PPKX test skipped. This is a fake-host-only safety contract, not evidence of live RustGIS Desktop behavior or enabled host execution.
+
+
+## Group-depth and order-path preflight — exact-head test-only acceptance — 2026-12-20
+
+The planner now imports the shared `RUSTGIS_MAX_GROUP_DEPTH = 8` contract from the plan module. It validates each map's complete structural layer/group inventory before returning the plan: non-empty non-negative integer paths, one-component root paths, existing group parents, exact parent-path prefixes, unique sibling paths, unique stable object keys where available, consistent declared depth, acyclic group parentage, and the published eight-level maximum. These checks apply to groups even when their references/resources are deferred. The executor independently validates the complete group inventory and checks depth before generating host operations. The fake host and `Map::outline` reconstruction use the same constant through the executor import.
+
+Exact code head `b317d87fb2f5e262010170c334e2c8c36eca2bd5` passed Windows/macOS/Linux push CI [50643747079](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50643747079) and PR CI [50643752370](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50643752370). Each platform ran 178 unified tests; all passed, with one private real-PPKX inspection test skipped. All three PR artifacts were downloaded and inspected; hashes and package-integrity details are recorded in `PROTOTYPE_STATUS.md`.
+
+This remains a read-only planner and fake-host acceptance. It does not validate the serialized direction of nested `CIMGroupLayer.Layers`, live RustGIS Desktop behavior, or native project reconstruction. Keep `execution_enabled=false`, `files`-only permissions, and PR #5 draft.

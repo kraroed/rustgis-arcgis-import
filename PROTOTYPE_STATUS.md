@@ -1,4 +1,4 @@
-**Status:** Unified RustGIS ArcGIS importer prototype with license-free APRX inspection, partial planning, explicit deferred resources, and a fake-host-only transaction runner. Latest transaction fault-matrix head `89cfa6e499721177523b12192c90d579daf5d534` passed exact-head Windows/macOS/Linux push and PR CI; private real-PPKX fixture validation remains pending because `ARCGIS_FIXTURES_TOKEN` is not configured. PR #5 remains draft; manifest permissions are `files`-only and execution remains disabled.
+**Status:** Unified RustGIS ArcGIS importer prototype with license-free APRX inspection, partial planning, explicit deferred resources, and a fake-host-only transaction runner. Latest group-depth/order-path preflight code head `b317d87fb2f5e262010170c334e2c8c36eca2bd5` passed exact-head Windows/macOS/Linux push and PR CI and all three PR artifacts were inspected. Private real-PPKX fixture validation remains pending because `ARCGIS_FIXTURES_TOKEN` is not configured. PR #5 remains draft; manifest permissions are `files`-only and execution remains disabled.
 
 **Date:** 2026-12-20  
 **Target RustGIS:** 0.11.0  
@@ -1022,3 +1022,25 @@ Exact test head: `89cfa6e499721177523b12192c90d579daf5d534`.
 All three artifacts passed outer/inner ZIP integrity checks, contained 20 entries, included the APRX planner/executor/reader/graph modules, retained `files`-only permissions and RustGIS minimum version 0.11.0, and contained the expected PE32+, ELF64, and Mach-O platform binaries. The 18 common non-binary entries matched after CRLF/LF normalization.
 
 This accepts the process-termination matrix and recovery model as fake-host test evidence only. It does not validate real PPKX fidelity, nested `CIMGroupLayer.Layers` direction, live RustGIS Desktop behavior, or production host mutation. PR #5 remains draft; `execution_enabled=false`.
+
+
+## Group-depth and malformed order-path preflight — exact-head test-only acceptance — 2026-12-20
+
+The read-only APRX planner and schedule builder now share one `RUSTGIS_MAX_GROUP_DEPTH = 8` constant, grounded in the published RustGIS v0.11.0 `MAX_GROUP_DEPTH`. The planner rejects over-depth group trees before schedule construction, including structural groups whose own references/resources would otherwise be deferred. It validates that every layer/group has a non-empty array of non-negative integer order-path components, rejects duplicate sibling paths, checks parent identities and parent-path prefixes, and verifies declared depth. The executor repeats the full structural/depth checks before emitting any host operation; its depth validation includes deferred groups. The test-only fake host and RustGIS outline reconstruction import the same shared limit through the executor.
+
+Exact code head: `b317d87fb2f5e262010170c334e2c8c36eca2bd5`.
+
+- Push CI [50643747079](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50643747079) and PR CI [50643752370](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50643752370) passed on Windows, macOS, and Linux.
+- Unified plugin foundation: 178 tests ran per platform; all 178 passed, with one private real-PPKX inspection test skipped per platform because `ARCGIS_FIXTURES_TOKEN` was not configured.
+- Preserved package importer: 62 tests passed per platform with one expected warning. Helper protocol: 13 tests per platform with expected OS-specific skips; style converter: 5 tests; layout converter: 4 tests.
+- New planner regressions cover empty/malformed paths, duplicate sibling paths, parent-inconsistent paths, acceptance at eight group levels, rejection at nine levels, multiple empty groups at root/nested levels, and multiple layers inside nested groups. Executor coverage also rejects an over-depth group even when that group is deferred. Existing fake-host and outline-port tests cover rejection of a ninth nested level.
+
+| Platform | PR artifact ID | Outer ZIP SHA-256 | Inner `.rgplugin` SHA-256 |
+|---|---:|---|---|
+| Linux | `17372877521` | `05357bed0d927245fa43ca29023f8400e29dce273aa4ce5b7b841b37cff3e4d4` | `8d981fd1352fbc7fd31fa599ffdf603268b761f73d6648a8da3c6d2b94fe7825` |
+| Windows | `17372659670` | `1d1cb7e2ef66f89909728384022463483d372f61a97078be02f85cfdaa6764f7` | `b4a52ffedcaad4a36f40a1570ceabbc19771ad5fc073fbc01a7446f8a05fce4e` |
+| macOS | `17372304067` | `8f3d1fdc60011694c051b1cb29ca71f67f63dac2bd1d6eb033b1f0e5c959f943` | `e25bebbd63327001e1cd3b10b7d70efd97226c0e457a78b062eaba72f3f460b9` |
+
+All three outer and inner ZIP archives passed integrity checks. Each plugin contains 20 unique safe entries and 15 Python source files; every Python file parses successfully. All three manifests require RustGIS `0.11.0`, retain process runtime ABI 1 and `files`-only permissions, and expose only the three existing non-mutating commands. All 18 normalized non-binary entries match across platforms. Platform converter binaries have expected ELF64, Mach-O, and PE32+ x86-64 formats.
+
+This accepts the planner/executor structural preflight and fake-host regressions only. The private real-PPKX inspection test was skipped, so the nested `CIMGroupLayer.Layers` direction remains unverified. No live RustGIS Desktop behavior, native project reconstruction, or production host mutation is established. Keep `execution_enabled=false`, manifest permissions `files`-only, and PR #5 draft.
