@@ -342,3 +342,6 @@ The pure scheduler also validates supplied per-map transaction metadata against 
 ### Cross-platform validation status — 2026-12-20
 
 The current APRX schedule/plan code head passed Windows, Linux, and macOS CI. All three platform `.rgplugin` artifacts passed archive, manifest, entry-safety, and platform-binary-format inspection; their non-binary package contents match after normalizing platform line endings. Private real-PPKX fixture tests were skipped because CI credentials were unavailable, so this remains a separate validation gap. Artifact inspection does not establish desktop installation or native project reconstruction. The executor remains planning-only, and PR #5 remains draft.
+### Native APRX transaction testing
+
+The published RustGIS v0.11.0 map/group command contract has been audited. A test-only fake-host model is being added to exercise map-name ownership, active-map-scoped inventories, layer/group IDs, append-only save/import, and injected failures. It is not a production host adapter, is not packaged, and does not enable project mutation. A complete transaction lifecycle runner and its fault-injection coverage remain future work.
