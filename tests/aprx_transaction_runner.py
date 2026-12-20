@@ -118,6 +118,7 @@ class FakeHostTransactionRunner:
             imported_unverified = False
             import_started = False
             before_import: list[str] | None = None
+            cleanup_attempted = False
 
             try:
                 for operation in owned_ops:
@@ -194,6 +195,7 @@ class FakeHostTransactionRunner:
                     raise TransactionFailure("Staging inventory does not match transaction-owned IDs.")
 
                 self.host.call("map.save", {"path": saved_path, "map": staging_name})
+                cleanup_attempted = True
                 cleanup = self._cleanup_staging(staging_name, before_names)
                 if cleanup not in {"removed", "removed_after_error"}:
                     raise TransactionFailure(f"Staging map cleanup did not complete: {cleanup}")
@@ -235,21 +237,31 @@ class FakeHostTransactionRunner:
                         imported_unverified = True
                         state = "imported_unverified"
                     elif staging_name is not None:
+                        if cleanup_attempted:
+                            cleanup = "failed"
+                            state = "rollback_failed"
+                        else:
+                            try:
+                                cleanup_attempted = True
+                                cleanup = self._cleanup_staging(staging_name, before_names)
+                                state = "rolled_back" if cleanup in {"removed", "already_absent", "removed_after_error"} else "rollback_failed"
+                            except Exception as cleanup_exc:
+                                cleanup = "failed"
+                                state = "rollback_failed"
+                                failure = f"{failure}; cleanup failed: {cleanup_exc}"
+                elif staging_name is not None:
+                    if cleanup_attempted:
+                        cleanup = "failed"
+                        state = "rollback_failed"
+                    else:
                         try:
+                            cleanup_attempted = True
                             cleanup = self._cleanup_staging(staging_name, before_names)
                             state = "rolled_back" if cleanup in {"removed", "already_absent", "removed_after_error"} else "rollback_failed"
                         except Exception as cleanup_exc:
                             cleanup = "failed"
                             state = "rollback_failed"
                             failure = f"{failure}; cleanup failed: {cleanup_exc}"
-                elif staging_name is not None:
-                    try:
-                        cleanup = self._cleanup_staging(staging_name, before_names)
-                        state = "rolled_back" if cleanup in {"removed", "already_absent", "removed_after_error"} else "rollback_failed"
-                    except Exception as cleanup_exc:
-                        cleanup = "failed"
-                        state = "rollback_failed"
-                        failure = f"{failure}; cleanup failed: {cleanup_exc}"
                 else:
                     # A command may have mutated before its response was lost. A map
                     # inventory diff is diagnostic only; without the returned exact
