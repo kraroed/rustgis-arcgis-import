@@ -463,6 +463,23 @@ class AprxTransactionRunnerTests(unittest.TestCase):
         self.assertEqual(tx["project_global_table_changes"]["cleaned_up_ids"], [])
         self.assertEqual(host.tables, [])
 
+    def test_map_import_response_name_mismatch_uses_inventory_name(self):
+        class WrongNameResponseHost(FakeRustGisHost):
+            def call(self, command, params=None):
+                result = super().call(command, params)
+                if command == "map.import":
+                    return {"maps": ["Incorrect response name"]}
+                return result
+
+        host = WrongNameResponseHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "imported_unverified")
+        self.assertIn("identity does not match", tx["failure"])
+        self.assertEqual(tx["imported_map"], "Imported Map")
+        self.assertEqual(result["temp_saved_maps_remaining"], [])
+        self.assertEqual(host.call("info.project")["maps"], ["Existing", "Imported Map"])
+
     def test_map_import_layer_id_mismatch_is_unverified(self):
         class LayerIDMutationHost(FakeRustGisHost):
             def _dispatch(self, command, params):
