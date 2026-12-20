@@ -695,3 +695,22 @@ Next gates: exact-head Windows/Linux/macOS CI; integrate the budget refusal into
 ### Fake-host budget preflight integration — 2026-12-19
 
 The test-only transaction runner now optionally accepts budget calibration and per-layer byte estimates. It obtains the existing map count with one read-only `info.project` call and invokes `require_schedule_budget` before map snapshots/activation or any project mutation. Three new lifecycle tests assert: over-budget work is refused with the project snapshot unchanged; missing source-size data is refused with the project snapshot unchanged; and a within-budget plan proceeds and returns its estimate. The separate budget module has 11 focused tests. The per-call monotonic deadline helper is not yet connected to every host request. Exact-head CI for the new code is pending. No live host timing, desktop mutation, or production execution is enabled.
+
+## APRX execution-budget prototype exact-head CI and artifact acceptance — 2026-12-19
+
+Exact PR #5 head `bb0d761f79e096d2b5d14ff949db2c4fc21f51fb` passed Windows, macOS, and Linux in [CI run 50563622046](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50563622046).
+
+- Unified plugin suite: **106 tests passed per platform; 1 private-PPKX fixture test skipped** because `ARCGIS_FIXTURES_TOKEN` was unavailable.
+- The 11 execution-budget tests and 3 fake-host pre-mutation budget tests are included in that total.
+- Preserved package importer suite: **62 passed**, one expected warning.
+- Style converter: **5 passed**; layout converter: **4 passed**.
+- Helper/binary protocol suite: 13 tests per platform; expected platform-specific skips (Windows 5, macOS/Linux 2).
+- All three artifacts were downloaded and inspected. Each outer ZIP and inner `.rgplugin` passed integrity checks; each plugin has 20 unique safe entries, no symlinks/traversal/duplicates, valid ArcGIS Import 0.1.0 manifest, ABI 1, minimum RustGIS 0.11.0, and `files`-only permission. No test files are packaged.
+- After normalizing CRLF/LF, all 18 non-binary package files match byte-for-byte across platforms. The two platform-specific helpers are Windows PE32+ x86-64, macOS Mach-O arm64, and Linux ELF64 x86-64.
+
+Artifact IDs and hashes:
+- Windows artifact `17340178500`: outer SHA-256 `29652aa55aaf5e38b3eec6ada9b1f22fdb86bfd45053642d300d8dec32ac7a83`; inner plugin SHA-256 `0f6278c33bc30528455e9ce471cc1c76846e598c487bc935ffec3a87496e9ed1`.
+- macOS artifact `17340700606`: outer SHA-256 `e239c2b6e7c23b3105a1341725ef2dbd4bb305b916a1caac9f4f487c05803243`; inner plugin SHA-256 `ed03e05c15c034028b1e6bd86ebcd4b3774305700da2441f02d6f492ebc6bc4b`.
+- Linux artifact `17339604633`: outer SHA-256 `4b0ecf3c3160cc45279e25984edad3188c769c8bf02104a0429ef866db78c6f8`; inner plugin SHA-256 `dfa4c6a3e8355b59b22c8e7cae5534da4de51277c2e083bfae39771e5304346f`.
+
+This closes exact-head cross-platform CI and package-integrity validation for the test-only budget prototype. It does not establish real host timing, desktop performance, native reconstruction, or private-fixture CI coverage. The per-call deadline guard is not yet wired around fake-host operations; source-size estimates still require a defensible derivation. No runtime mutation or permission change is enabled.
