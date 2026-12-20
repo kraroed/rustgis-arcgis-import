@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-20  
 **Target RustGIS:** 0.11.0  
-**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. The test-only fake-host transaction runner verifies exact staged/imported layer and group ID sets, group parent/direct-layer membership, project-global table invariants, map-name response recovery, and temporary-file cleanup on failure/response loss. Exact-head Windows/Linux/macOS CI passed at implementation code head `b5a192fe1109ce43c88b784af32aeacc89656e35` in run 50575894395; all three platform artifacts were downloaded and inspected. No live host adapter, runtime mutation, or native project reconstruction is enabled; manifest remains `files`-only and PR #5 remains draft.
+**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. The test-only fake-host transaction runner verifies exact staged/imported layer and group ID sets, group names, group parent/direct-layer membership, project-global table invariants, map-name response recovery, and temporary-file cleanup on failure/response loss. Exact-head Windows/Linux/macOS CI passed at implementation code head `9db0a7c16e42e4522d3c7bdf18ab4877d44364e9` in run 50576595301; all three platform artifacts were downloaded and inspected. No live host adapter, runtime mutation, or native project reconstruction is enabled; manifest remains `files`-only and PR #5 remains draft.
 
 ## Unified plugin foundation now present
 
@@ -919,8 +919,34 @@ Artifacts for run 50575894395:
 
 All packages contain 20 unique safe entries, no symlinks/path traversal/case collisions/development files, and 18 common non-binary files that match after CRLF/LF normalization. Manifest metadata is consistent: process runtime, ABI 1, minimum RustGIS 0.11.0, `files`-only declaration, and the three existing read-only commands. Platform binaries are Linux ELF64 x86-64, macOS Mach-O arm64, and Windows PE32+ x86-64.
 
-The public `info.project` inventory exposes group IDs, direct child layer IDs, and parent group IDs. It does not expose the complete mixed layer/group outline order or sibling placement. Therefore parentage and direct membership are verified, but group names and mixed drawing/sibling order remain separate verification/fidelity work.
+The public `info.project` inventory exposes ordered layer IDs and group IDs, names, direct child layer IDs, and parent group IDs. It does not emit the outline directly, but those fields are sufficient to port RustGIS `Map::outline`; exact mixed-outline verification remains pending. Group names, parentage, and direct membership are now verified.
 
 This accepts the fake-host group parent/direct membership checks and packaged artifacts only. It does not establish live RustGIS Desktop behavior, complete drawing order, or native APRX reconstruction. The process runtime remains unsandboxed; `files`-only is not an OS-level filesystem sandbox. Keep `edit` disabled until explicit user approval and disposable Desktop acceptance. PR #5 remains draft.
 
 Next acceptance criterion: verify group names and investigate whether any published RustGIS query exposes mixed layer/group outline order; otherwise document sibling ordering as an explicit fidelity limit.
+
+
+## Group-name verification — exact-head acceptance — 2026-12-20
+
+Implementation code head `9db0a7c16e42e4522d3c7bdf18ab4877d44364e9` passed Windows, macOS, and Linux in [CI run 50576595301](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50576595301).
+
+The runner now verifies group names against the schedule both before saving and after import. Expected names mirror RustGIS v0.11.0 `group.add` trimming behavior; the fake host rejects empty/non-text names and trims whitespace. Regressions cover stage/import name corruption and whitespace normalization. The first run 50576393099 failed because the whitespace test inspected the original active map after the runner restored it; the fixture now checks the imported map by its committed name.
+
+Per-platform test results:
+- Unified plugin foundation: **150 passed, 1 skipped** (private PPKX fixture skipped because `ARCGIS_FIXTURES_TOKEN` was unavailable).
+- Preserved package importer: **62 passed, 1 warning**.
+- Helper protocol: **13 tests**; Windows skipped 5 platform-specific tests, macOS/Linux skipped 2 each.
+- Runner test module: 61 test methods. Execution-budget test module: 25 test methods.
+
+Artifacts for run 50576595301:
+- Linux artifact `17345238359`, outer ZIP SHA-256 `7a8cd09f37947aa0a1746be9826755ad10dc2dadab50fbce1b9e6d2088df2f68`, inner `.rgplugin` SHA-256 `3a0f5459b51056d795b4413cfe8f489074ee6a08a38499a75c1a3d9e7b8cd225`.
+- macOS artifact `17345792396`, outer ZIP SHA-256 `35cefc42bd01c5e3f6c3f283ec9621f069a84579aa9d8d089024f96a9c0e56b3`, inner `.rgplugin` SHA-256 `4c98b2328e4b10455c923998fc153e8cd44d6449aa54c62b14734a9ea4ab2b9b`.
+- Windows artifact `17345956908`, outer ZIP SHA-256 `77cc6ef9c892b2e8c3e796d2496bd334f2a071483f6b59be22ff6aed077b0e63`, inner `.rgplugin` SHA-256 `7250298de92fa5a691d7b4251ed9b9f61d62a477582bf2c1f65b54385fa94f32`.
+
+All packages contain 20 unique safe entries, no symlinks/path traversal/case collisions/development files, and 18 common non-binary files that match after CRLF/LF normalization. Manifest metadata remains process runtime, ABI 1, minimum RustGIS 0.11.0, `files`-only declaration, and three existing read-only commands. Platform binaries are Linux ELF64 x86-64, macOS Mach-O arm64, and Windows PE32+ x86-64.
+
+### Next: exact mixed-outline verification
+
+RustGIS v0.11.0 `Map::outline` reconstructs mixed layer/group order from ordered map layers and group parent/children. `info.project` returns those components. The importer schedule already carries `order_path` and `before_node_key`. Next, port the upstream `Map::outline` algorithm, compare the actual outline to the plan tree before save and after import, and model `place_group` ordering in the fake host. Also reject empty groups that appear before later siblings: empty groups are appended at the end of their outline level.
+
+The process runtime remains unsandboxed; `files`-only is not an OS-level filesystem sandbox. Keep `edit` disabled until explicit user approval and disposable RustGIS Desktop acceptance. PR #5 remains draft.
