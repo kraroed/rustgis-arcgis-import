@@ -338,3 +338,7 @@ APRX map-owned standalone-table references are inventoried but deferred from the
 
 
 The pure scheduler also validates supplied per-map transaction metadata against the stable CIM map key and rejects conflicting scope or atomicity declarations. This is planning validation only; host execution remains disabled.
+
+### Cross-platform validation status — 2026-12-20
+
+The current APRX schedule/plan code head passed Windows, Linux, and macOS CI. All three platform `.rgplugin` artifacts passed archive, manifest, entry-safety, and platform-binary-format inspection; their non-binary package contents match after normalizing platform line endings. Private real-PPKX fixture tests were skipped because CI credentials were unavailable, so this remains a separate validation gap. Artifact inspection does not establish desktop installation or native project reconstruction. The executor remains planning-only, and PR #5 remains draft.
