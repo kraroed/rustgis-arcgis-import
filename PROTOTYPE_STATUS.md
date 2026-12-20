@@ -1115,3 +1115,10 @@ The PR artifacts were downloaded and inspected:
 All outer and inner ZIPs passed integrity checks. Each plugin has 20 unique entries and 15 Python files that compile successfully; all 18 common non-binary entries match after CRLF/LF normalization. Manifests are identical across platforms: RustGIS minimum `0.11.0`, process runtime, `files`-only permissions, three non-mutating commands, and the four existing style/layout/PPKX tools. Platform converter binaries have expected ELF, PE, and Mach-O signatures.
 
 The private fixture repository is confirmed private and currently contains `Make_a_layout.ppkx` and `Stormwater_Utility_Network.ppkx` at its root. The private-fixture test did not run in this CI; no content or nested-group structure is inferred from those filenames. PR #5 remains open/draft, execution remains disabled, and live project reconstruction remains unaccepted.
+
+
+## Read-only preview reports nested-group order uncertainty — 2026-12-20
+
+The `preview-aprx-import-plan` report now exposes an `ordering_assumptions` object. It identifies map-level `CIMMap.layers` as documented bottom-to-top order, reports nested group arrays as `unverified` whenever group layers are present, and labels the current bottom-to-top nested interpretation as provisional. When groups are present, the limitations list explicitly warns that nested-group order fidelity is unverified until a real PPKX serialized sequence is compared with a known original Contents-pane order. With no group layers, nested group order is `not_applicable`. The report remains aggregate-only and read-only; it does not change the current planner ordering or enable execution.
+
+Regression coverage: `MainDispatchTests.test_preview_marks_nested_group_order_as_unverified` checks a nested group preview and verifies the warning and privacy redaction; the existing flat-map preview test checks `not_applicable`. Exact-head cross-platform CI and artifact inspection are pending for the resulting code/docs head.
