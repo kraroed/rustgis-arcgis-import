@@ -201,12 +201,43 @@ def build_execution_schedule(
 
         # group.add can assign a parent immediately. A later group.setParent
         # positions each group relative to the next mixed layer/group sibling.
-        # RustGIS resolves a group anchor to its first child layer, so an empty
-        # next-sibling group cannot be used as an anchor.
+        # RustGIS Map::outline appends empty groups at the end of their level.
+        # Empty groups are therefore representable only as one trailing sibling
+        # block; they cannot precede a later layer or non-empty group.
         outline_items = [
             item for item in layers
             if item.get("action") in {"add_layer", "create_group"}
         ]
+
+        def group_has_descendant_layer(group_key: str) -> bool:
+            pending = [group_key]
+            visited_descendants: set[str] = set()
+            while pending:
+                current_parent = pending.pop()
+                if current_parent in visited_descendants:
+                    continue
+                visited_descendants.add(current_parent)
+                if any(
+                    child.get("action") == "add_layer"
+                    and child.get("parent_key") == current_parent
+                    for child in layers
+                ):
+                    return True
+                pending.extend(
+                    _required_key(child.get("node_key"), "Group")
+                    for child in group_items
+                    if child.get("parent_key") == current_parent
+                )
+            return False
+
+        def sibling_has_descendant_layer(sibling: dict[str, Any]) -> bool:
+            if sibling.get("action") == "add_layer":
+                return True
+            if sibling.get("action") == "create_group":
+                sibling_key = _required_key(sibling.get("node_key"), "Group")
+                return group_has_descendant_layer(sibling_key)
+            return False
+
         for item in sorted(
             group_items,
             key=lambda x: (int(x.get("depth") or 0), tuple(x.get("order_path") or [])),
@@ -229,38 +260,31 @@ def build_execution_schedule(
                     "A group is missing from, or duplicated in, its declared sibling outline."
                 )
             position = positions[0]
-            next_sibling = siblings[position + 1] if position + 1 < len(siblings) else None
+            later_siblings = siblings[position + 1:]
+            if not group_has_descendant_layer(node_key) and any(
+                sibling_has_descendant_layer(sibling) for sibling in later_siblings
+            ):
+                raise ValueError(
+                    "Mixed sibling order cannot be guaranteed when an empty group precedes a later sibling."
+                )
+
+            next_sibling = later_siblings[0] if later_siblings else None
             before_key = None
             if next_sibling is not None:
-                before_key = _required_key(next_sibling.get("node_key"), "Next sibling")
-                if next_sibling.get("action") == "create_group":
-                    next_group_key = before_key
-                    has_descendant_layer = any(
-                        child.get("action") == "add_layer"
-                        and child.get("parent_key") == next_group_key
-                        for child in layers
-                    )
-                    # Also recognize descendants nested under a subgroup.
-                    pending = [next_group_key]
-                    visited_descendants: set[str] = set()
-                    while pending and not has_descendant_layer:
-                        parent = pending.pop()
-                        if parent in visited_descendants:
-                            continue
-                        visited_descendants.add(parent)
-                        children = [
-                            child for child in group_items
-                            if child.get("parent_key") == parent
-                        ]
-                        pending.extend(_required_key(child.get("node_key"), "Group") for child in children)
-                        has_descendant_layer = any(
-                            child.get("action") == "add_layer" and child.get("parent_key") in visited_descendants
-                            for child in layers
-                        )
-                    if not has_descendant_layer:
+                next_key = _required_key(next_sibling.get("node_key"), "Next sibling")
+                if (
+                    next_sibling.get("action") == "create_group"
+                    and not group_has_descendant_layer(next_key)
+                ):
+                    if any(sibling_has_descendant_layer(sibling) for sibling in later_siblings[1:]):
                         raise ValueError(
-                            "Mixed sibling order cannot be guaranteed when the next group is empty."
+                            "Mixed sibling order cannot be guaranteed when an empty group precedes a later sibling."
                         )
+                    # A trailing empty-group block is appended by Map::outline;
+                    # do not use an empty group as a before anchor.
+                    before_key = None
+                else:
+                    before_key = next_key
             operations.append({
                 "command": "group.setParent",
                 "map_key": map_key,
