@@ -390,3 +390,7 @@ This is still test-only simulation. No filesystem recovery implementation, edit 
 ## Desktop process-plugin time limit
 
 RustGIS v0.11.0 caps desktop process-plugin commands at 120 seconds even if a longer timeout is declared. Host calls already running on the window thread cannot be interrupted; a fatal timeout rolls back the entire package-level transaction. Tools run off-thread on models/copies and cannot replace a command that mutates the current project. The approved one-command design therefore needs conservative preflight, an internal deadline margin, and realistic/largest-dataset performance acceptance before mutation is enabled. This constraint is documented in NATIVE_APRX_RECONSTRUCTION_DESIGN.md and the desktop test plan.
+
+### APRX execution budget — planning-only
+
+A test-only workload estimator and monotonic deadline guard now model the published RustGIS v0.11.0 desktop command ceiling. The estimator requires measured upper-bound command costs and defensible per-layer source sizes; unknown inputs fail closed. The proposed 90-second internal target plus 15-second cleanup reserve are not measured performance claims. The helper is isolated under `tests/`, is not shipped, and is not connected to host mutation. Exact-head CI and fake-host pre-mutation refusal coverage remain pending. The manifest remains `files`-only and the executor remains disabled.
