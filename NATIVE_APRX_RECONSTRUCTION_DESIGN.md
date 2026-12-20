@@ -422,3 +422,25 @@ Source references:
 - [RustGIS v0.11.0 info.project layer/group inventory fields](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/cmd/project.rs#L1435-L1532)
 
 This is source-level and fake-host verification only. No live RustGIS Desktop transaction or drawing-order acceptance is established.
+
+
+## Group-name verification and mixed-outline reconstruction — 2026-12-20
+
+The runner now verifies group names from the schedule against `info.project` both before save and after import. RustGIS v0.11.0 `group.add` trims group names and requires non-empty text; the fake host mirrors this behavior. Stage/import name-corruption and whitespace-normalization regressions pass in exact-head CI run 50576595301.
+
+### Mixed outline is reconstructable from info.project
+
+Correction to the earlier limitation note: `info.project` does not return an explicit `outline` array, but it returns the ordered map layer IDs and each group's ID, direct child layer IDs, and parent ID. Those are the inputs used by RustGIS v0.11.0 `Map::outline`, so the mixed tree can be reconstructed without a new query command.
+
+The next runner step is to port `Map::outline` (including parent chains and empty groups), derive the expected outline from the plan's `order_path`/parent relationships, and compare the actual outline before save and after import. The fake host must model `group.setParent`/ `place_group` layer-order changes. The executor also needs a fail-closed rule for an empty group that precedes another sibling: `Map::outline` appends empty groups at the end of their level, so such a plan cannot be faithfully represented.
+
+RustGIS v0.11.0 `LayerGroup` has no separate persisted `before` field. `group.setParent`/ `place_group` changes parentage and layer order; `Map::outline` then reconstructs the mixed outline from those structures.
+
+Source references:
+- [RustGIS v0.11.0 Map::outline, chains, and layer_chains](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/map/src/lib.rs#L3210-L3315)
+- [RustGIS v0.11.0 LayerGroup fields](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/map/src/lib.rs#L2720-L2770)
+- [RustGIS v0.11.0 place_group ordering behavior](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/map/src/lib.rs#L3563-L3618)
+- [RustGIS v0.11.0 group.add name normalization](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/cmd/group.rs#L100-L132)
+- [RustGIS v0.11.0 info.project layer/group inventory](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/cmd/project.rs#L1420-L1532)
+
+This remains source-level and fake-host work; no live RustGIS Desktop outline acceptance is established.
