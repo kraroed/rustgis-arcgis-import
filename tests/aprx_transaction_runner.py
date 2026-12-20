@@ -249,6 +249,178 @@ def _group_structure_mismatches(
     return mismatches
 
 
+def _outline_path(operation: dict[str, Any]) -> tuple[int, ...]:
+    raw = operation.get("order_path")
+    if (
+        not isinstance(raw, list)
+        or not raw
+        or any(isinstance(index, bool) or not isinstance(index, int) or index < 0 for index in raw)
+    ):
+        raise TransactionFailure("Outline schedule contains a missing or unsafe order path.")
+    return tuple(raw)
+
+
+def _expected_outline_from_operations(
+    operations: list[dict[str, Any]], group_ids: dict[str, int], layer_ids: dict[str, int]
+) -> tuple[Any, ...]:
+    """Build the planned top-first outline from bottom-to-top CIM order paths."""
+    nodes: dict[str, dict[str, Any]] = {}
+    for operation in operations:
+        command = operation.get("command")
+        if command == "layer.addData":
+            node_key = operation.get("node_key")
+            if node_key not in layer_ids:
+                raise TransactionFailure("Outline schedule references an unknown layer.")
+            if node_key in nodes:
+                raise TransactionFailure("Outline schedule duplicates a layer node.")
+            nodes[node_key] = {
+                "kind": "layer", "id": layer_ids[node_key], "parent": None,
+                "order_path": _outline_path(operation),
+            }
+        elif command == "group.add":
+            node_key = operation.get("node_key")
+            if node_key not in group_ids:
+                raise TransactionFailure("Outline schedule references an unknown group.")
+            if node_key in nodes:
+                raise TransactionFailure("Outline schedule duplicates a group node.")
+            nodes[node_key] = {
+                "kind": "group", "id": group_ids[node_key],
+                "parent": operation.get("parent_key"),
+                "order_path": _outline_path(operation),
+            }
+            direct_layers = operation.get("layer_node_keys", [])
+            if not isinstance(direct_layers, list):
+                raise TransactionFailure("Outline schedule has an invalid direct-layer list.")
+            for layer_key in direct_layers:
+                if layer_key not in nodes or nodes[layer_key]["kind"] != "layer":
+                    raise TransactionFailure("Outline schedule references a layer before it is added.")
+                if nodes[layer_key]["parent"] not in (None, node_key):
+                    raise TransactionFailure("Outline schedule assigns a layer to multiple groups.")
+                nodes[layer_key]["parent"] = node_key
+        elif command == "group.setParent":
+            group_key = operation.get("group_node_key")
+            if group_key not in nodes or nodes[group_key]["kind"] != "group":
+                raise TransactionFailure("Outline schedule reparents an unknown group.")
+            nodes[group_key]["parent"] = operation.get("parent_node_key")
+
+    children: dict[str | None, list[str]] = {}
+    for node_key, node in nodes.items():
+        parent_key = node["parent"]
+        path = node["order_path"]
+        if parent_key is None:
+            if len(path) != 1:
+                raise TransactionFailure("Top-level outline path has an unexpected depth.")
+        else:
+            parent = nodes.get(parent_key)
+            if parent is None or parent["kind"] != "group":
+                raise TransactionFailure("Outline node has an unknown or non-group parent.")
+            if path[:-1] != parent["order_path"]:
+                raise TransactionFailure("Outline path does not match its declared parent.")
+        children.setdefault(parent_key, []).append(node_key)
+
+    for siblings in children.values():
+        paths = [nodes[key]["order_path"] for key in siblings]
+        if len(paths) != len(set(paths)):
+            raise TransactionFailure("Outline schedule has duplicate sibling order paths.")
+        siblings.sort(key=lambda key: nodes[key]["order_path"], reverse=True)
+
+    def build(parent_key: str | None, ancestors: frozenset[str] = frozenset()) -> tuple[Any, ...]:
+        result = []
+        for node_key in children.get(parent_key, []):
+            node = nodes[node_key]
+            if node["kind"] == "group":
+                if node_key in ancestors:
+                    raise TransactionFailure("Outline schedule contains a group cycle.")
+                result.append((
+                    "group", node["id"],
+                    build(node_key, ancestors | {node_key}),
+                ))
+            else:
+                result.append(("layer", node["id"]))
+        return tuple(result)
+
+    return build(None)
+
+
+def _rustgis_outline_tree(
+    layer_order: list[int], group_inventory: dict[Any, dict[str, Any]]
+) -> tuple[Any, ...]:
+    """Port RustGIS v0.11.0 Map::outline using info.project's layer/group fields."""
+    group_chains: dict[int, list[int]] = {}
+    for group_id, group in group_inventory.items():
+        chain = [group_id]
+        seen = {group_id}
+        parent_id = group.get("parent")
+        while parent_id is not None:
+            if isinstance(parent_id, bool) or not isinstance(parent_id, int):
+                raise TransactionFailure("Project outline has a malformed group parent ID.")
+            if parent_id in seen or parent_id not in group_inventory:
+                raise TransactionFailure("Project outline has a cyclic or missing group parent.")
+            chain.append(parent_id)
+            seen.add(parent_id)
+            parent_id = group_inventory[parent_id].get("parent")
+            if len(chain) > 64:
+                raise TransactionFailure("Project outline exceeds the supported group depth.")
+        group_chains[group_id] = chain
+
+    layer_order_set = set(layer_order)
+    layer_chains: dict[int, list[int]] = {}
+    for group_id, group in group_inventory.items():
+        children = group.get("layers")
+        if not isinstance(children, list):
+            raise TransactionFailure("Project outline has an invalid group child list.")
+        for layer_id in children:
+            if isinstance(layer_id, bool) or not isinstance(layer_id, int) or layer_id not in layer_order_set:
+                raise TransactionFailure("Project outline references a missing or malformed layer ID.")
+            if layer_id in layer_chains and layer_chains[layer_id] != group_chains[group_id]:
+                raise TransactionFailure("Project outline assigns a layer to multiple groups.")
+            layer_chains.setdefault(layer_id, group_chains[group_id])
+
+    def outline_items(parent_id: int | None) -> list[tuple[str, int]]:
+        items: list[tuple[str, int]] = []
+        seen: set[tuple[str, int]] = set()
+        for layer_id in layer_order:
+            chain = layer_chains.get(layer_id)
+            if parent_id is None:
+                item = ("group", chain[-1]) if chain else ("layer", layer_id)
+            else:
+                if chain is None or parent_id not in chain:
+                    continue
+                index = chain.index(parent_id)
+                item = ("layer", layer_id) if index == 0 else ("group", chain[index - 1])
+            if item not in seen:
+                seen.add(item)
+                items.append(item)
+
+        for group_id, group in group_inventory.items():
+            chain = group_chains[group_id]
+            if parent_id is None:
+                here = chain[-1] == group_id
+            else:
+                here = group.get("parent") == parent_id and group_id != parent_id
+            item = ("group", group_id)
+            if here and item not in seen:
+                seen.add(item)
+                items.append(item)
+        return items
+
+    def build(parent_id: int | None, ancestors: frozenset[int] = frozenset()) -> tuple[Any, ...]:
+        result = []
+        for kind, identity in outline_items(parent_id):
+            if kind == "group":
+                if identity in ancestors:
+                    raise TransactionFailure("Project outline contains a group cycle.")
+                result.append((
+                    "group", identity,
+                    build(identity, ancestors | {identity}),
+                ))
+            else:
+                result.append(("layer", identity))
+        return tuple(result)
+
+    return build(None)
+
+
 def _map_inventory(host: Any, *, cleanup: bool = False) -> dict[str, Any]:
     info = _host_call(host, "info.project", cleanup=cleanup)
     names = info.get("maps")
