@@ -1,8 +1,8 @@
 # ArcGIS Import implementation status
 
-**Date:** 2026-12-19  
+**Date:** 2026-12-20  
 **Target RustGIS:** 0.11.0  
-**Status:** Unified plugin skeleton created. Cross-platform helper and source-module tests pass; integrated manifest/package validation is in progress. Not yet approved for installation.
+**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. Exact-head cross-platform CI and artifact integrity passed at `063a5fe`; the current test-only fake-host contract additions are awaiting exact-head CI. Private real-PPKX CI fixtures remain skipped. No runtime host mutation or native project reconstruction is enabled; not approved for installation.
 
 ## Unified plugin foundation now present
 
