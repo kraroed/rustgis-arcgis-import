@@ -397,8 +397,8 @@ class AprxExecutionScheduleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "single-map, non-atomic"):
             build_execution_schedule(plan, self.root)
 
-    def test_partial_plan_is_rejected(self):
-        with self.assertRaisesRegex(ValueError, "not fully ready"):
+    def test_partial_plan_without_schedulable_maps_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "contains no maps"):
             build_execution_schedule({
                 "strategy": "append_only", "status": "partial",
                 "requires_user_confirmation_before_execution": True, "maps": [],
