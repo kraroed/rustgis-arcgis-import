@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-20  
 **Target RustGIS:** 0.11.0  
-**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. The test-only fake-host transaction runner now models per-add layer/group/table inventory diffs, removes at most one newly added standalone table by exact ID using the audited undoable `table.remove` command, and verifies the complete table inventory. It reports manual recovery for multiple additions or changes/removals of pre-existing tables. Exact-head CI for PR head `cde1651ba3896b9ff1b33cf74478dfa65a595d6a` is pending in run 50573167538. No live host adapter, runtime mutation, or native project reconstruction is enabled; manifest remains `files`-only and PR #5 remains draft.
+**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. The test-only fake-host transaction runner now models per-add layer/group/table inventory diffs, removes at most one newly added standalone table by exact ID using the audited undoable `table.remove` command, verifies the full relevant project inventory, and fails closed on unresolved side effects. Exact-head Windows/Linux/macOS CI passed at implementation code head `c3ef677ef006deae192ebdab179edd42b25f96e1` in run 50573632648; all three platform artifacts were downloaded and inspected. No live host adapter, runtime mutation, or native project reconstruction is enabled; manifest remains `files`-only and PR #5 remains draft.
 
 ## Unified plugin foundation now present
 
@@ -803,6 +803,32 @@ Relevant implementation commits:
 - Regression tests: `8b8d84bcfe42aae02ef223e47a6f668f953def23`, `fb801b61e1e3b4ebe24cb0ea4048d38954b6516b`.
 - Exact PR head including documentation: `cde1651ba3896b9ff1b33cf74478dfa65a595d6a`.
 
-Exact-head CI run [50573167538](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50573167538) was pending when this status was updated. Do not claim the new table-cleanup tests pass until all Windows/macOS/Linux jobs and artifacts are inspected.
+This earlier pending state was superseded by exact-head run [50573632648](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50573632648), which passed on Windows, macOS, and Linux and whose artifacts were inspected; see the acceptance record below.
 
 No live importer host adapter or runtime mutation is enabled. The manifest remains `files`-only. The `table.remove` permission/undo contract is source-audited, but live use still requires explicit `edit` permission approval and disposable RustGIS Desktop acceptance.
+
+
+## Exact-ID table cleanup: exact-head CI and artifact acceptance — 2026-12-20
+
+Implementation code head `c3ef677ef006deae192ebdab179edd42b25f96e1` passed [Windows, macOS, and Linux CI run 50573632648](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50573632648).
+
+Test results per platform:
+- Unified plugin foundation: **132 passed, 1 skipped**. The skipped test is the private PPKX fixture inspection because `ARCGIS_FIXTURES_TOKEN` was unavailable.
+- Preserved package importer: **62 passed, 1 warning**.
+- Helper protocol: **13 tests**; Windows skipped 5 platform-specific tests, macOS and Linux skipped 2 each.
+- All three workflow jobs completed successfully.
+
+All three platform artifacts were downloaded and inspected:
+- Linux artifact `17344816163`, outer ZIP SHA-256 `f3fd7dd3c3d2ca8b0601b1821d4973c7e536db60869ccffd7614f63e6e7874ed`, inner `.rgplugin` SHA-256 `e37a3f908baecf2ceecafa582d659f717ab620574f483640aaecc9b9561531a1`.
+- macOS artifact `17344786045`, outer ZIP SHA-256 `8e12ae42cf0f96b3db43a68fc220774ad417b093cf72897397ca2424672b927b`, inner `.rgplugin` SHA-256 `ecef00e60d90280b2bcdbd199dbeb17f46526340e619f7aea7399233aa597279`.
+- Windows artifact `17343888875`, outer ZIP SHA-256 `848c58fe8b7be499026d0b010f8edda0a7a7e28d64d6e70374c994d53609883d`, inner `.rgplugin` SHA-256 `8b497404aceab60a478a54352c1ec6f2a8de53e679680ef89a465e82d0c62d8f`.
+
+Package inspection:
+- Each `.rgplugin` contains 20 unique entries; no unsafe paths, symlinks, case-collisions, test files, bytecode, or `.git` content.
+- All 18 non-binary files match across platforms after normalizing CRLF/LF line endings.
+- The manifest is consistent across platforms: version 0.1.0, process runtime, ABI 1, minimum RustGIS 0.11.0, and `files`-only permissions. Its registered commands remain `support-summary`, `verify-extracted-data`, and `preview-aprx-import-plan`; there is no live APRX execution command.
+- Platform helper binaries have the expected formats: Linux ELF64 x86-64, macOS Mach-O arm64, and Windows PE32+ x86-64.
+
+This accepts the test-only transaction-safety changes and packaged build artifacts for the validated code head. It does not establish a live RustGIS Desktop import, real host timing, or native APRX reconstruction. The manifest remains `files`-only, PR #5 remains draft, and no release or merge is authorized.
+
+Next acceptance criterion: strengthen the post-`map.import` verification to compare exact layer/group ID sets and confirm that the project-global standalone-table inventory is unchanged, including failed/response-lost import cases. The RustGIS v0.11.0 source audit for this boundary is recorded in the suite's `NATIVE_CAPABILITY_AUDIT.md` and `TASK_CHECKLIST.md`.
