@@ -364,3 +364,24 @@ RustGIS v0.11.0 provides the exact native primitives needed for a narrow cleanup
 The fake-host transaction model now removes at most one newly added table when its ID is absent from the baseline and present in the post-add inventory. It then verifies that the entire table inventory exactly matches the baseline. A lost removal response is accepted only when the post-call inventory proves the table is gone. Multiple added tables, removed/changed pre-existing tables, or unverifiable inventories remain `recovery_required`; no guessed repair is attempted.
 
 This is test-only evidence. It does not establish that the published RustGIS host actually produces table side effects during `layer.addData`, nor does it implement live recovery. The importer manifest remains `files`-only; no runtime mutation or permission change is authorized. The eventual live workflow requires explicit approval for `edit` permission and disposable-project desktop acceptance.
+
+
+## Map-import identity and standalone-table invariant — 2026-12-20
+
+The published RustGIS v0.11.0 `map.import` implementation imports map objects only. When it reads a project/package, it takes `project.maps` and pushes those maps into the destination project; it does not copy `project.tables`. It calls `m.renew_instance_id()` for the imported map, but does not regenerate contained layer or group IDs. The source sample builder separately renews each layer ID when it wants that behavior. Therefore, the importer can and should compare exact staged and imported layer/group ID sets.
+
+The fake-host transaction runner now:
+- Verifies exact layer/group ID sets against transaction-owned IDs before saving the staging map.
+- Verifies the exact same ID sets after importing and activating the saved map.
+- Requires project-global standalone-table inventory to remain identical through map import and activation.
+- Re-inspects full map/table inventory after a failed or response-lost `map.import`. Any unexpected table addition, removal, or change is reported as project-global recovery required; the imported map is preserved as `imported_unverified`, and no guessed table repair is attempted.
+- Rejects boolean group IDs and verifies returned numeric group IDs against the actual staged inventory.
+
+The deadline model now reserves for nine `info.project` reads, two `map.activate` calls, one `map.remove`, one possible `table.remove`, and one temporary-file cleanup upper bound. The extra inventory read covers a failure after `map.import` has possibly mutated the project.
+
+This remains fake-host evidence and a source-level contract audit. It does not establish live RustGIS Desktop behavior, host timing, or native APRX reconstruction. The manifest remains `files`-only; no live mutation or `edit` permission is enabled.
+
+Source references:
+- [RustGIS v0.11.0 map import implementation](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/cmd/items.rs#L640-L710)
+- [RustGIS v0.11.0 sample map and layer identity renewal](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/sample.rs#L270-L278)
+- [RustGIS v0.11.0 project table inventory](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/cmd/project.rs#L1520-L1538)
