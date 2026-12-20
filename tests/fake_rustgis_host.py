@@ -24,6 +24,7 @@ class FakeMap:
     name: str
     layers: list[dict[str, Any]] = field(default_factory=list)
     groups: list[dict[str, Any]] = field(default_factory=list)
+    next_id: int = 1
 
 
 class FakeRustGisHost:
@@ -41,8 +42,6 @@ class FakeRustGisHost:
         # External to the project snapshot, like temporary files and ownership markers.
         self.temp_runs: dict[str, dict[str, Any]] = {}
         self.calls: list[tuple[str, dict[str, Any]]] = []
-        self._next_layer_id = 1
-        self._next_group_id = 1
         self._faults: dict[tuple[str, int, str], str] = {}
         self._process_faults: dict[tuple[str, int, str], str] = {}
         self.process_terminated = False
@@ -73,6 +72,20 @@ class FakeRustGisHost:
             if item.name == self.active_map:
                 return item
         raise HostCommandError("active map is missing")
+
+    @staticmethod
+    def _next_resource_id(active: FakeMap) -> int:
+        used = {
+            item["id"] for item in active.layers + active.groups
+            if isinstance(item.get("id"), int) and not isinstance(item.get("id"), bool)
+        }
+        preferred = max(active.next_id, max(used, default=0) + 1)
+        if preferred != 0 and preferred not in used:
+            identity = preferred
+        else:
+            identity = next(value for value in range(1, len(used) + 2) if value not in used)
+        active.next_id = identity + 1
+        return identity
 
     def _unique_new_name(self, base: str) -> str:
         candidate = base
@@ -165,15 +178,13 @@ class FakeRustGisHost:
         if command == "layer.addData":
             active = self._active()
             name = str(params.get("name") or params.get("layer") or "Layer")
-            layer_id = self._next_layer_id
-            self._next_layer_id += 1
+            layer_id = self._next_resource_id(active)
             active.layers.append({"id": layer_id, "name": name, "path": params.get("path"), "dataset": params.get("layer")})
             return {"layer": layer_id, "layers": [layer_id], "features": 0, "streamed": False}
 
         if command == "group.add":
             active = self._active()
-            group_id = self._next_group_id
-            self._next_group_id += 1
+            group_id = self._next_resource_id(active)
             parent = params.get("parent")
             name = params.get("name") or "New Group"
             if not isinstance(name, str) or not name.strip():
