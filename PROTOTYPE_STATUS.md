@@ -1139,3 +1139,20 @@ The three workflow artifacts were downloaded and inspected directly. All outer Z
 The read-only preview explicitly distinguishes documented map-level `CIMMap.layers` order from nested `CIMGroupLayer.Layers` order. When groups exist, nested direction is reported as `unverified`, with the current bottom-to-top interpretation labelled provisional and a fidelity limitation displayed; when no groups exist it is `not_applicable`. Regression tests cover both cases and report privacy. This is a reporting-only disclosure; it does not establish nested ordering, alter the provisional planner interpretation, or enable host execution.
 
 PR #5 remains draft and unmerged. Runtime execution remains disabled and the manifest remains files-only. The user's earlier read-only RustGIS Desktop smoke test verified two APRX projects and two FileGDB workspace catalogs, but did not establish nested-group ordering or project reconstruction. Next evidence gate: compare an actual serialized nested `CIMGroupLayer.Layers` sequence from a real PPKX against a known original RustGIS/ArcGIS Contents-pane order. Do not infer direction from the word “ordered”.
+## Documentation-inclusive PR CI and artifact verification — 2026-12-20
+
+Documentation head: `85e1e85fa3200df362a1ecd2d2d98c3359108d0f`. The implementation head remains `ba850c13e8f751a53e2534af690a0af96dd3e042`; comparison confirms the two intervening commits changed only `PROTOTYPE_STATUS.md` and `README.md`.
+
+Exact-head PR CI [50676594795](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50676594795) completed successfully. Windows, Linux, and macOS jobs all passed, including converter builds, helper protocol tests, preserved package-importer tests, unified foundation tests, and platform packaging. Each platform ran 184 unified foundation tests: 183 passed and one private real-PPKX inspection test was skipped because `ARCGIS_FIXTURES_TOKEN` was not configured. Style converter tests: 5 passed; layout converter tests: 4 passed; helper protocol: 13 tests per platform (Windows 5 expected platform skips; Linux/macOS 2 each).
+
+All three resulting PR artifacts were downloaded and inspected:
+
+| Platform | Artifact ID | Outer ZIP SHA-256 | Inner `.rgplugin` SHA-256 |
+|---|---:|---|---|
+| Linux | `17386566309` | `b282d54fa20a6b1757be78bcbe7abf6a03fe3cc6c918bd6e2b332aad4e0078b8` | `0ba4edc1157c3ea4fde704511ded6bbb63668dd7fc87375b6a741c43f239d10a` |
+| Windows | `17386057828` | `e9dc1dea25b3b4d28508c29d5d785c0e65468f998de762ad9b5947c856fcaa17` | `4c43ac7b175cba63618b62feafca7672c3e06966feecf84b9d37bea441b57ffb` |
+| macOS | `17385929271` | `b4085eae0d9f31d0586839e1333456edc2d996ac385f9af178488e734f989da9` | `b5cdaaadb42c9ea1d9855feb263263c9669824207ac1c9ae046b9d7ca84f3eb2` |
+
+All outer and inner archives passed ZIP integrity checks. Each plugin contains 20 unique entries and 15 Python files; all 15 Python files parsed successfully. All three manifests are semantically identical: ABI 1, minimum RustGIS 0.11.0, process runtime, `files`-only permissions, and the same three non-mutating commands. The 18 common non-binary entries match across platforms after CRLF/LF normalization. Platform binaries have the expected Mach-O, PE32+, and ELF64 signatures.
+
+This closes the documentation-inclusive exact-head CI and artifact-inspection gates. It does **not** execute the private real-PPKX test, establish nested `CIMGroupLayer.Layers` direction, or demonstrate live RustGIS Desktop behavior, native project reconstruction, real-world conversion, or visual fidelity. Keep PR #5 draft, runtime execution disabled, and permissions files-only. The next acceptance gate remains a representative real PPKX serialized nested-group sequence compared with a known original Contents-pane order.
