@@ -123,3 +123,8 @@ Standalone table references may remain in the structural inventory, but the curr
 
 
 The planner regression also asserts the explicit deferred action/reason in its plan counts and table inventory; the scheduler regression asserts that deferred entries are emitted separately and produce no host command. This is contract coverage only, not a native table-import implementation.
+
+
+## Transaction metadata validation — 2026-12-19
+
+The schedule builder validates supplied map transaction metadata against the stable CIM map key: transaction key must be `aprx-map:<map_key>`, scope must be `single_map`, and `atomic` must be false. Malformed or contradictory transaction metadata blocks schedule construction. Regression tests cover mismatched keys and atomic/wrong-scope declarations. This validation does not execute or commit any map.
