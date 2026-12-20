@@ -9,7 +9,7 @@ def one_map_schedule(name="Imported Map", key="map-a"):
     operations = [
         {"command": "map.new", "map_key": key, "name": name},
         {"command": "layer.addData", "map_key": key, "node_key": "layer-roads",
-         "path": "/package/data.gdb", "layer": "Roads", "name": "Roads", "order_path": [0, 1]},
+         "path": "/package/data.gdb", "layer": "Roads", "name": "Roads", "order_path": [0, 0]},
         {"command": "group.add", "map_key": key, "node_key": "group-transport",
          "name": "Transport", "parent_key": None, "layer_node_keys": ["layer-roads"], "order_path": [0]},
         {"command": "group.setParent", "map_key": key, "group_node_key": "group-transport",
@@ -27,6 +27,7 @@ def one_map_schedule(name="Imported Map", key="map-a"):
 
 def nested_group_schedule():
     schedule = one_map_schedule()
+    schedule["operations"][1]["order_path"] = [0, 1]
     schedule["operations"].extend([
         {"command": "group.add", "map_key": "map-a", "node_key": "group-child",
          "name": "Nested", "parent_key": "group-transport", "layer_node_keys": [], "order_path": [0, 0]},
