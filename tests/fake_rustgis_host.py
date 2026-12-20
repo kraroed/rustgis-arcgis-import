@@ -1,0 +1,183 @@
+"""Test-only RustGIS v0.11.0 command-surface model for APRX transaction tests.
+
+This is not a production host adapter and is never imported by the plugin. It models
+only the published command shapes needed by the proposed staging/append lifecycle.
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+from dataclasses import dataclass, field
+from typing import Any
+
+
+class HostCommandError(RuntimeError):
+    pass
+
+
+@dataclass
+class FakeMap:
+    name: str
+    layers: list[dict[str, Any]] = field(default_factory=list)
+    groups: list[dict[str, Any]] = field(default_factory=list)
+
+
+class FakeRustGisHost:
+    """Deterministic in-memory model of the published v0.11.0 host commands."""
+
+    def __init__(self, map_names: tuple[str, ...] = ("Existing",), active_map: str | None = None):
+        if not map_names:
+            raise ValueError("The fake project must contain at least one map.")
+        self.maps = [FakeMap(name) for name in map_names]
+        self.active_map = active_map or map_names[0]
+        if self.active_map not in map_names:
+            raise ValueError("The active map must exist.")
+        self.tables: list[dict[str, Any]] = []
+        self.saved_maps: dict[str, FakeMap] = {}
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+        self._next_layer_id = 1
+        self._next_group_id = 1
+        self._faults: dict[tuple[str, int, str], str] = {}
+        self._occurrences: dict[str, int] = {}
+
+    def inject_failure(self, command: str, occurrence: int = 1, when: str = "before", message: str = "injected host failure") -> None:
+        if when not in {"before", "after"}:
+            raise ValueError("when must be 'before' or 'after'.")
+        self._faults[(command, occurrence, when)] = message
+
+    def _active(self) -> FakeMap:
+        for item in self.maps:
+            if item.name == self.active_map:
+                return item
+        raise HostCommandError("active map is missing")
+
+    def _unique_new_name(self, base: str) -> str:
+        candidate = base
+        index = 1
+        while any(item.name.casefold() == candidate.casefold() for item in self.maps):
+            index += 1
+            candidate = f"{base}{index}"
+        return candidate
+
+    def _unique_import_name(self, base: str) -> str:
+        candidate = base
+        index = 1
+        while any(item.name.casefold() == candidate.casefold() for item in self.maps):
+            index += 1
+            candidate = f"{base} ({index})"
+        return candidate
+
+    def call(self, command: str, params: dict[str, Any] | None = None) -> Any:
+        params = deepcopy(params or {})
+        self.calls.append((command, params))
+        occurrence = self._occurrences.get(command, 0) + 1
+        self._occurrences[command] = occurrence
+        before = self._faults.get((command, occurrence, "before"))
+        if before:
+            raise HostCommandError(before)
+
+        result = self._dispatch(command, params)
+
+        after = self._faults.get((command, occurrence, "after"))
+        if after:
+            raise HostCommandError(after)
+        return deepcopy(result)
+
+    def _dispatch(self, command: str, params: dict[str, Any]) -> Any:
+        if command == "info.project":
+            active = self._active()
+            return {
+                "maps": [item.name for item in self.maps],
+                "activeMap": active.name,
+                "layers": [{"id": item["id"], "name": item["name"]} for item in active.layers],
+                "groups": deepcopy(active.groups),
+                "tables": deepcopy(self.tables),
+            }
+
+        if command == "map.new":
+            base = str(params.get("name") or "Map").strip() or "Map"
+            name = self._unique_new_name(base)
+            self.maps.append(FakeMap(name))
+            self.active_map = name
+            return {"name": name}
+
+        if command == "map.activate":
+            name = params.get("name")
+            found = next((item for item in self.maps if item.name.casefold() == str(name).casefold()), None)
+            if found is None:
+                raise HostCommandError(f"no map {name!r}")
+            self.active_map = found.name
+            return None
+
+        if command == "map.remove":
+            name = params.get("name")
+            if len(self.maps) < 2:
+                raise HostCommandError("a project keeps at least one map")
+            index = next((i for i, item in enumerate(self.maps) if item.name.casefold() == str(name).casefold()), None)
+            if index is None:
+                raise HostCommandError(f"no map {name!r}")
+            removed = self.maps.pop(index)
+            if self.active_map == removed.name:
+                self.active_map = self.maps[0].name
+            return None
+
+        if command == "layer.addData":
+            active = self._active()
+            name = str(params.get("name") or params.get("layer") or "Layer")
+            layer_id = self._next_layer_id
+            self._next_layer_id += 1
+            active.layers.append({"id": layer_id, "name": name, "path": params.get("path"), "dataset": params.get("layer")})
+            return {"layer": layer_id, "layers": [layer_id], "features": 0, "streamed": False}
+
+        if command == "group.add":
+            active = self._active()
+            group_id = self._next_group_id
+            self._next_group_id += 1
+            parent = params.get("parent")
+            group = {
+                "id": group_id,
+                "name": str(params.get("name") or "New Group"),
+                "visible": True,
+                "transparency": 0,
+                "minScale": None,
+                "maxScale": None,
+                "layers": list(params.get("layers") or []),
+                "parent": parent,
+            }
+            active.groups.append(group)
+            return {"group": group_id}
+
+        if command == "group.setParent":
+            active = self._active()
+            group_id = params.get("group")
+            group = next((item for item in active.groups if item["id"] == group_id), None)
+            if group is None:
+                raise HostCommandError("no such group")
+            if "parent" not in params:
+                raise HostCommandError('give the group to go in ("parent"), or null for the top level')
+            group["parent"] = params["parent"]
+            group["before"] = params.get("before")
+            return {"group": group_id, "parent": params["parent"]}
+
+        if command == "map.save":
+            name = params.get("map", self.active_map)
+            selected = next((item for item in self.maps if item.name == name), None)
+            if selected is None:
+                raise HostCommandError(f"no map {name!r}")
+            path = params.get("path")
+            if not isinstance(path, str) or not path:
+                raise HostCommandError("path is required")
+            self.saved_maps[path] = deepcopy(selected)
+            return {"path": path, "bytes": 1}
+
+        if command == "map.import":
+            path = params.get("path")
+            if path not in self.saved_maps:
+                raise HostCommandError("saved map file does not exist")
+            saved = deepcopy(self.saved_maps[path])
+            name = self._unique_import_name(saved.name)
+            saved.name = name
+            self.maps.append(saved)
+            self.active_map = name
+            return {"maps": [name]}
+
+        raise HostCommandError(f"unsupported fake host command: {command}")
