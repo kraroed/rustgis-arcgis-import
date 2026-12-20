@@ -435,6 +435,11 @@ class FakeHostTransactionRunner:
                                 )
                                 if table_cleanup in {"removed", "removed_after_error"}:
                                     cleaned_up_table_ids.add(added_tables[0])
+                                    if table_cleanup == "removed_after_error":
+                                        raise TransactionFailure(
+                                            "layer.addData added an unexpected table; table.remove response was lost, "
+                                            "but info.project verified exact-ID removal."
+                                        )
                                     raise TransactionFailure(
                                         "layer.addData added an unexpected project-global table; it was removed by exact ID."
                                     )
@@ -442,7 +447,7 @@ class FakeHostTransactionRunner:
                                     project_global_inventory_verified = False
                             project_global_recovery_required = True
                             raise TransactionFailure(
-                                "layer.addData changed project-global tables; safe exact-ID cleanup was unavailable or incomplete."
+                                f"layer.addData changed project-global tables; exact-ID cleanup result: {table_cleanup}."
                             )
                         new_layer_ids = set(after_add["layers"]) - before_layer_ids
                         removed_layer_ids = before_layer_ids - set(after_add["layers"])
@@ -585,8 +590,11 @@ class FakeHostTransactionRunner:
                                 )
                                 if table_cleanup in {"removed", "removed_after_error"}:
                                     cleaned_up_table_ids.add(added[0])
+                                    if table_cleanup == "removed_after_error":
+                                        failure = f"{failure}; table.remove response was lost, but info.project verified exact-ID removal"
                                 else:
                                     project_global_recovery_required = True
+                                    failure = f"{failure}; exact-ID table cleanup result: {table_cleanup}"
                                     if table_cleanup.startswith(("inventory_failed:", "verification_failed:")):
                                         project_global_inventory_verified = False
                             else:
