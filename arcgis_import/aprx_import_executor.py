@@ -179,7 +179,10 @@ def build_execution_schedule(
         # Parents must exist before their nested groups. Stable keys, not names,
         # carry parentage; each group's direct layer members are supplied by ID
         # only after the corresponding add-layer commands have been validated.
-        for item in sorted(group_items, key=lambda x: (int(x.get("depth") or 0), tuple(x.get("order_path") or []))):
+        for item in sorted(
+            group_items,
+            key=lambda x: (int(x.get("depth") or 0), tuple(-index for index in (x.get("order_path") or []))),
+        ):
             node_key = _required_key(item.get("node_key"), "Group")
             direct_layers = [
                 _required_key(child.get("node_key"), "Layer")
@@ -199,11 +202,9 @@ def build_execution_schedule(
                 "order_path": list(item.get("order_path") or []),
             })
 
-        # group.add can assign a parent immediately. A later group.setParent
-        # positions each group relative to the next mixed layer/group sibling.
-        # RustGIS Map::outline appends empty groups at the end of their level.
-        # Empty groups are therefore representable only as one trailing sibling
-        # block; they cannot precede a later layer or non-empty group.
+        # CIM order_path is bottom-to-top. RustGIS displays the outline top-first,
+        # and Map::outline appends empty groups at the end of each level. Empty
+        # groups must therefore be a leading block in ascending CIM order.
         outline_items = [
             item for item in layers
             if item.get("action") in {"add_layer", "create_group"}
@@ -260,31 +261,27 @@ def build_execution_schedule(
                     "A group is missing from, or duplicated in, its declared sibling outline."
                 )
             position = positions[0]
-            later_siblings = siblings[position + 1:]
-            if not group_has_descendant_layer(node_key) and any(
-                sibling_has_descendant_layer(sibling) for sibling in later_siblings
-            ):
-                raise ValueError(
-                    "Mixed sibling order cannot be guaranteed when an empty group precedes a later sibling."
-                )
+            previous_siblings = siblings[:position]
+            has_descendant_layer = group_has_descendant_layer(node_key)
+            if not has_descendant_layer:
+                if any(sibling_has_descendant_layer(sibling) for sibling in previous_siblings):
+                    raise ValueError(
+                        "Mixed sibling order cannot be guaranteed when an empty group follows a non-empty sibling."
+                    )
+                # group.add already assigned the parent. Map::outline appends empty
+                # groups in group-vector order; no placement command should reorder them.
+                continue
 
-            next_sibling = later_siblings[0] if later_siblings else None
+            previous_sibling = previous_siblings[-1] if previous_siblings else None
             before_key = None
-            if next_sibling is not None:
-                next_key = _required_key(next_sibling.get("node_key"), "Next sibling")
-                if (
-                    next_sibling.get("action") == "create_group"
-                    and not group_has_descendant_layer(next_key)
+            if previous_sibling is not None:
+                previous_key = _required_key(previous_sibling.get("node_key"), "Previous sibling")
+                if not (
+                    previous_sibling.get("action") == "create_group"
+                    and not group_has_descendant_layer(previous_key)
                 ):
-                    if any(sibling_has_descendant_layer(sibling) for sibling in later_siblings[1:]):
-                        raise ValueError(
-                            "Mixed sibling order cannot be guaranteed when an empty group precedes a later sibling."
-                        )
-                    # A trailing empty-group block is appended by Map::outline;
-                    # do not use an empty group as a before anchor.
-                    before_key = None
-                else:
-                    before_key = next_key
+                    before_key = previous_key
+            operations.append({
             operations.append({
                 "command": "group.setParent",
                 "map_key": map_key,
