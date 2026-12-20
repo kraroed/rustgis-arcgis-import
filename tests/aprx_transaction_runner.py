@@ -658,9 +658,9 @@ class FakeHostTransactionRunner:
                         if added or removed or changed:
                             project_global_recovery_required = True
                         diff = [name for name in now if name not in before_import_inventory["maps"]]
-                        if diff or imported_name is not None:
-                            if imported_name is None and len(diff) == 1:
-                                imported_name = diff[0]
+                        response_reported_map = imported_name is not None
+                        imported_name = diff[0] if len(diff) == 1 else None
+                        if diff or response_reported_map:
                             imported_unverified = True
                             state = "imported_unverified"
                         elif staging_name is not None:
