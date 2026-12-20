@@ -101,7 +101,7 @@ def estimate_schedule_budget(
     # Snapshot every existing map, then stage/save/remove/import/verify each new
     # map and restore the original active map. Failure cleanup uses the reserve.
     counts["map.activate"] += existing_map_count + maps + 2
-    counts["info.project"] += existing_map_count + 8 * maps + 5
+    counts["info.project"] += existing_map_count + 8 * maps + 5 + 2 * counts["layer.addData"]
     counts["map.save"] += maps
     counts["map.remove"] += maps
     counts["map.import"] += maps
