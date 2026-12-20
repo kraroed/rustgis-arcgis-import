@@ -501,3 +501,16 @@ The `preview-aprx-import-plan` response must not let a `ready` data-resolution s
 The reporting-only preview change remains at implementation head `ba850c13e8f751a53e2534af690a0af96dd3e042`. Documentation head `85e1e85fa3200df362a1ecd2d2d98c3359108d0f` passed exact-head PR CI [50676594795](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50676594795) on Windows, Linux, and macOS. The 3 platform artifacts were inspected: all archives are valid; each package contains 20 entries and 15 Python files that parse; manifests retain ABI 1, RustGIS 0.11.0 minimum, process runtime, files-only permissions, and three non-mutating commands; all 18 common non-binary entries match after line-ending normalization.
 
 This confirms the report disclosure and package integrity only. The private real-PPKX test was skipped because the Actions fixture token is absent. No serialized nested-group direction has been established, and the provisional bottom-to-top interpretation must not be treated as accepted. The next gate remains a real PPKX comparison against a known original Contents-pane order. Keep host execution disabled and PR #5 draft.
+
+
+## External documentation check — nested Contents-pane semantics — 2026-12-20
+
+A targeted review of Esri's ArcGIS Pro 3.7 user documentation adds context but does not resolve the serialized child-array direction:
+
+- Esri's [Contents pane documentation](https://doc.esri.com/en/arcgis-pro/3.7/help/mapping/map-authoring/contents-pane.html) defines the visible drawing-order list as top-down: layers at the top draw above layers below, and the drawing order is preserved when the project is saved.
+- Esri's [group-layer documentation](https://doc.esri.com/en/arcgis-pro/latest/help/mapping/layer-properties/work-with-group-layers.html) says group sublayers may be in any order and that drawing order still applies. This confirms that nested sibling order is meaningful and user-configurable; it does not state whether the serialized `CIMGroupLayer.Layers` array is top-first or bottom-first.
+- The [CIMGroupLayer API property description](https://pro.arcgis.com/en/pro-app/3.6/sdk/api-reference/topic2001.html) describes `Layers` as an ordered collection but does not define its direction.
+
+**Conclusion:** visible ordering semantics are documented; the serialized direction mapping remains unknown. Do not infer it from the word “ordered”, from the map-level `CIMMap.layers` rule, or from a synthetic fixture whose expected order was authored to match the implementation. The current bottom-to-top nested interpretation remains provisional.
+
+The evidence gate for claiming nested-group fidelity is a real serialized nested-group sequence compared with a known expected Contents-pane sequence from an existing reference (for example, a source-project screenshot or recorded order). This is a maintainer fidelity-evidence gate, not a requirement that users install or run ArcGIS Pro, and it must not become a runtime dependency or prerequisite for the license-free workflow. If no suitable reference is available, preserve the sequence and report its interpretation as unverified rather than asserting fidelity. No code, planner, or host-execution behavior changes in this documentation update.
