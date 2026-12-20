@@ -1122,3 +1122,20 @@ The private fixture repository is confirmed private and currently contains `Make
 The `preview-aprx-import-plan` report now exposes an `ordering_assumptions` object. It identifies map-level `CIMMap.layers` as documented bottom-to-top order, reports nested group arrays as `unverified` whenever group layers are present, and labels the current bottom-to-top nested interpretation as provisional. When groups are present, the limitations list explicitly warns that nested-group order fidelity is unverified until a real PPKX serialized sequence is compared with a known original Contents-pane order. With no group layers, nested group order is `not_applicable`. The report remains aggregate-only and read-only; it does not change the current planner ordering or enable execution.
 
 Regression coverage: `MainDispatchTests.test_preview_marks_nested_group_order_as_unverified` checks a nested group preview and verifies the warning and privacy redaction; the existing flat-map preview test checks `not_applicable`. Exact-head cross-platform CI and artifact inspection are pending for the resulting code/docs head.
+
+
+## Nested-group order preview — exact-head CI and artifact verification — 2026-12-20
+
+Implementation head: `ba850c13e8f751a53e2534af690a0af96dd3e042` (commit: “Specify explicit ordering uncertainty in read-only preview”). Exact PR CI [50654532148](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50654532148) completed successfully on Windows, macOS, and Linux. The private fixture checkout step was skipped on all three platforms because `ARCGIS_FIXTURES_TOKEN` is unavailable; this is not real-fixture validation.
+
+The three workflow artifacts were downloaded and inspected directly. All outer ZIPs and inner `.rgplugin` archives passed integrity checks. Each plugin contains 20 entries and 15 Python files; all 15 Python files parse successfully. Each manifest retains RustGIS minimum `0.11.0`, process runtime ABI 1, `files`-only permissions, and the same three non-mutating commands. The 18 common non-binary files match across platforms after CRLF/LF normalization. Platform binaries are packaged under their respective platform directories.
+
+| Platform | Artifact ID | Outer ZIP SHA-256 | Inner `.rgplugin` SHA-256 |
+|---|---:|---|---|
+| macOS | `17378085144` | `62233cf4aa759c1e226f7e5ce13b58758dc634fd5bd9ce47ad5497c028639c0d` | `d16a9b7e37bf50f9c839f2fc9d7637ea363d7a1f4124f44f7a18149e878043e1` |
+| Windows | `17377403653` | `63e1c5256d30fe2ff61023381586d36c76607da07af141941e717b59d3e2d29d` | `a72a1a1d2f1d3c14e406331072b7062ef64257a33f8667c0b516f8fd5889ae44` |
+| Linux | `17376858929` | `942a5d617a3cb93e430974b1c23cd91fa6daada4a7f68e856bc14a86ea488637` | `c878b93650729f0488ae079d3fc336fd72e8a86740c2d7f3953f5e960d972420` |
+
+The read-only preview explicitly distinguishes documented map-level `CIMMap.layers` order from nested `CIMGroupLayer.Layers` order. When groups exist, nested direction is reported as `unverified`, with the current bottom-to-top interpretation labelled provisional and a fidelity limitation displayed; when no groups exist it is `not_applicable`. Regression tests cover both cases and report privacy. This is a reporting-only disclosure; it does not establish nested ordering, alter the provisional planner interpretation, or enable host execution.
+
+PR #5 remains draft and unmerged. Runtime execution remains disabled and the manifest remains files-only. The user's earlier read-only RustGIS Desktop smoke test verified two APRX projects and two FileGDB workspace catalogs, but did not establish nested-group ordering or project reconstruction. Next evidence gate: compare an actual serialized nested `CIMGroupLayer.Layers` sequence from a real PPKX against a known original RustGIS/ArcGIS Contents-pane order. Do not infer direction from the word “ordered”.
