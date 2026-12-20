@@ -6,7 +6,6 @@ adapter and cannot send commands to a real RustGIS process.
 from __future__ import annotations
 
 from copy import deepcopy
-from pathlib import PurePosixPath
 from typing import Any
 
 
@@ -119,6 +118,7 @@ class FakeHostTransactionRunner:
             import_started = False
             before_import: list[str] | None = None
             cleanup_attempted = False
+            temporary_cleanup = "not_required"
 
             try:
                 for operation in owned_ops:
@@ -270,9 +270,15 @@ class FakeHostTransactionRunner:
                     diff = [name for name in now if name not in before_names]
                     if diff:
                         state = "recovery_required"
+                    else:
+                        state = "failed_before_mutation"
 
             finally:
-                self.host.saved_maps.pop(saved_path, None)
+                try:
+                    removed = self.host.saved_maps.pop(saved_path, None)
+                    temporary_cleanup = "removed" if removed is not None else "already_absent"
+                except Exception as cleanup_exc:
+                    temporary_cleanup = f"failed: {cleanup_exc}"
 
             results.append({
                 "transaction_key": transaction.get("transaction_key"),
@@ -282,6 +288,7 @@ class FakeHostTransactionRunner:
                 "imported_map": imported_name,
                 "imported_unverified": imported_unverified,
                 "cleanup": cleanup,
+                "temporary_cleanup": temporary_cleanup,
                 "failure": failure,
             })
 
@@ -304,6 +311,7 @@ class FakeHostTransactionRunner:
                 "imported_map": None,
                 "imported_unverified": False,
                 "cleanup": "not_required",
+                "temporary_cleanup": "not_required",
                 "failure": None,
             })
 

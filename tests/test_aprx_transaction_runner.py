@@ -1,7 +1,7 @@
 import unittest
 
 from aprx_transaction_runner import FakeHostTransactionRunner
-from fake_rustgis_host import FakeRustGisHost
+from fake_rustgis_host import FakeRustGisHost, HostCommandError
 
 
 def one_map_schedule(name="Imported Map", key="map-a"):
@@ -138,6 +138,118 @@ class AprxTransactionRunnerTests(unittest.TestCase):
         result = FakeHostTransactionRunner(host).run(one_map_schedule())
         self.assertEqual(result["temp_saved_maps_remaining"], [])
         self.assertEqual(host.saved_maps, {})
+
+
+    def test_before_mutation_map_new_failure_is_reported_without_recovery_map(self):
+        host = FakeRustGisHost(("Existing",), active_map="Existing")
+        host.inject_failure("map.new", when="before")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        self.assertEqual(result["transactions"][0]["state"], "failed_before_mutation")
+        self.assertEqual(host.call("info.project")["maps"], ["Existing"])
+
+    def test_group_add_before_and_after_failures_clean_only_staging_map(self):
+        for when in ("before", "after"):
+            with self.subTest(when=when):
+                host = FakeRustGisHost(("Existing",), active_map="Existing")
+                host.inject_failure("group.add", when=when)
+                result = FakeHostTransactionRunner(host).run(one_map_schedule())
+                self.assertEqual(result["transactions"][0]["state"], "rolled_back")
+                self.assertEqual(host.call("info.project")["maps"], ["Existing"])
+
+    def test_group_set_parent_before_and_after_failures_clean_only_staging_map(self):
+        for when in ("before", "after"):
+            with self.subTest(when=when):
+                host = FakeRustGisHost(("Existing",), active_map="Existing")
+                host.inject_failure("group.setParent", when=when)
+                result = FakeHostTransactionRunner(host).run(one_map_schedule())
+                self.assertEqual(result["transactions"][0]["state"], "rolled_back")
+                self.assertEqual(host.call("info.project")["maps"], ["Existing"])
+
+    def test_layer_add_before_failure_cleans_staging_map(self):
+        host = FakeRustGisHost(("Existing",), active_map="Existing")
+        host.inject_failure("layer.addData", when="before")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        self.assertEqual(result["transactions"][0]["state"], "rolled_back")
+        self.assertEqual(host.call("info.project")["maps"], ["Existing"])
+
+    def test_map_save_after_mutation_cleans_staging_and_temporary_state(self):
+        host = FakeRustGisHost(("Existing",), active_map="Existing")
+        host.inject_failure("map.save", when="after")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        self.assertEqual(result["transactions"][0]["state"], "rolled_back")
+        self.assertEqual(result["transactions"][0]["temporary_cleanup"], "removed")
+        self.assertEqual(host.saved_maps, {})
+        self.assertEqual(host.call("info.project")["maps"], ["Existing"])
+
+    def test_map_import_before_mutation_does_not_report_a_commit(self):
+        host = FakeRustGisHost(("Existing",), active_map="Existing")
+        host.inject_failure("map.import", when="before")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        self.assertEqual(result["transactions"][0]["state"], "rolled_back")
+        self.assertFalse(result["transactions"][0]["imported_unverified"])
+        self.assertEqual(host.call("info.project")["maps"], ["Existing"])
+
+    def test_malformed_layer_response_rolls_back_staging_map(self):
+        class MalformedHost(FakeRustGisHost):
+            def call(self, command, params=None):
+                response = super().call(command, params)
+                if command == "layer.addData":
+                    return {"layer": response["layer"], "layers": []}
+                return response
+        host = MalformedHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        self.assertEqual(result["transactions"][0]["state"], "rolled_back")
+        self.assertIn("exactly one owned layer ID", result["transactions"][0]["failure"])
+        self.assertEqual(host.call("info.project")["maps"], ["Existing"])
+
+    def test_post_import_inventory_failure_preserves_imported_map_as_unverified(self):
+        class FailOnceAfterImportHost(FakeRustGisHost):
+            fail_next_info = False
+            def call(self, command, params=None):
+                if command == "map.import":
+                    response = super().call(command, params)
+                    self.fail_next_info = True
+                    return response
+                if command == "info.project" and self.fail_next_info:
+                    self.fail_next_info = False
+                    raise HostCommandError("post-import verification failed")
+                return super().call(command, params)
+        host = FailOnceAfterImportHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "imported_unverified")
+        self.assertTrue(tx["imported_unverified"])
+        self.assertEqual(host.call("info.project")["maps"], ["Existing", "Imported Map"])
+
+    def test_active_map_restoration_failure_is_reported(self):
+        host = FakeRustGisHost(("Existing", "Keep"), active_map="Keep")
+        host.inject_failure("map.activate", occurrence=5, when="before", message="restore failed")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        self.assertTrue(result["original_maps_preserved"])
+        self.assertTrue(result["active_map_restoration"].startswith("failed:"))
+        self.assertEqual(result["transactions"][0]["state"], "committed")
+
+    def test_timeout_and_host_termination_are_reported_and_staging_is_removed(self):
+        for message in ("host request timed out", "host process terminated"):
+            with self.subTest(message=message):
+                host = FakeRustGisHost(("Existing",), active_map="Existing")
+                host.inject_failure("layer.addData", when="before", message=message)
+                result = FakeHostTransactionRunner(host).run(one_map_schedule())
+                self.assertEqual(result["transactions"][0]["state"], "rolled_back")
+                self.assertIn(message, result["transactions"][0]["failure"])
+                self.assertEqual(host.call("info.project")["maps"], ["Existing"])
+
+    def test_temporary_file_cleanup_failure_is_explicit(self):
+        class FailingPopDict(dict):
+            def pop(self, key, default=None):
+                raise RuntimeError("temporary cleanup denied")
+        host = FakeRustGisHost(("Existing",), active_map="Existing")
+        host.saved_maps = FailingPopDict()
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "committed")
+        self.assertTrue(tx["temporary_cleanup"].startswith("failed:"))
+        self.assertEqual(len(result["temp_saved_maps_remaining"]), 1)
 
 
 if __name__ == "__main__":
