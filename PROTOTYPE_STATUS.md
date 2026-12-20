@@ -714,3 +714,9 @@ Artifact IDs and hashes:
 - Linux artifact `17339604633`: outer SHA-256 `4b0ecf3c3160cc45279e25984edad3188c769c8bf02104a0429ef866db78c6f8`; inner plugin SHA-256 `dfa4c6a3e8355b59b22c8e7cae5534da4de51277c2e083bfae39771e5304346f`.
 
 This closes exact-head cross-platform CI and package-integrity validation for the test-only budget prototype. It does not establish real host timing, desktop performance, native reconstruction, or private-fixture CI coverage. The per-call deadline guard is not yet wired around fake-host operations; source-size estimates still require a defensible derivation. No runtime mutation or permission change is enabled.
+
+### Source-size evidence audit — 2026-12-19
+
+The published RustGIS v0.11.0 `info.fileLayers` implementation (`crates/engine/src/cmd/layer.rs::listed_layers`) returns a catalog `count` and dataset `layers` names for FileGDB workspaces; it does not return per-dataset byte sizes or feature counts. The APRX planner therefore cannot derive feature-level workload sizes from the current native catalog response.
+
+The PPKX inspection inventory does retain each extracted file's relative `path` and uncompressed `size_bytes`. A defensible conservative upper bound can be computed by summing all inventory bytes beneath a matched `.gdb` workspace and assigning that workspace total to each selected layer from it. This intentionally overcounts when multiple layers share a workspace and may reject work that would actually fit; it is safer than inventing per-layer sizes. The workspace-inventory mapping helper and regression tests are the next implementation step. Do not present this bound as a measured dataset size or performance result.
