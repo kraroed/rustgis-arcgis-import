@@ -8,9 +8,9 @@ from __future__ import annotations
 from copy import deepcopy
 import re
 import time
-from typing import Any
+from typing import Any, Callable
 
-from aprx_execution_budget import require_schedule_budget, workspace_upper_bounds_by_node
+from aprx_execution_budget import ExecutionBudgetError, ExecutionDeadline, require_schedule_budget, workspace_upper_bounds_by_node
 
 
 class TransactionFailure(RuntimeError):
@@ -76,8 +76,87 @@ def recover_stale_temp_runs(
     return results
 
 
-def _map_inventory(host: Any) -> dict[str, Any]:
-    info = host.call("info.project")
+class _DeadlineHost:
+    """Guard every fake-host request and keep cleanup inside its reserved budget."""
+
+    def __init__(
+        self,
+        host: Any,
+        calibration: dict[str, Any],
+        source_bytes_by_node: dict[str, int],
+        *,
+        clock: Callable[[], float] | None = None,
+    ) -> None:
+        self._host = host
+        self._calibration = calibration
+        self._source_bytes_by_node = source_bytes_by_node
+        self._clock = time.monotonic if clock is None else clock
+        self._deadline = ExecutionDeadline(
+            deadline_seconds=calibration.get("deadline_seconds"),
+            cleanup_reserve_seconds=calibration.get("cleanup_reserve_seconds"),
+            clock=self._clock,
+        )
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._host, name)
+
+    @property
+    def deadline(self) -> ExecutionDeadline:
+        return self._deadline
+
+    def call(
+        self,
+        command: str,
+        params: dict[str, Any] | None = None,
+        *,
+        cleanup: bool = False,
+        node_key: str | None = None,
+    ) -> Any:
+        costs = self._calibration.get("seconds_per_command")
+        if not isinstance(costs, dict) or command not in costs:
+            raise ExecutionBudgetError(f"No measured upper-bound calibration exists for host command {command}.")
+        upper_bound = costs[command]
+        if isinstance(upper_bound, bool) or not isinstance(upper_bound, (int, float)) or upper_bound < 0:
+            raise ExecutionBudgetError(f"Invalid upper-bound calibration for host command {command}.")
+        upper_bound = float(upper_bound)
+        if command == "layer.addData":
+            if not isinstance(node_key, str) or node_key not in self._source_bytes_by_node:
+                raise ExecutionBudgetError("A layer host call has no defensible source-size estimate.")
+            size = self._source_bytes_by_node[node_key]
+            throughput = self._calibration.get("layer_add_bytes_per_second")
+            if isinstance(size, bool) or not isinstance(size, int) or size < 0:
+                raise ExecutionBudgetError("Layer source-size estimates must be non-negative integer bytes.")
+            if isinstance(throughput, bool) or not isinstance(throughput, (int, float)) or throughput <= 0:
+                raise ExecutionBudgetError("A positive measured layer-add throughput is required.")
+            upper_bound += size / float(throughput)
+
+        self._deadline.require_time_for(command, upper_bound, cleanup=cleanup)
+        started = self._clock()
+        response = self._host.call(command, params)
+        elapsed = max(0.0, self._clock() - started)
+        if elapsed > upper_bound:
+            raise ExecutionBudgetError(
+                f"Host command {command} exceeded its calibrated upper bound "
+                f"({elapsed:.2f}s elapsed; {upper_bound:.2f}s allowed)."
+            )
+        return response
+
+
+def _host_call(
+    host: Any,
+    command: str,
+    params: dict[str, Any] | None = None,
+    *,
+    cleanup: bool = False,
+    node_key: str | None = None,
+) -> Any:
+    if isinstance(host, _DeadlineHost):
+        return host.call(command, params, cleanup=cleanup, node_key=node_key)
+    return host.call(command, params)
+
+
+def _map_inventory(host: Any, *, cleanup: bool = False) -> dict[str, Any]:
+    info = _host_call(host, "info.project", cleanup=cleanup)
     names = info.get("maps")
     active = info.get("activeMap")
     if not isinstance(names, list) or not all(isinstance(x, str) for x in names):
@@ -93,8 +172,8 @@ def _snapshot_all_maps(host: Any) -> dict[str, Any]:
     inventories: dict[str, Any] = {}
     try:
         for name in before["maps"]:
-            host.call("map.activate", {"name": name})
-            info = host.call("info.project")
+            _host_call(host, "map.activate", {"name": name})
+            info = _host_call(host, "info.project")
             if info.get("activeMap") != name:
                 raise TransactionFailure("Host did not activate the requested map.")
             inventories[name] = {
@@ -102,7 +181,7 @@ def _snapshot_all_maps(host: Any) -> dict[str, Any]:
                 "groups": deepcopy(info.get("groups", [])),
             }
     finally:
-        host.call("map.activate", {"name": before["active"]})
+        _host_call(host, "map.activate", {"name": before["active"]})
     return {"maps": before["maps"], "active": before["active"], "inventories": inventories}
 
 
@@ -113,18 +192,20 @@ def _casefold_set(values: list[str]) -> set[str]:
 class FakeHostTransactionRunner:
     """Execute a validated schedule only against the injected test fake host."""
 
-    def __init__(self, host: Any, temp_root: str = "/fake-temp", run_id: str = "run-0001"):
+    def __init__(self, host: Any, temp_root: str = "/fake-temp", run_id: str = "run-0001", *, clock: Callable[[], float] | None = None):
         if not isinstance(run_id, str) or not _RUN_ID_RE.fullmatch(run_id):
             raise ValueError("run_id must be a short lowercase alphanumeric/hyphen token.")
+        self._raw_host = host
         self.host = host
+        self.clock = clock
         self.temp_root = temp_root.rstrip("/") or "/fake-temp"
         self.run_id = run_id
         self.run_directory = f"{self.temp_root}/rustgis-arcgis-import/{run_id}"
         self.manifest_path = self.run_directory
         self.temp_recovery = recover_stale_temp_runs(host, temp_root=self.temp_root)
 
-    def _cleanup_staging(self, name: str, original_names: list[str]) -> str:
-        current = _map_inventory(self.host)["maps"]
+    def _cleanup_staging(self, name: str, original_names: list[str], *, cleanup_mode: bool = False) -> str:
+        current = _map_inventory(self.host, cleanup=cleanup_mode)["maps"]
         if name.casefold() in _casefold_set(original_names):
             return "refused_not_transaction_owned"
         exact = [item for item in current if item == name]
@@ -133,23 +214,23 @@ class FakeHostTransactionRunner:
         if len(current) <= 1:
             return "refused_last_map"
         try:
-            self.host.call("map.remove", {"name": name})
+            _host_call(self.host, "map.remove", {"name": name}, cleanup=cleanup_mode)
         except Exception:
             # A host may report an error after applying the mutation. Verify the
             # exact owned name before deciding whether cleanup actually failed.
-            after_error = _map_inventory(self.host)["maps"]
+            after_error = _map_inventory(self.host, cleanup=cleanup_mode)["maps"]
             if name not in after_error:
                 return "removed_after_error"
             raise
-        after = _map_inventory(self.host)["maps"]
+        after = _map_inventory(self.host, cleanup=cleanup_mode)["maps"]
         return "removed" if name not in after else "still_present"
 
     def _restore_active(self, original_active: str) -> str:
-        names = _map_inventory(self.host)["maps"]
+        names = _map_inventory(self.host, cleanup=True)["maps"]
         if original_active not in names:
             return "original_active_map_missing"
-        self.host.call("map.activate", {"name": original_active})
-        return "restored" if _map_inventory(self.host)["active"] == original_active else "not_restored"
+        _host_call(self.host, "map.activate", {"name": original_active}, cleanup=True)
+        return "restored" if _map_inventory(self.host, cleanup=True)["active"] == original_active else "not_restored"
 
     def run(
         self,
@@ -169,6 +250,12 @@ class FakeHostTransactionRunner:
 
         budget_estimate = None
         if budget_calibration is not None:
+            self.host = _DeadlineHost(
+                self._raw_host,
+                budget_calibration,
+                source_bytes_by_node or {},
+                clock=self.clock,
+            )
             if source_bytes_by_node is not None and (source_plan is not None or package_files is not None):
                 raise ValueError("Supply explicit source sizes or a plan plus package inventory, not both.")
             if (source_plan is None) != (package_files is None):
@@ -178,7 +265,7 @@ class FakeHostTransactionRunner:
 
             # Read only the map count first. An over-budget plan must be refused
             # before map.activate, map.new, or any other project-state mutation.
-            inventory = self.host.call("info.project")
+            inventory = _host_call(self.host, "info.project")
             names = inventory.get("maps") if isinstance(inventory, dict) else None
             if not isinstance(names, list) or not names or not all(isinstance(name, str) for name in names):
                 raise ValueError("Cannot estimate the execution budget from a malformed map inventory.")
@@ -230,7 +317,7 @@ class FakeHostTransactionRunner:
                 for operation in owned_ops:
                     command = operation["command"]
                     if command == "map.new":
-                        response = self.host.call("map.new", {"name": operation["name"]})
+                        response = _host_call(self.host, "map.new", {"name": operation["name"]})
                         if not isinstance(response, dict) or not isinstance(response.get("name"), str):
                             raise TransactionFailure("map.new returned no exact created map name.")
                         candidate = response["name"]
@@ -244,10 +331,10 @@ class FakeHostTransactionRunner:
                     elif command == "layer.addData":
                         if staging_name is None:
                             raise TransactionFailure("A layer operation has no owned staging map.")
-                        response = self.host.call("layer.addData", {
+                        response = _host_call(self.host, "layer.addData", {
                             "path": operation["path"], "layer": operation["layer"],
                             "name": operation.get("name") or operation["layer"],
-                        })
+                        }, node_key=operation.get("node_key"))
                         ids = response.get("layers") if isinstance(response, dict) else None
                         primary = response.get("layer") if isinstance(response, dict) else None
                         if not isinstance(ids, list) or len(ids) != 1 or not isinstance(ids[0], int) or primary != ids[0]:
@@ -263,7 +350,7 @@ class FakeHostTransactionRunner:
                         parent_key = operation.get("parent_key")
                         if parent_key is not None and parent_key not in group_ids:
                             raise TransactionFailure("A nested group parent has not been created.")
-                        response = self.host.call("group.add", {
+                        response = _host_call(self.host, "group.add", {
                             "name": operation.get("name") or "Group",
                             "parent": group_ids.get(parent_key),
                             "layers": [layer_ids[key] for key in direct],
@@ -282,7 +369,7 @@ class FakeHostTransactionRunner:
                         if parent_key is not None and parent_key not in group_ids:
                             raise TransactionFailure("group.setParent references an unknown parent.")
                         anchor = group_ids.get(before_key, layer_ids.get(before_key)) if before_key else None
-                        self.host.call("group.setParent", {
+                        _host_call(self.host, "group.setParent", {
                             "group": group_ids[group_key],
                             "parent": group_ids.get(parent_key),
                             "before": anchor,
@@ -292,7 +379,7 @@ class FakeHostTransactionRunner:
 
                 if staging_name is None:
                     raise TransactionFailure("The transaction did not create a staging map.")
-                staged_info = self.host.call("info.project")
+                staged_info = _host_call(self.host, "info.project")
                 if staged_info.get("activeMap") != staging_name:
                     raise TransactionFailure("Staging map is not active before save.")
                 expected_layers = len(layer_ids)
@@ -303,16 +390,16 @@ class FakeHostTransactionRunner:
                 # Record the exact intended file before writing so a process kill
                 # cannot leave an untracked file outside the recovery manifest.
                 self.host.temp_runs[self.manifest_path]["files"].append(saved_path)
-                self.host.call("map.save", {"path": saved_path, "map": staging_name})
+                _host_call(self.host, "map.save", {"path": saved_path, "map": staging_name})
                 cleanup_attempted = True
-                cleanup = self._cleanup_staging(staging_name, before_names)
+                cleanup = self._cleanup_staging(staging_name, before_names, cleanup_mode=True)
                 if cleanup not in {"removed", "removed_after_error"}:
                     raise TransactionFailure(f"Staging map cleanup did not complete: {cleanup}")
                 state = "staged_saved"
 
                 before_import = _map_inventory(self.host)["maps"]
                 import_started = True
-                imported = self.host.call("map.import", {"path": saved_path})
+                imported = _host_call(self.host, "map.import", {"path": saved_path})
                 names = imported.get("maps") if isinstance(imported, dict) else None
                 after_import = _map_inventory(self.host)["maps"]
                 new_names = [name for name in after_import if name not in before_import]
@@ -323,8 +410,8 @@ class FakeHostTransactionRunner:
                 if new_names != [imported_name]:
                     imported_unverified = bool(new_names)
                     raise TransactionFailure("Imported map identity does not match the inventory diff.")
-                self.host.call("map.activate", {"name": imported_name})
-                verified = self.host.call("info.project")
+                _host_call(self.host, "map.activate", {"name": imported_name})
+                verified = _host_call(self.host, "info.project")
                 if verified.get("activeMap") != imported_name:
                     imported_unverified = True
                     raise TransactionFailure("Imported map could not be activated for verification.")
@@ -340,7 +427,7 @@ class FakeHostTransactionRunner:
                     imported_unverified = True
                     state = "imported_unverified"
                 elif import_started and before_import is not None:
-                    now = _map_inventory(self.host)["maps"]
+                    now = _map_inventory(self.host, cleanup=True)["maps"]
                     diff = [name for name in now if name not in before_import]
                     if diff:
                         imported_unverified = True
@@ -439,7 +526,7 @@ class FakeHostTransactionRunner:
             })
 
         return {
-            "original_maps_preserved": all(name in _map_inventory(self.host)["maps"] for name in original["maps"]),
+            "original_maps_preserved": all(name in _map_inventory(self.host, cleanup=True)["maps"] for name in original["maps"]),
             "original_active_map": original["active"],
             "active_map_restoration": active_restore,
             "committed_maps": committed_names,
