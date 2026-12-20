@@ -277,11 +277,15 @@ class FakeHostTransactionRunner:
                         state = "failed_before_mutation"
 
             finally:
-                try:
-                    removed = self.host.saved_maps.pop(saved_path, None)
-                    temporary_cleanup = "removed" if removed is not None else "already_absent"
-                except Exception as cleanup_exc:
-                    temporary_cleanup = f"failed: {cleanup_exc}"
+                if getattr(self.host, "process_terminated", False):
+                    # RustGIS killed the process; its finally block would not run.
+                    temporary_cleanup = "not_run_process_terminated"
+                else:
+                    try:
+                        removed = self.host.saved_maps.pop(saved_path, None)
+                        temporary_cleanup = "removed" if removed is not None else "already_absent"
+                    except Exception as cleanup_exc:
+                        temporary_cleanup = f"failed: {cleanup_exc}"
 
             results.append({
                 "transaction_key": transaction.get("transaction_key"),

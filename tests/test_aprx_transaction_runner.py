@@ -1,7 +1,7 @@
 import unittest
 
 from aprx_transaction_runner import FakeHostTransactionRunner
-from fake_rustgis_host import FakeRustGisHost, HostCommandError
+from fake_rustgis_host import FakeRustGisHost, HostCommandError, ProcessTermination
 
 
 def one_map_schedule(name="Imported Map", key="map-a"):
@@ -37,6 +37,22 @@ def two_map_schedule():
         }],
         "operations": first["operations"] + second["operations"],
     }
+
+
+def run_as_mutating_plugin_command(host, schedule):
+    """Model RustGIS run_plugin()/guarded(): one outer snapshot for the whole command."""
+    snapshot = host.snapshot_project()
+    try:
+        result = FakeHostTransactionRunner(host).run(schedule)
+        return {"command_state": "committed", "result": result}
+    except ProcessTermination as exc:
+        host.restore_project(snapshot)
+        return {
+            "command_state": "rolled_back_process_termination",
+            "failure": str(exc),
+            "project_restored": True,
+            "temporary_files_remaining": sorted(host.saved_maps),
+        }
 
 
 class AprxTransactionRunnerTests(unittest.TestCase):
@@ -250,6 +266,27 @@ class AprxTransactionRunnerTests(unittest.TestCase):
         self.assertEqual(tx["state"], "committed")
         self.assertTrue(tx["temporary_cleanup"].startswith("failed:"))
         self.assertEqual(len(result["temp_saved_maps_remaining"]), 1)
+
+
+    def test_handled_later_map_failure_preserves_prior_success_inside_outer_command(self):
+        host = FakeRustGisHost(("Existing",), active_map="Existing")
+        host.inject_failure("layer.addData", occurrence=2, when="before")
+        outcome = run_as_mutating_plugin_command(host, two_map_schedule())
+        self.assertEqual(outcome["command_state"], "committed")
+        result = outcome["result"]
+        self.assertEqual([item["state"] for item in result["transactions"]], ["committed", "rolled_back"])
+        self.assertEqual(len(result["committed_maps"]), 1)
+        self.assertEqual(host.call("info.project")["maps"], ["Existing", "Duplicate"])
+
+    def test_process_termination_rolls_back_entire_outer_command_and_leaves_temp_file(self):
+        host = FakeRustGisHost(("Existing",), active_map="Existing")
+        host.inject_process_termination("map.import", occurrence=2, when="after")
+        outcome = run_as_mutating_plugin_command(host, two_map_schedule())
+        self.assertEqual(outcome["command_state"], "rolled_back_process_termination")
+        self.assertTrue(outcome["project_restored"])
+        self.assertEqual(host.call("info.project")["maps"], ["Existing"])
+        self.assertEqual(len(outcome["temporary_files_remaining"]), 1)
+        self.assertTrue(outcome["temporary_files_remaining"][0].endswith("transaction-1.rgismap"))
 
 
 if __name__ == "__main__":

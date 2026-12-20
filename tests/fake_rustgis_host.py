@@ -14,6 +14,11 @@ class HostCommandError(RuntimeError):
     pass
 
 
+class ProcessTermination(BaseException):
+    """Simulates RustGIS stopping the entire process-plugin command."""
+    pass
+
+
 @dataclass
 class FakeMap:
     name: str
@@ -37,12 +42,29 @@ class FakeRustGisHost:
         self._next_layer_id = 1
         self._next_group_id = 1
         self._faults: dict[tuple[str, int, str], str] = {}
+        self._process_faults: dict[tuple[str, int, str], str] = {}
+        self.process_terminated = False
         self._occurrences: dict[str, int] = {}
 
     def inject_failure(self, command: str, occurrence: int = 1, when: str = "before", message: str = "injected host failure") -> None:
         if when not in {"before", "after"}:
             raise ValueError("when must be 'before' or 'after'.")
         self._faults[(command, occurrence, when)] = message
+
+    def inject_process_termination(self, command: str, occurrence: int = 1, when: str = "before", message: str = "process plugin terminated") -> None:
+        if when not in {"before", "after"}:
+            raise ValueError("when must be 'before' or 'after'.")
+        self._process_faults[(command, occurrence, when)] = message
+
+    def snapshot_project(self) -> dict[str, Any]:
+        """Snapshot only in-memory project state, not external temporary files."""
+        return deepcopy({"maps": self.maps, "active_map": self.active_map, "tables": self.tables})
+
+    def restore_project(self, snapshot: dict[str, Any]) -> None:
+        """Model RustGIS guarded() rollback; files written outside the project remain."""
+        self.maps = deepcopy(snapshot["maps"])
+        self.active_map = snapshot["active_map"]
+        self.tables = deepcopy(snapshot["tables"])
 
     def _active(self) -> FakeMap:
         for item in self.maps:
@@ -71,12 +93,20 @@ class FakeRustGisHost:
         self.calls.append((command, params))
         occurrence = self._occurrences.get(command, 0) + 1
         self._occurrences[command] = occurrence
+        process_before = self._process_faults.get((command, occurrence, "before"))
+        if process_before:
+            self.process_terminated = True
+            raise ProcessTermination(process_before)
         before = self._faults.get((command, occurrence, "before"))
         if before:
             raise HostCommandError(before)
 
         result = self._dispatch(command, params)
 
+        process_after = self._process_faults.get((command, occurrence, "after"))
+        if process_after:
+            self.process_terminated = True
+            raise ProcessTermination(process_after)
         after = self._faults.get((command, occurrence, "after"))
         if after:
             raise HostCommandError(after)
