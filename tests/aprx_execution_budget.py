@@ -68,7 +68,7 @@ def estimate_schedule_budget(
         if command not in costs:
             raise ExecutionBudgetError(f"No measured upper-bound calibration exists for {command}.")
     cleanup_required = (
-        7 * _number(costs["info.project"], "seconds_per_command[info.project]")
+        8 * _number(costs["info.project"], "seconds_per_command[info.project]")
         + 2 * _number(costs["map.activate"], "seconds_per_command[map.activate]")
         + _number(costs["map.remove"], "seconds_per_command[map.remove]")
         + _number(costs["table.remove"], "seconds_per_command[table.remove]")
@@ -102,7 +102,7 @@ def estimate_schedule_budget(
     # Snapshot every existing map, then stage/save/remove/import/verify each new
     # map and restore the original active map. Failure cleanup uses the reserve.
     counts["map.activate"] += existing_map_count + maps + 2
-    counts["info.project"] += existing_map_count + 8 * maps + 6 + 2 * counts["layer.addData"]
+    counts["info.project"] += existing_map_count + 8 * maps + 7 + 2 * counts["layer.addData"]
     counts["map.save"] += maps
     counts["map.remove"] += maps
     counts["map.import"] += maps
