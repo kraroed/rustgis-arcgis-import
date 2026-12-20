@@ -25,6 +25,18 @@ def one_map_schedule(name="Imported Map", key="map-a"):
     }
 
 
+def nested_group_schedule():
+    schedule = one_map_schedule()
+    schedule["operations"].extend([
+        {"command": "group.add", "map_key": "map-a", "node_key": "group-child",
+         "name": "Nested", "parent_key": "group-transport", "layer_node_keys": []},
+        {"command": "group.setParent", "map_key": "map-a", "group_node_key": "group-child",
+         "parent_node_key": "group-transport", "before_node_key": None},
+    ])
+    schedule["transactions"][0]["operation_end"] = len(schedule["operations"])
+    return schedule
+
+
 def two_map_schedule():
     first = one_map_schedule("Duplicate", "map-a")
     second = one_map_schedule("Duplicate", "map-b")
@@ -462,6 +474,71 @@ class AprxTransactionRunnerTests(unittest.TestCase):
         self.assertEqual(tx["project_global_table_changes"]["changed_ids"], [])
         self.assertEqual(tx["project_global_table_changes"]["cleaned_up_ids"], [])
         self.assertEqual(host.tables, [])
+
+    def test_staging_group_parent_mismatch_is_rejected(self):
+        class ParentMutationHost(FakeRustGisHost):
+            def _dispatch(self, command, params):
+                result = super()._dispatch(command, params)
+                if command == "group.setParent" and params.get("parent") is not None:
+                    child = next(g for g in self._active().groups if g["id"] == params["group"])
+                    child["parent"] = None
+                return result
+
+        host = ParentMutationHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(nested_group_schedule())
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "rolled_back")
+        self.assertIn("parent mismatch", tx["failure"])
+        self.assertEqual(host.call("info.project")["maps"], ["Existing"])
+
+    def test_staging_group_layer_membership_mismatch_is_rejected(self):
+        class MembershipMutationHost(FakeRustGisHost):
+            def _dispatch(self, command, params):
+                result = super()._dispatch(command, params)
+                if command == "group.add" and params.get("name") == "Transport":
+                    self._active().groups[-1]["layers"] = []
+                return result
+
+        host = MembershipMutationHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "rolled_back")
+        self.assertIn("direct layer membership mismatch", tx["failure"])
+        self.assertEqual(host.call("info.project")["maps"], ["Existing"])
+
+    def test_imported_group_parent_mismatch_is_unverified(self):
+        class ParentMutationHost(FakeRustGisHost):
+            def _dispatch(self, command, params):
+                result = super()._dispatch(command, params)
+                if command == "map.import":
+                    child = next(g for g in self._active().groups if g["name"] == "Nested")
+                    child["parent"] = None
+                return result
+
+        host = ParentMutationHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(nested_group_schedule())
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "imported_unverified")
+        self.assertTrue(tx["imported_unverified"])
+        self.assertIn("parent mismatch", tx["failure"])
+        self.assertEqual(tx["imported_map"], "Imported Map")
+
+    def test_imported_group_layer_membership_mismatch_is_unverified(self):
+        class MembershipMutationHost(FakeRustGisHost):
+            def _dispatch(self, command, params):
+                result = super()._dispatch(command, params)
+                if command == "map.import":
+                    root = next(g for g in self._active().groups if g["name"] == "Transport")
+                    root["layers"] = []
+                return result
+
+        host = MembershipMutationHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "imported_unverified")
+        self.assertTrue(tx["imported_unverified"])
+        self.assertIn("direct layer membership mismatch", tx["failure"])
+        self.assertEqual(tx["imported_map"], "Imported Map")
 
     def test_map_import_response_name_mismatch_uses_inventory_name(self):
         class WrongNameResponseHost(FakeRustGisHost):
