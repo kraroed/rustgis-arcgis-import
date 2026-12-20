@@ -272,7 +272,10 @@ class AprxTransactionRunnerTests(unittest.TestCase):
                 return response
 
         host = WrongGroupIDHost(("Existing",), active_map="Existing")
-        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        schedule = one_map_schedule()
+        schedule["operations"] = schedule["operations"][:-1]
+        schedule["transactions"][0]["operation_end"] = len(schedule["operations"])
+        result = FakeHostTransactionRunner(host).run(schedule)
         tx = result["transactions"][0]
         self.assertEqual(tx["state"], "rolled_back")
         self.assertIn("Staging group ID set", tx["failure"])
