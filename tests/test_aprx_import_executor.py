@@ -555,6 +555,32 @@ class AprxExecutionScheduleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "declared depth does not match"):
             build_execution_schedule(plan, self.root)
 
+    def test_over_depth_deferred_group_is_rejected_before_schedule(self):
+        layers = []
+        parent = None
+        path = []
+        for depth in range(9):
+            path = [*path, 0]
+            layers.append({
+                "node_key": f"groups/{depth}", "parent_key": parent,
+                "name": f"Group {depth}",
+                "cim_type": "CIMGroupLayer",
+                "action": "skip_unresolved_reference" if depth == 8 else "create_group",
+                "depth": depth, "order_path": path,
+                "reference_status": "unresolved" if depth == 8 else "resolved",
+            })
+            parent = f"groups/{depth}"
+        plan = {
+            "strategy": "append_only", "status": "partial",
+            "requires_user_confirmation_before_execution": True,
+            "maps": [{
+                "action": "partial", "map_key": "map::$", "map_name": "Map",
+                "layers": layers, "tables": [],
+            }],
+        }
+        with self.assertRaisesRegex(ValueError, "maximum group depth of 8"):
+            build_execution_schedule(plan, self.root)
+
     def test_partial_map_schedules_verified_layers_and_defers_unsupported_items(self):
         supported = "layers/roads::$"
         deferred = "layers/unknown::$"

@@ -10,6 +10,8 @@ from collections import defaultdict
 from typing import Any, Iterable
 
 
+RUSTGIS_MAX_GROUP_DEPTH = 8
+
 _RESOLVED = {"resolved", "resolved_inline"}
 _FILEGDB_TYPES = {"filegdb", "filegeodatabase", "file geodatabase", "esrifilegdb"}
 
@@ -49,8 +51,10 @@ def _validate_layer_structure(layers: list[dict[str, Any]]) -> None:
             seen_nodes.add(node_key)
 
         if item.get("cim_type") == "CIMGroupLayer":
-            if len(path) > 8:
-                raise ValueError("RustGIS supports a maximum group depth of 8 levels.")
+            if len(path) > RUSTGIS_MAX_GROUP_DEPTH:
+                raise ValueError(
+                    f"RustGIS supports a maximum group depth of {RUSTGIS_MAX_GROUP_DEPTH} levels."
+                )
             if node_key is not None:
                 groups[node_key] = item
 
@@ -89,8 +93,10 @@ def _validate_layer_structure(layers: list[dict[str, Any]]) -> None:
             if current is None:
                 raise ValueError("A nested group refers to a missing or non-group parent.")
             depth += 1
-            if depth > 8:
-                raise ValueError("RustGIS supports a maximum group depth of 8 levels.")
+            if depth > RUSTGIS_MAX_GROUP_DEPTH:
+                raise ValueError(
+                    f"RustGIS supports a maximum group depth of {RUSTGIS_MAX_GROUP_DEPTH} levels."
+                )
             parent_key = current.get("parent_key")
             current_key = parent_key if isinstance(parent_key, str) else None
 

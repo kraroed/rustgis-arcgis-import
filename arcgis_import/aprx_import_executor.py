@@ -8,8 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-
-RUSTGIS_MAX_GROUP_DEPTH = 8
+from .aprx_import_plan import RUSTGIS_MAX_GROUP_DEPTH
 
 
 def _required_key(value: Any, label: str) -> str:
