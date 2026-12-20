@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-20  
 **Target RustGIS:** 0.11.0  
-**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. The test-only fake-host transaction runner verifies exact staged/imported layer and group ID sets, project-global table invariants, map-name response recovery, and temporary-file cleanup on failure/response loss. Exact-head Windows/Linux/macOS CI passed at implementation code head `78d60c7f2503fe1ba30a53b8d8be4c0cf1ea7162` in run 50575241799; all three platform artifacts were downloaded and inspected. No live host adapter, runtime mutation, or native project reconstruction is enabled; manifest remains `files`-only and PR #5 remains draft.
+**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. The test-only fake-host transaction runner verifies exact staged/imported layer and group ID sets, group parent/direct-layer membership, project-global table invariants, map-name response recovery, and temporary-file cleanup on failure/response loss. Exact-head Windows/Linux/macOS CI passed at implementation code head `b5a192fe1109ce43c88b784af32aeacc89656e35` in run 50575894395; all three platform artifacts were downloaded and inspected. No live host adapter, runtime mutation, or native project reconstruction is enabled; manifest remains `files`-only and PR #5 remains draft.
 
 ## Unified plugin foundation now present
 
@@ -898,3 +898,29 @@ Also, `map.import` and `table.remove` require `edit` permission; `map.save` is a
 This accepts the fake-host map-name/temporary-cleanup model and package artifacts. It does not establish real filesystem cleanup, live RustGIS Desktop behavior, or native APRX reconstruction. PR #5 remains draft; no release or merge is authorized.
 
 Next acceptance criterion: complete the native process-plugin trust decision and audit the remaining host failure/rollback paths. Do not enable live import or add `edit` permission without explicit approval.
+
+
+## Group parent and direct-layer membership verification — exact-head acceptance — 2026-12-20
+
+Implementation code head `b5a192fe1109ce43c88b784af32aeacc89656e35` passed all Windows, macOS, and Linux jobs in [CI run 50575894395](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50575894395).
+
+The runner derives expected group parent IDs and direct layer membership from `group.add` and `group.setParent` schedule operations. It verifies this structure before saving the staging map and again after importing/activating the saved map. It rejects malformed boolean/non-numeric parent or child IDs. New regressions cover staging and imported group parent mismatch, direct-layer membership mismatch, and boolean parent IDs.
+
+Per-platform test results:
+- Unified plugin foundation: **147 passed, 1 skipped** (private PPKX fixture skipped because `ARCGIS_FIXTURES_TOKEN` was unavailable).
+- Preserved package importer: **62 passed, 1 warning**.
+- Helper protocol: **13 tests**; Windows skipped 5 platform-specific tests, macOS/Linux skipped 2 each.
+- Runner test module: 58 test methods. Execution-budget test module: 25 test methods.
+
+Artifacts for run 50575894395:
+- Linux artifact `17345203796`, outer ZIP SHA-256 `0615afcf7af74466151db8b81b00720f7724f055f94347830bb29850679c030a`, inner `.rgplugin` SHA-256 `db2843da3e065014684d5826d5a65e961ce4476715280dd835879a7ef21efb58`.
+- macOS artifact `17345318859`, outer ZIP SHA-256 `3c55217fe4279d650037bd115a1072b9830780b1cd734e91a55865c1b9be2641`, inner `.rgplugin` SHA-256 `1b4c8b460f5c8dcf01c995f8da73ca8d46a435c08f6c00acbe7923ae03a6bca0`.
+- Windows artifact `17344414965`, outer ZIP SHA-256 `cc443ad85702572f654977df0734dd407f0a81db3137a24540b4a8020d618c2b`, inner `.rgplugin` SHA-256 `066fed969edf5e7998eb4eaca24966925569ac14c5dbacc43cf320c523670f43`.
+
+All packages contain 20 unique safe entries, no symlinks/path traversal/case collisions/development files, and 18 common non-binary files that match after CRLF/LF normalization. Manifest metadata is consistent: process runtime, ABI 1, minimum RustGIS 0.11.0, `files`-only declaration, and the three existing read-only commands. Platform binaries are Linux ELF64 x86-64, macOS Mach-O arm64, and Windows PE32+ x86-64.
+
+The public `info.project` inventory exposes group IDs, direct child layer IDs, and parent group IDs. It does not expose the complete mixed layer/group outline order or sibling placement. Therefore parentage and direct membership are verified, but group names and mixed drawing/sibling order remain separate verification/fidelity work.
+
+This accepts the fake-host group parent/direct membership checks and packaged artifacts only. It does not establish live RustGIS Desktop behavior, complete drawing order, or native APRX reconstruction. The process runtime remains unsandboxed; `files`-only is not an OS-level filesystem sandbox. Keep `edit` disabled until explicit user approval and disposable Desktop acceptance. PR #5 remains draft.
+
+Next acceptance criterion: verify group names and investigate whether any published RustGIS query exposes mixed layer/group outline order; otherwise document sibling ordering as an explicit fidelity limit.
