@@ -424,47 +424,33 @@ Source references:
 This is source-level and fake-host verification only. No live RustGIS Desktop transaction or drawing-order acceptance is established.
 
 
-## Group-name verification and mixed-outline reconstruction — 2026-12-20
+## Group names and mixed-outline verification — exact-head test-only acceptance — 2026-12-20
 
-The runner now verifies group names from the schedule against `info.project` both before save and after import. RustGIS v0.11.0 `group.add` trims group names and requires non-empty text; the fake host mirrors this behavior. Stage/import name-corruption and whitespace-normalization regressions pass in exact-head CI run 50576595301.
+RustGIS v0.11.0 `group.add` trims group names and requires non-empty text. The fake host mirrors this behavior, and the runner verifies expected names before save and after import.
 
-### Mixed outline is reconstructable from info.project
+`info.project` does not expose a dedicated outline array, but it exposes ordered map layer IDs plus each group's ID, direct child layer IDs, and parent ID. The test runner ports `Map::outline`/parent-chain reconstruction from those fields and derives the expected tree from the schedule's parent relationships and CIM `order_path` values. It compares the staging outline before save and the imported outline after import.
 
-Correction to the earlier limitation note: `info.project` does not return an explicit `outline` array, but it returns the ordered map layer IDs and each group's ID, direct child layer IDs, and parent ID. Those are the inputs used by RustGIS v0.11.0 `Map::outline`, so the mixed tree can be reconstructed without a new query command.
+Ordering contract used by the current planner: Esri documents `CIMMap.layers` as bottom-to-top drawing order; RustGIS v0.11.0 stores/displays its outline top-first and `layer.addData` inserts each new dataset at the top. Therefore layers are added in ascending CIM path order, the expected RustGIS tree is top-first/descending path order, and `group.setParent` uses the previous/lower sibling as its `before` anchor. Empty groups are a leading block in ascending CIM order (a suffix in the top-first outline); they are created in reverse path order to preserve their outline order and skip redundant `group.setParent` calls.
 
-The next runner step is to port `Map::outline` (including parent chains and empty groups), derive the expected outline from the plan's `order_path`/parent relationships, and compare the actual outline before save and after import. The fake host must model `group.setParent`/ `place_group` layer-order changes. The executor also needs a fail-closed rule for an empty group that precedes another sibling: `Map::outline` appends empty groups at the end of their level, so such a plan cannot be faithfully represented.
+The fake host now uses a shared map-local layer/group ID allocator, prepends new layers, resolves group anchors to the first descendant layer, and models `place_group` block movement. Regression tests cover groups above/below loose layers, stage/import outline corruption, group anchors, and empty-group constraints.
 
-RustGIS v0.11.0 `LayerGroup` has no separate persisted `before` field. `group.setParent`/ `place_group` changes parentage and layer order; `Map::outline` then reconstructs the mixed outline from those structures.
+Exact-head code commit `10c9177025c3f63250f4ca66b8d17a19a9487894` passed Windows/macOS/Linux push run [50578353994](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50578353994) and PR run [50578356998](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50578356998). The unified foundation passed 158 tests per platform (one private PPKX fixture skipped); preserved package importer passed 62 tests per platform; helper protocol passed 13 tests per platform with platform-specific skips. See `PROTOTYPE_STATUS.md` for exact artifact IDs, hashes, and package-integrity results.
 
-Source references:
-- [RustGIS v0.11.0 Map::outline, chains, and layer_chains](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/map/src/lib.rs#L3210-L3315)
-- [RustGIS v0.11.0 LayerGroup fields](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/map/src/lib.rs#L2720-L2770)
-- [RustGIS v0.11.0 place_group ordering behavior](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/map/src/lib.rs#L3563-L3618)
-- [RustGIS v0.11.0 group.add name normalization](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/cmd/group.rs#L100-L132)
-- [RustGIS v0.11.0 info.project layer/group inventory](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/cmd/project.rs#L1420-L1532)
+### Remaining evidence and safety gates
 
-This remains source-level and fake-host work; no live RustGIS Desktop outline acceptance is established.
-
-
-## Shared map-item identity and mixed-outline fake-host requirements — 2026-12-20
-
-The v0.11.0 source audit confirms that RustGIS uses one map-wide numeric ID namespace for layers, service groups, and layer groups. `Map::next_id` checks all three collections; both `Map::add_group` and dataset/layer creation use this allocator. The current test fake has separate layer and group counters and must be corrected before its group-anchor behavior can be trusted.
-
-The native `group.setParent` handler resolves a numeric `before` argument as a layer first, then as a group. A group anchor is converted to the first descendant layer in drawing order. Shared IDs prevent a group ID from colliding with a layer ID and being misread as a layer anchor.
-
-Implementation requirements for the next test-only milestone:
-- Replace the fake host's separate counters with a single item-ID allocator.
-- Port `Map::outline` and its group/layer parent-chain behavior from ordered `info.project` inventories.
-- Model `Map::place_group` for non-empty groups by moving the descendant layer block, and for empty groups by changing parentage and placing the group at the end of its outline level.
-- Resolve group `before` anchors to the first descendant layer and reject anchors to empty groups.
-- Derive the expected mixed tree from schedule parent relationships and `order_path`, then compare it against the reconstructed host outline both before save and after import.
-- Harden read-only plan generation so empty groups form a suffix of each sibling level. An empty group cannot appear before a later layer-backed sibling; a non-empty group immediately before an all-empty suffix must not attempt to use an empty group as an anchor.
+- RustGIS v0.11.0 defines `MAX_GROUP_DEPTH = 8`; enforce this in the read-only plan builder before any host call and use the same limit in the fake host and outline reconstruction.
+- Validate non-empty, parent-consistent, unique `order_path` values during plan construction, before staging commands begin.
+- Esri documents `CIMGroupLayer.Layers` as an ordered collection but does not explicitly state its direction in the public property description. The current implementation applies the CIMMap bottom-to-top assumption to nested group arrays; validate this against representative PPKX data before claiming nested-group order fidelity. The private fixture test was skipped in the accepted CI run.
+- Add regressions for multiple layers within nested groups, multiple empty groups at root and nested levels, and duplicate/missing IDs.
 
 Source references:
+- [Esri CIMMap ordered drawing semantics](https://pro.arcgis.com/en/pro-app/3.5/sdk/api-reference/topic2824.html)
+- [Esri CIMGroupLayer ordered collection](https://pro.arcgis.com/en/pro-app/3.5/sdk/api-reference/topic1991.html)
+- [Esri CIMGroupLayer.Layers property](https://pro.arcgis.com/en/pro-app/3.6/sdk/api-reference/topic2001.html)
+- [RustGIS v0.11.0 Map::outline and group chains](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/map/src/lib.rs#L3210-L3315)
 - [RustGIS v0.11.0 shared map ID allocator](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/map/src/lib.rs#L3094-L3108)
-- [RustGIS v0.11.0 group ID allocation](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/map/src/lib.rs#L3136-L3151)
 - [RustGIS v0.11.0 group before-anchor resolution](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/cmd/group.rs#L196-L205)
-- [RustGIS v0.11.0 mixed outline algorithm](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/map/src/lib.rs#L3277-L3312)
-- [RustGIS v0.11.0 group placement algorithm](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/map/src/lib.rs#L3563-L3611)
+- [RustGIS v0.11.0 layer insertion](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/map/src/lib.rs#L3763-L3767)
+- [RustGIS v0.11.0 place_group](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/map/src/lib.rs#L3563-L3618)
 
-This is a test-only contract/design milestone. It does not authorize production host mutation or change the files-only manifest.
+This remains a test-only contract milestone. It does not authorize production host mutation, `edit` permission, live APRX execution, or live RustGIS Desktop acceptance.
