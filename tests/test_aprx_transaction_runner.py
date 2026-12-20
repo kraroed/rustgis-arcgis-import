@@ -9,11 +9,11 @@ def one_map_schedule(name="Imported Map", key="map-a"):
     operations = [
         {"command": "map.new", "map_key": key, "name": name},
         {"command": "layer.addData", "map_key": key, "node_key": "layer-roads",
-         "path": "/package/data.gdb", "layer": "Roads", "name": "Roads"},
+         "path": "/package/data.gdb", "layer": "Roads", "name": "Roads", "order_path": [0, 1]},
         {"command": "group.add", "map_key": key, "node_key": "group-transport",
-         "name": "Transport", "parent_key": None, "layer_node_keys": ["layer-roads"]},
+         "name": "Transport", "parent_key": None, "layer_node_keys": ["layer-roads"], "order_path": [0]},
         {"command": "group.setParent", "map_key": key, "group_node_key": "group-transport",
-         "parent_node_key": None, "before_node_key": None},
+         "parent_node_key": None, "before_node_key": None, "order_path": [0]},
     ]
     return {
         "execution_enabled": False,
@@ -29,9 +29,9 @@ def nested_group_schedule():
     schedule = one_map_schedule()
     schedule["operations"].extend([
         {"command": "group.add", "map_key": "map-a", "node_key": "group-child",
-         "name": "Nested", "parent_key": "group-transport", "layer_node_keys": []},
+         "name": "Nested", "parent_key": "group-transport", "layer_node_keys": [], "order_path": [0, 0]},
         {"command": "group.setParent", "map_key": "map-a", "group_node_key": "group-child",
-         "parent_node_key": "group-transport", "before_node_key": None},
+         "parent_node_key": "group-transport", "before_node_key": None, "order_path": [0, 0]},
     ])
     schedule["transactions"][0]["operation_end"] = len(schedule["operations"])
     return schedule
