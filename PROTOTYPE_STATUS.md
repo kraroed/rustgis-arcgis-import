@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-20  
 **Target RustGIS:** 0.11.0  
-**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. The test-only fake-host transaction runner now verifies exact staged/imported layer and group ID sets, checks project-global table invariants across staging and map import, and preserves imported maps as unverified when a post-import contract check fails. Exact-head Windows/Linux/macOS CI passed at implementation code head `b16263fefcaa12f86e07a739f2b358481c185dd1` in run 50574716468; all three platform artifacts were downloaded and inspected. No live host adapter, runtime mutation, or native project reconstruction is enabled; manifest remains `files`-only and PR #5 remains draft.
+**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. The test-only fake-host transaction runner verifies exact staged/imported layer and group ID sets, project-global table invariants, map-name response recovery, and temporary-file cleanup on failure/response loss. Exact-head Windows/Linux/macOS CI passed at implementation code head `78d60c7f2503fe1ba30a53b8d8be4c0cf1ea7162` in run 50575241799; all three platform artifacts were downloaded and inspected. No live host adapter, runtime mutation, or native project reconstruction is enabled; manifest remains `files`-only and PR #5 remains draft.
 
 ## Unified plugin foundation now present
 
@@ -861,4 +861,40 @@ All three packages contain 20 unique safe entries, no symlinks/path traversal/ca
 
 This accepts the fake-host map-import identity and table-inventory verification model and its packaged artifacts. It does not establish live RustGIS Desktop behavior, real host timing, or native APRX reconstruction. Keep the manifest `files`-only and PR #5 draft.
 
-Next acceptance criterion: audit map-name collision/response-mismatch handling so an imported map is identified from the verified inventory rather than a possibly inconsistent response, then review temporary-file cleanup and remaining native transaction failure paths.
+Map-name response recovery and temporary-file cleanup checks were added and validated at code head `78d60c7f2503fe1ba30a53b8d8be4c0cf1ea7162` in run 50575241799; see the current acceptance record below.
+
+
+## Map-name response recovery, temporary cleanup, and process-runtime trust — exact-head acceptance — 2026-12-20
+
+Implementation code head `78d60c7f2503fe1ba30a53b8d8be4c0cf1ea7162` passed all Windows, macOS, and Linux jobs in [CI run 50575241799](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50575241799).
+
+The runner now recovers the actual newly imported map name from the verified map inventory when the `map.import` response is missing or inconsistent. If the inventory shows exactly one new map, that actual name is reported; if it shows multiple or no new maps, no guessed imported-map name is returned. The mismatch case remains `imported_unverified` and the saved temporary map file is cleaned up.
+
+Temporary-file behavior remains a fake-host model:
+- A lost `map.save` response after the file is written still reaches cleanup.
+- `map.import` failure before/after mutation and lost responses clean the manifest-owned temporary file when the process remains alive.
+- Simulated process termination leaves the temporary file and manifest tracked; a subsequent run performs stale-run recovery.
+- The model does not yet prove real filesystem deletion by a live RustGIS process plugin.
+
+Per-platform test results:
+- Unified plugin foundation: **142 passed, 1 skipped** (private PPKX fixture skipped because `ARCGIS_FIXTURES_TOKEN` was unavailable).
+- Preserved package importer: **62 passed, 1 warning**.
+- Helper protocol: **13 tests**; Windows skipped 5 platform-specific tests, macOS/Linux skipped 2 each.
+- Runner test module: 53 test methods. Execution-budget test module: 25 test methods.
+
+Artifacts for run 50575241799:
+- Linux artifact `17345068381`, outer ZIP SHA-256 `9010fd99ad88e369500deb147c1528e93843d98eced1d2fb055233c90783402b`, inner `.rgplugin` SHA-256 `86073afbcdf0461855075797fd87b685277333427418aaaf0723cdd1b5c79841`.
+- macOS artifact `17345545559`, outer ZIP SHA-256 `6c570f1ad4d3ed8d8645ff432d91d26bba52fca37469803851a57b13a9336af9`, inner `.rgplugin` SHA-256 `50bac51f304431326e8f853e1630f2a34adb0df906d13a38f938e774cce76007`.
+- Windows artifact `17344634693`, outer ZIP SHA-256 `f4afef1f69887da1b487ebfc8b3a68dcc7b1af7d92010eedfa74344d6930e226`, inner `.rgplugin` SHA-256 `e5506b0b233f344bd2371239aafda6cfb2720392ea982fdd7b8ff3ce2dbdf1de`.
+
+All three packages contain 20 unique safe entries, no symlinks/path traversal/case collisions/development files, and 18 common non-binary files that match after CRLF/LF normalization. Manifest metadata is consistent: process runtime, ABI 1, minimum RustGIS 0.11.0, `files`-only declaration, and the three existing read-only commands. Platform binaries are Linux ELF64 x86-64, macOS Mach-O arm64, and Windows PE32+ x86-64.
+
+### Security qualification — process runtime is not sandboxed
+
+RustGIS v0.11.0 explicitly documents that `runtime: "process"` plugins run on the user's computer and are not sandboxed. The manifest's `files`-only declaration is **not** an OS-level filesystem sandbox. The plugin process must be treated as trusted executable code and can use ordinary operating-system file APIs.
+
+Also, `map.import` and `table.remove` require `edit` permission; `map.save` is a `.view()` file operation. Adding `edit` would broaden the plugin's host transaction capability and cause plugin commands to be treated as mutating. Keep `edit` disabled until explicit user approval and disposable RustGIS Desktop acceptance. Do not claim this process plugin is sandboxed.
+
+This accepts the fake-host map-name/temporary-cleanup model and package artifacts. It does not establish real filesystem cleanup, live RustGIS Desktop behavior, or native APRX reconstruction. PR #5 remains draft; no release or merge is authorized.
+
+Next acceptance criterion: complete the native process-plugin trust decision and audit the remaining host failure/rollback paths. Do not enable live import or add `edit` permission without explicit approval.
