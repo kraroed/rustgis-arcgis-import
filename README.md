@@ -394,3 +394,5 @@ RustGIS v0.11.0 caps desktop process-plugin commands at 120 seconds even if a lo
 ### APRX execution budget — planning-only
 
 A test-only workload estimator and monotonic deadline guard now model the published RustGIS v0.11.0 desktop command ceiling. The estimator requires measured upper-bound command costs and defensible per-layer source sizes; unknown inputs fail closed. The proposed 90-second internal target plus 15-second cleanup reserve are not measured performance claims. The helper is isolated under `tests/`, is not shipped, and is not connected to host mutation. Exact-head CI and fake-host pre-mutation refusal coverage remain pending. The manifest remains `files`-only and the executor remains disabled.
+
+The fake-host transaction runner now exercises budget refusal before any project mutation: it uses a read-only map inventory, then rejects an over-budget plan or missing dataset-size estimate without changing project state. This remains test-only; per-call deadline enforcement and real desktop calibration are still pending.
