@@ -170,3 +170,7 @@ The test-only transaction runner now checks the estimate using one read-only map
 ### Exact-head budget prototype CI — 2026-12-19
 
 The test-only budget estimator and fake-host pre-mutation gate passed Windows/macOS/Linux in [run 50563622046](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50563622046): 106 unified tests per platform, with one private fixture test skipped. All three exact-head artifacts passed archive, manifest, path-safety, and cross-platform non-binary-content checks. This is not desktop timing, runtime mutation, or approval to change the manifest. The per-call deadline guard and real disposable-project calibration remain outstanding.
+
+### Deadline enforcement prototype — 2026-12-19
+
+The fake-host runner now guards every request with a monotonic deadline and calibrated per-command upper bound, including workspace-byte throughput for layer additions. Cleanup requests draw from a shared reserve, and the estimator rejects a reserve smaller than a conservative rollback/restoration command set. This does not replace real disposable-project timing: synthetic calibration is test-only, and no live host calls or project mutation are enabled. Latest exact-head cross-platform CI is pending.
