@@ -37,7 +37,7 @@ class FakeRustGisHostContractTests(unittest.TestCase):
         self.assertEqual(info["groups"][0]["id"], group["group"])
         self.assertEqual(info["groups"][0]["layers"], layer["layers"])
 
-    def test_map_save_then_import_appends_and_auto_renames_collision(self):
+    def test_map_save_then_import_appends_the_staged_map(self):
         host = FakeRustGisHost(("Existing", "Imported"))
         created = host.call("map.new", {"name": "Imported"})
         host.call("layer.addData", {"path": "/package/data.gdb", "layer": "Roads"})
@@ -46,10 +46,10 @@ class FakeRustGisHostContractTests(unittest.TestCase):
         self.assertEqual(saved["path"], path)
         host.call("map.remove", {"name": created["name"]})
         imported = host.call("map.import", {"path": path})
-        self.assertEqual(imported, {"maps": ["Imported (2)"]})
+        self.assertEqual(imported, {"maps": ["Imported2"]})
         info = host.call("info.project")
-        self.assertEqual(info["maps"], ["Existing", "Imported", "Imported (2)"])
-        self.assertEqual(info["activeMap"], "Imported (2)")
+        self.assertEqual(info["maps"], ["Existing", "Imported", "Imported2"])
+        self.assertEqual(info["activeMap"], "Imported2")
         host.call("map.activate", {"name": "Existing"})
         self.assertEqual(host.call("info.project")["activeMap"], "Existing")
 
