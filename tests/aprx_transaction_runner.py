@@ -266,13 +266,11 @@ class FakeHostTransactionRunner:
         after = _map_inventory(self.host, cleanup=cleanup_mode)["maps"]
         return "removed" if name not in after else "still_present"
 
-    def _cleanup_added_project_table(self, identity: Any, original_tables: dict[Any, Any]) -> str:
+    def _cleanup_added_project_table(
+        self, identity: Any, original_tables: dict[Any, Any], current_tables: dict[Any, Any]
+    ) -> str:
         """Remove only one newly added table by its exact, transaction-observed ID."""
-        try:
-            before = _map_inventory(self.host, cleanup=True)["tables"]
-        except Exception as exc:
-            return f"inventory_failed: {exc}"
-        added, removed, changed = _table_inventory_changes(original_tables, before)
+        added, removed, changed = _table_inventory_changes(original_tables, current_tables)
         if added != [identity] or removed or changed:
             return "manual_review_required: table inventory is not exactly one owned addition"
         command_error = None
@@ -432,12 +430,16 @@ class FakeHostTransactionRunner:
                         if added_tables or removed_tables or changed_tables:
                             if added_tables and not removed_tables and not changed_tables and len(added_tables) == 1:
                                 table_cleanup_attempted = True
-                                table_cleanup = self._cleanup_added_project_table(added_tables[0], original_tables)
+                                table_cleanup = self._cleanup_added_project_table(
+                                    added_tables[0], original_tables, after_add["tables"]
+                                )
                                 if table_cleanup in {"removed", "removed_after_error"}:
                                     cleaned_up_table_ids.add(added_tables[0])
                                     raise TransactionFailure(
                                         "layer.addData added an unexpected project-global table; it was removed by exact ID."
                                     )
+                                if table_cleanup.startswith(("inventory_failed:", "verification_failed:")):
+                                    project_global_inventory_verified = False
                             project_global_recovery_required = True
                             raise TransactionFailure(
                                 "layer.addData changed project-global tables; safe exact-ID cleanup was unavailable or incomplete."
@@ -466,7 +468,9 @@ class FakeHostTransactionRunner:
                         if response_tables not in ([], None):
                             project_global_recovery_required = True
                             for table in response_tables if isinstance(response_tables, list) else []:
-                                if isinstance(table, dict) and table.get("id") is not None:
+                                if isinstance(table, (int, str)) and not isinstance(table, bool):
+                                    unexpected_table_ids.add(table)
+                                elif isinstance(table, dict) and table.get("id") is not None:
                                     unexpected_table_ids.add(table["id"])
                             raise TransactionFailure(
                                 "layer.addData reported project-global tables; exact table recovery is required."
@@ -576,11 +580,15 @@ class FakeHostTransactionRunner:
                         if added or removed or changed:
                             if added and not removed and not changed and len(added) == 1:
                                 table_cleanup_attempted = True
-                                table_cleanup = self._cleanup_added_project_table(added[0], original_tables)
+                                table_cleanup = self._cleanup_added_project_table(
+                                    added[0], original_tables, failed_add_tables
+                                )
                                 if table_cleanup in {"removed", "removed_after_error"}:
                                     cleaned_up_table_ids.add(added[0])
                                 else:
                                     project_global_recovery_required = True
+                                    if table_cleanup.startswith(("inventory_failed:", "verification_failed:")):
+                                        project_global_inventory_verified = False
                             else:
                                 project_global_recovery_required = True
                     except Exception as inventory_exc:
