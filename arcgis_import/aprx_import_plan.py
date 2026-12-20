@@ -265,8 +265,16 @@ def build_import_plan(
                 deferred_resources.append({
                     "resource_type": "group" if item.get("cim_type") == "CIMGroupLayer" else "map_layer",
                     "map_key": map_key, "node_key": item.get("node_key"),
-                    "classification": "unresolved_reference" if action == "skip_unresolved_reference" else source.get("status", "unsupported"),
-                    "reason": item.get("reference_status") if action == "skip_unresolved_reference" else source.get("reason", action),
+                    "classification": (
+                        "unreachable_map" if action == "skip_unreachable_map"
+                        else "unresolved_reference" if action == "skip_unresolved_reference"
+                        else source.get("status", "unsupported")
+                    ),
+                    "reason": (
+                        "map_not_reachable_from_project_root" if action == "skip_unreachable_map"
+                        else item.get("reference_status") if action == "skip_unresolved_reference"
+                        else source.get("reason", action)
+                    ),
                 })
         for item in entry["tables"]:
             action = item.get("action")
