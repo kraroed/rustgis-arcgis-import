@@ -166,3 +166,7 @@ The current model is not packaged or integrated into a production command. Befor
 ### Fake-host budget preflight regression
 
 The test-only transaction runner now checks the estimate using one read-only map inventory call before any map activation or project mutation. Regressions cover over-budget refusal, missing source-size refusal, and a successful within-budget plan. This does not supply production timing calibration or enable real host calls. Per-call deadline enforcement and disposable-project measurements remain open.
+
+### Exact-head budget prototype CI — 2026-12-19
+
+The test-only budget estimator and fake-host pre-mutation gate passed Windows/macOS/Linux in [run 50563622046](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50563622046): 106 unified tests per platform, with one private fixture test skipped. All three exact-head artifacts passed archive, manifest, path-safety, and cross-platform non-binary-content checks. This is not desktop timing, runtime mutation, or approval to change the manifest. The per-call deadline guard and real disposable-project calibration remain outstanding.
