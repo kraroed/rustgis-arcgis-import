@@ -9,6 +9,8 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any
 
+from arcgis_import.aprx_import_executor import RUSTGIS_MAX_GROUP_DEPTH
+
 
 class HostCommandError(RuntimeError):
     pass
@@ -148,6 +150,39 @@ class FakeRustGisHost:
             )
         return layer_ids
 
+    def _group_depth(self, active: FakeMap, group_id: int) -> int:
+        groups_by_id = {group["id"]: group for group in active.groups}
+        depth = 0
+        seen: set[int] = set()
+        current_id: int | None = group_id
+        while current_id is not None:
+            if current_id in seen:
+                raise HostCommandError("cyclic group hierarchy")
+            seen.add(current_id)
+            group = groups_by_id.get(current_id)
+            if group is None:
+                raise HostCommandError("no such group")
+            depth += 1
+            current_id = group.get("parent")
+        return depth
+
+    def _group_height(self, active: FakeMap, group_id: int) -> int:
+        groups_by_id = {group["id"]: group for group in active.groups}
+
+        def height(current_id: int, ancestors: frozenset[int] = frozenset()) -> int:
+            if current_id in ancestors:
+                raise HostCommandError("cyclic group hierarchy")
+            if current_id not in groups_by_id:
+                raise HostCommandError("no such group")
+            child_heights = [
+                height(group["id"], ancestors | {current_id})
+                for group in active.groups
+                if group.get("parent") == current_id
+            ]
+            return 1 + max(child_heights, default=0)
+
+        return height(group_id)
+
     def _place_group(
         self, active: FakeMap, group_id: int, parent_id: int | None, before_ref: int | None
     ) -> None:
@@ -165,6 +200,13 @@ class FakeRustGisHost:
             if parent_group is None:
                 raise HostCommandError("no such parent group")
             ancestor = parent_group.get("parent")
+
+        parent_depth = self._group_depth(active, parent_id) if parent_id is not None else 0
+        group_height = self._group_height(active, group_id)
+        if parent_depth + group_height > RUSTGIS_MAX_GROUP_DEPTH:
+            raise HostCommandError(
+                f"group hierarchy exceeds RustGIS's {RUSTGIS_MAX_GROUP_DEPTH}-level limit"
+            )
 
         group["parent"] = parent_id
         original_layers = list(active.layers)
@@ -292,6 +334,13 @@ class FakeRustGisHost:
             active = self._active()
             group_id = self._next_resource_id(active)
             parent = params.get("parent")
+            groups_by_id = {group["id"]: group for group in active.groups}
+            if parent is not None:
+                if isinstance(parent, bool) or not isinstance(parent, int) or parent not in groups_by_id:
+                    raise HostCommandError("no such parent group")
+                if self._group_depth(active, parent) >= RUSTGIS_MAX_GROUP_DEPTH:
+                    # RustGIS Map::add_group drops a parent that would exceed the ceiling.
+                    parent = None
             name = params.get("name") or "New Group"
             if not isinstance(name, str) or not name.strip():
                 raise HostCommandError("group.add requires a non-empty text name")

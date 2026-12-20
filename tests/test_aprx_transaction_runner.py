@@ -1,7 +1,10 @@
 import unittest
 
 from aprx_execution_budget import ExecutionBudgetError
-from aprx_transaction_runner import FakeHostTransactionRunner, _DeadlineHost, recover_stale_temp_runs
+from aprx_transaction_runner import (
+    FakeHostTransactionRunner, TransactionFailure, _DeadlineHost,
+    _rustgis_outline_tree, recover_stale_temp_runs,
+)
 from fake_rustgis_host import FakeMap, FakeRustGisHost, HostCommandError, ProcessTermination
 
 
@@ -1075,6 +1078,17 @@ class AprxTransactionRunnerTests(unittest.TestCase):
                 package_files=[{"path": "data.gdb/a.gdbtable", "size_bytes": 100}],
             )
         self.assertEqual(host.calls, [])
+
+
+    def test_rustgis_outline_rejects_a_ninth_group_level(self):
+        groups = {}
+        for group_id in range(1, 10):
+            groups[group_id] = {
+                "parent": group_id - 1 if group_id > 1 else None,
+                "layers": [],
+            }
+        with self.assertRaisesRegex(TransactionFailure, "8-level group depth"):
+            _rustgis_outline_tree([], groups)
 
 
 if __name__ == "__main__":

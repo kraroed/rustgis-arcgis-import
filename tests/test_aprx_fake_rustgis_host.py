@@ -120,5 +120,21 @@ class FakeRustGisHostContractTests(unittest.TestCase):
         self.assertEqual(host.call("info.project")["maps"], ["Map"])
 
 
+    def test_group_reparent_rejects_a_ninth_nested_level(self):
+        host = FakeRustGisHost()
+        host.call("map.new", {"name": "Staging"})
+        parent = None
+        for index in range(8):
+            result = host.call("group.add", {
+                "name": f"Level {index + 1}", "layers": [], "parent": parent,
+            })
+            parent = result["group"]
+        extra = host.call("group.add", {"name": "Extra", "layers": []})["group"]
+        with self.assertRaisesRegex(HostCommandError, "8-level limit"):
+            host.call("group.setParent", {
+                "group": extra, "parent": parent, "before": None,
+            })
+
+
 if __name__ == "__main__":
     unittest.main()

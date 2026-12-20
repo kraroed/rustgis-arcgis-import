@@ -439,5 +439,135 @@ class AprxExecutionScheduleTests(unittest.TestCase):
             build_execution_schedule(plan, self.root)
 
 
+    def test_empty_order_path_is_rejected_before_schedule(self):
+        plan = {
+            "strategy": "append_only", "status": "ready",
+            "requires_user_confirmation_before_execution": True,
+            "maps": [{
+                "action": "ready", "map_key": "map::$", "map_name": "Map",
+                "layers": [{
+                    "node_key": "layers/roads::$", "parent_key": None,
+                    "name": "Roads", "action": "add_layer", "order_path": [],
+                    "workspace": "data.gdb", "source": self.matched("Roads"),
+                }],
+                "tables": [],
+            }],
+        }
+        with self.assertRaisesRegex(ValueError, "missing or malformed sibling order path"):
+            build_execution_schedule(plan, self.root)
+
+    def test_parent_inconsistent_order_path_is_rejected(self):
+        group = "groups/roads::$"
+        layer = "layers/roads::$"
+        plan = {
+            "strategy": "append_only", "status": "ready",
+            "requires_user_confirmation_before_execution": True,
+            "maps": [{
+                "action": "ready", "map_key": "map::$", "map_name": "Map",
+                "layers": [
+                    {"node_key": group, "parent_key": None, "name": "Roads",
+                     "action": "create_group", "depth": 0, "order_path": [0]},
+                    {"node_key": layer, "parent_key": group, "name": "Roads",
+                     "action": "add_layer", "order_path": [1, 0],
+                     "workspace": "data.gdb", "source": self.matched("Roads")},
+                ],
+                "tables": [],
+            }],
+        }
+        with self.assertRaisesRegex(ValueError, "does not match its parent group"):
+            build_execution_schedule(plan, self.root)
+
+    def test_duplicate_sibling_order_paths_are_rejected(self):
+        first = "layers/first::$"
+        second = "layers/second::$"
+        plan = {
+            "strategy": "append_only", "status": "ready",
+            "requires_user_confirmation_before_execution": True,
+            "maps": [{
+                "action": "ready", "map_key": "map::$", "map_name": "Map",
+                "layers": [
+                    {"node_key": first, "parent_key": None, "name": "First",
+                     "action": "add_layer", "order_path": [0],
+                     "workspace": "data.gdb", "source": self.matched("First")},
+                    {"node_key": second, "parent_key": None, "name": "Second",
+                     "action": "add_layer", "order_path": [0],
+                     "workspace": "data.gdb", "source": self.matched("Second")},
+                ],
+                "tables": [],
+            }],
+        }
+        with self.assertRaisesRegex(ValueError, "order paths must be unique"):
+            build_execution_schedule(plan, self.root)
+
+    def test_declared_group_depth_must_match_parent_chain(self):
+        parent = "groups/parent::$"
+        child = "groups/child::$"
+        plan = {
+            "strategy": "append_only", "status": "ready",
+            "requires_user_confirmation_before_execution": True,
+            "maps": [{
+                "action": "ready", "map_key": "map::$", "map_name": "Map",
+                "layers": [
+                    {"node_key": parent, "parent_key": None, "name": "Parent",
+                     "action": "create_group", "depth": 0, "order_path": [0]},
+                    {"node_key": child, "parent_key": parent, "name": "Child",
+                     "action": "create_group", "depth": 2, "order_path": [0, 0]},
+                ],
+                "tables": [],
+            }],
+        }
+        with self.assertRaisesRegex(ValueError, "declared depth does not match"):
+            build_execution_schedule(plan, self.root)
+
+    def test_eight_nested_groups_are_supported(self):
+        layers = []
+        parent = None
+        path = []
+        for depth in range(8):
+            path = [*path, 0]
+            key = f"groups/{depth}"
+            layers.append({
+                "node_key": key, "parent_key": parent, "name": f"Group {depth}",
+                "action": "create_group", "depth": depth, "order_path": path,
+            })
+            parent = key
+        plan = {
+            "strategy": "append_only", "status": "ready",
+            "requires_user_confirmation_before_execution": True,
+            "maps": [{
+                "action": "ready", "map_key": "map::$", "map_name": "Map",
+                "layers": layers, "tables": [],
+            }],
+        }
+        schedule = build_execution_schedule(plan, self.root)
+        self.assertEqual(
+            len([op for op in schedule["operations"] if op["command"] == "group.add"]),
+            8,
+        )
+
+    def test_nine_nested_groups_are_rejected_before_schedule(self):
+        layers = []
+        parent = None
+        path = []
+        for depth in range(9):
+            path = [*path, 0]
+            key = f"groups/{depth}"
+            layers.append({
+                "node_key": key, "parent_key": parent, "name": f"Group {depth}",
+                "action": "create_group", "depth": depth, "order_path": path,
+            })
+            parent = key
+        plan = {
+            "strategy": "append_only", "status": "ready",
+            "requires_user_confirmation_before_execution": True,
+            "maps": [{
+                "action": "ready", "map_key": "map::$", "map_name": "Map",
+                "layers": layers, "tables": [],
+            }],
+        }
+        with self.assertRaisesRegex(ValueError, "maximum group depth of 8"):
+            build_execution_schedule(plan, self.root)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -11,6 +11,7 @@ import time
 from typing import Any, Callable
 
 from aprx_execution_budget import ExecutionBudgetError, ExecutionDeadline, require_schedule_budget, workspace_upper_bounds_by_node
+from arcgis_import.aprx_import_executor import RUSTGIS_MAX_GROUP_DEPTH
 
 
 class TransactionFailure(RuntimeError):
@@ -356,11 +357,13 @@ def _rustgis_outline_tree(
                 raise TransactionFailure("Project outline has a malformed group parent ID.")
             if parent_id in seen or parent_id not in group_inventory:
                 raise TransactionFailure("Project outline has a cyclic or missing group parent.")
+            if len(chain) >= RUSTGIS_MAX_GROUP_DEPTH:
+                raise TransactionFailure(
+                    f"Project outline exceeds RustGIS's {RUSTGIS_MAX_GROUP_DEPTH}-level group depth."
+                )
             chain.append(parent_id)
             seen.add(parent_id)
             parent_id = group_inventory[parent_id].get("parent")
-            if len(chain) > 64:
-                raise TransactionFailure("Project outline exceeds the supported group depth.")
         group_chains[group_id] = chain
 
     layer_order_set = set(layer_order)

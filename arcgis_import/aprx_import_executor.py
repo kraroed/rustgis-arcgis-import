@@ -9,6 +9,9 @@ from pathlib import Path
 from typing import Any
 
 
+RUSTGIS_MAX_GROUP_DEPTH = 8
+
+
 def _required_key(value: Any, label: str) -> str:
     if not isinstance(value, str) or not value:
         raise ValueError(f"{label} is missing a stable CIM object key.")
@@ -102,11 +105,11 @@ def build_execution_schedule(
             if not isinstance(item, dict):
                 raise ValueError("A map layer entry is malformed.")
             order_path = item.get("order_path")
-            if not isinstance(order_path, list) or any(
+            if not isinstance(order_path, list) or not order_path or any(
                 not isinstance(index, int) or isinstance(index, bool) or index < 0
                 for index in order_path
             ):
-                raise ValueError("A layer/group has a malformed sibling order path.")
+                raise ValueError("A layer/group has a missing or malformed sibling order path.")
 
         layer_keys: set[str] = set()
         group_items: list[dict[str, Any]] = []
@@ -147,24 +150,63 @@ def build_execution_schedule(
             raise ValueError("The import plan contains duplicate group identities.")
         for item in group_items:
             parent_key = item.get("parent_key")
-            if parent_key is not None and parent_key not in groups_by_key:
+            if parent_key is not None and (
+                not isinstance(parent_key, str) or parent_key not in groups_by_key
+            ):
                 raise ValueError("A nested group refers to a missing parent group.")
         for item in layers:
             parent_key = item.get("parent_key")
-            if parent_key is not None and parent_key not in groups_by_key:
+            if parent_key is not None and (
+                not isinstance(parent_key, str) or parent_key not in groups_by_key
+            ):
                 raise ValueError("A layer refers to a missing or non-group parent.")
 
-        # Reject malformed cyclic group trees before emitting any native commands.
+        # Reject cyclic/over-depth trees and derive trusted depth from parent IDs;
+        # do not rely on an untrusted serialized depth field for operation order.
+        group_depths: dict[str, int] = {}
         for start_key in groups_by_key:
             visited: set[str] = set()
             current_key: str | None = start_key
+            depth = 0
             while current_key is not None:
                 if current_key in visited:
                     raise ValueError("The import plan contains a cyclic group-parent relationship.")
                 visited.add(current_key)
+                depth += 1
+                if depth > RUSTGIS_MAX_GROUP_DEPTH:
+                    raise ValueError(
+                        f"RustGIS supports a maximum group depth of {RUSTGIS_MAX_GROUP_DEPTH} levels."
+                    )
                 current = groups_by_key[current_key]
                 parent = current.get("parent_key")
                 current_key = parent if isinstance(parent, str) else None
+            group_depths[start_key] = depth - 1
+            declared_depth = groups_by_key[start_key].get("depth")
+            if declared_depth is not None and (
+                isinstance(declared_depth, bool)
+                or not isinstance(declared_depth, int)
+                or declared_depth != depth - 1
+            ):
+                raise ValueError("A group's declared depth does not match its parent chain.")
+
+        # Every node must have one unambiguous path that is exactly one level
+        # below its declared parent. This preflight runs before any host command.
+        sibling_paths: dict[str | None, set[tuple[int, ...]]] = {}
+        for item in layers:
+            node_key = _required_key(item.get("node_key"), "Layer/group")
+            parent_key = item.get("parent_key")
+            path = tuple(item["order_path"])
+            if parent_key is None:
+                if len(path) != 1:
+                    raise ValueError("A root layer/group must have a one-component order path.")
+            else:
+                parent_path = tuple(groups_by_key[parent_key]["order_path"])
+                if path[:-1] != parent_path:
+                    raise ValueError("A layer/group order path does not match its parent group.")
+            seen_paths = sibling_paths.setdefault(parent_key, set())
+            if path in seen_paths:
+                raise ValueError("Sibling layer/group order paths must be unique.")
+            seen_paths.add(path)
 
         operations.append({
             "command": "map.new",
@@ -181,7 +223,10 @@ def build_execution_schedule(
         # only after the corresponding add-layer commands have been validated.
         for item in sorted(
             group_items,
-            key=lambda x: (int(x.get("depth") or 0), tuple(-index for index in (x.get("order_path") or []))),
+            key=lambda x: (
+                group_depths[_required_key(x.get("node_key"), "Group")],
+                tuple(-index for index in x["order_path"]),
+            ),
         ):
             node_key = _required_key(item.get("node_key"), "Group")
             direct_layers = [
@@ -241,7 +286,10 @@ def build_execution_schedule(
 
         for item in sorted(
             group_items,
-            key=lambda x: (int(x.get("depth") or 0), tuple(x.get("order_path") or [])),
+            key=lambda x: (
+                group_depths[_required_key(x.get("node_key"), "Group")],
+                tuple(x["order_path"]),
+            ),
         ):
             node_key = _required_key(item.get("node_key"), "Group")
             parent_key = item.get("parent_key")
