@@ -175,9 +175,12 @@ class FakeRustGisHost:
             group_id = self._next_group_id
             self._next_group_id += 1
             parent = params.get("parent")
+            name = params.get("name") or "New Group"
+            if not isinstance(name, str) or not name.strip():
+                raise HostCommandError("group.add requires a non-empty text name")
             group = {
                 "id": group_id,
-                "name": str(params.get("name") or "New Group"),
+                "name": name.strip(),
                 "visible": True,
                 "transparency": 0,
                 "minScale": None,
