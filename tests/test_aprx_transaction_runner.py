@@ -54,6 +54,44 @@ def two_map_schedule():
 
 
 
+def mixed_outline_schedule(group_position="top"):
+    if group_position == "top":
+        layer_ops = [
+            {"command": "layer.addData", "map_key": "map-a", "node_key": "layer-roads",
+             "path": "/package/data.gdb", "layer": "Roads", "name": "Roads", "order_path": [0]},
+            {"command": "layer.addData", "map_key": "map-a", "node_key": "layer-rail",
+             "path": "/package/data.gdb", "layer": "Rail", "name": "Rail", "order_path": [1, 0]},
+        ]
+        group_path = [1]
+        before_key = "layer-roads"
+    else:
+        layer_ops = [
+            {"command": "layer.addData", "map_key": "map-a", "node_key": "layer-rail",
+             "path": "/package/data.gdb", "layer": "Rail", "name": "Rail", "order_path": [0, 0]},
+            {"command": "layer.addData", "map_key": "map-a", "node_key": "layer-roads",
+             "path": "/package/data.gdb", "layer": "Roads", "name": "Roads", "order_path": [1]},
+        ]
+        group_path = [0]
+        before_key = None
+    operations = [
+        {"command": "map.new", "map_key": "map-a", "name": "Imported Map"},
+        *layer_ops,
+        {"command": "group.add", "map_key": "map-a", "node_key": "group-transport",
+         "name": "Transport", "parent_key": None, "layer_node_keys": ["layer-rail"],
+         "order_path": group_path},
+        {"command": "group.setParent", "map_key": "map-a", "group_node_key": "group-transport",
+         "parent_node_key": None, "before_node_key": before_key, "order_path": group_path},
+    ]
+    return {
+        "execution_enabled": False,
+        "transactions": [{
+            "transaction_key": "aprx-map:map-a", "map_key": "map-a",
+            "operation_start": 0, "operation_end": len(operations),
+        }],
+        "operations": operations,
+    }
+
+
 def budget_calibration(**overrides):
     values = {
         "deadline_seconds": 90,
@@ -110,6 +148,52 @@ def run_as_mutating_plugin_command(host, schedule):
 
 
 class AprxTransactionRunnerTests(unittest.TestCase):
+    def test_mixed_outline_group_above_layer_is_verified(self):
+        host = FakeRustGisHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(mixed_outline_schedule("top"))
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "committed")
+        imported = next(item for item in host.maps if item.name == tx["imported_map"])
+        self.assertEqual([layer["name"] for layer in imported.layers], ["Rail", "Roads"])
+
+    def test_mixed_outline_group_below_layer_is_verified(self):
+        host = FakeRustGisHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(mixed_outline_schedule("bottom"))
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "committed")
+        imported = next(item for item in host.maps if item.name == tx["imported_map"])
+        self.assertEqual([layer["name"] for layer in imported.layers], ["Roads", "Rail"])
+
+    def test_staging_mixed_outline_mismatch_is_rejected(self):
+        class OutlineMutationHost(FakeRustGisHost):
+            def _dispatch(self, command, params):
+                result = super()._dispatch(command, params)
+                if command == "group.setParent":
+                    self._active().layers.reverse()
+                return result
+
+        host = OutlineMutationHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(mixed_outline_schedule("top"))
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "rolled_back")
+        self.assertIn("Staging mixed layer/group outline", tx["failure"])
+        self.assertEqual(host.call("info.project")["maps"], ["Existing"])
+
+    def test_imported_mixed_outline_mismatch_is_unverified(self):
+        class OutlineMutationHost(FakeRustGisHost):
+            def _dispatch(self, command, params):
+                result = super()._dispatch(command, params)
+                if command == "map.import":
+                    self.maps[-1].layers.reverse()
+                return result
+
+        host = OutlineMutationHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(mixed_outline_schedule("top"))
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "imported_unverified")
+        self.assertTrue(tx["imported_unverified"])
+        self.assertIn("Imported mixed layer/group outline", tx["failure"])
+
     def test_success_commits_map_and_restores_original_active_map(self):
         host = FakeRustGisHost(("Existing", "Other"), active_map="Other")
         result = FakeHostTransactionRunner(host).run(one_map_schedule())
