@@ -1,5 +1,6 @@
 import unittest
 
+from aprx_execution_budget import ExecutionBudgetError
 from aprx_transaction_runner import FakeHostTransactionRunner, recover_stale_temp_runs
 from fake_rustgis_host import FakeMap, FakeRustGisHost, HostCommandError, ProcessTermination
 
@@ -38,6 +39,24 @@ def two_map_schedule():
         "operations": first["operations"] + second["operations"],
     }
 
+
+
+def budget_calibration(**overrides):
+    values = {
+        "deadline_seconds": 90,
+        "cleanup_reserve_seconds": 15,
+        "preflight_seconds": 1,
+        "non_host_overhead_seconds": 1,
+        "layer_add_bytes_per_second": 10_000_000,
+        "seconds_per_command": {
+            "map.new": 0.2, "layer.addData": 1, "group.add": 0.2,
+            "group.setParent": 0.2, "map.activate": 0.2,
+            "info.project": 0.1, "map.save": 1, "map.remove": 0.5,
+            "map.import": 1.5, "file.cleanup": 0.2,
+        },
+    }
+    values.update(overrides)
+    return values
 
 def run_as_mutating_plugin_command(host, schedule):
     """Model RustGIS run_plugin()/guarded(): one outer snapshot for the whole command."""
@@ -352,6 +371,41 @@ class AprxTransactionRunnerTests(unittest.TestCase):
         self.assertEqual(outcome["stale_temp_recovery"], [{"run_id": "crashed-run", "state": "recovered"}])
         self.assertFalse(any(path.startswith("/fake-temp/rustgis-arcgis-import/crashed-run/") for path in host.saved_maps))
         self.assertEqual(outcome["transactions"][0]["state"], "committed")
+
+
+    def test_over_budget_plan_is_refused_before_any_project_mutation(self):
+        host = FakeRustGisHost(("Existing",), active_map="Existing")
+        before = host.snapshot_project()
+        with self.assertRaises(ExecutionBudgetError):
+            FakeHostTransactionRunner(host).run(
+                one_map_schedule(),
+                budget_calibration=budget_calibration(layer_add_bytes_per_second=1),
+                source_bytes_by_node={"layer-roads": 100_000_000},
+            )
+        self.assertEqual(host.snapshot_project(), before)
+        self.assertEqual([command for command, _ in host.calls], ["info.project"])
+
+    def test_missing_source_size_is_refused_before_any_project_mutation(self):
+        host = FakeRustGisHost(("Existing",), active_map="Existing")
+        before = host.snapshot_project()
+        with self.assertRaisesRegex(ExecutionBudgetError, "no defensible source-size"):
+            FakeHostTransactionRunner(host).run(
+                one_map_schedule(),
+                budget_calibration=budget_calibration(),
+                source_bytes_by_node={},
+            )
+        self.assertEqual(host.snapshot_project(), before)
+        self.assertEqual([command for command, _ in host.calls], ["info.project"])
+
+    def test_within_budget_plan_runs_and_returns_estimate(self):
+        host = FakeRustGisHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(
+            one_map_schedule(),
+            budget_calibration=budget_calibration(),
+            source_bytes_by_node={"layer-roads": 100},
+        )
+        self.assertTrue(result["execution_budget"]["fits"])
+        self.assertEqual(result["transactions"][0]["state"], "committed")
 
 
 if __name__ == "__main__":
