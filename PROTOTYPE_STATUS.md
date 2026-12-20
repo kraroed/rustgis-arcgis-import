@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-20  
 **Target RustGIS:** 0.11.0  
-**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. The test-only fake-host transaction runner verifies exact staged/imported layer and group ID sets, group names, group parent/direct-layer membership, project-global table invariants, map-name response recovery, and temporary-file cleanup on failure/response loss. Exact-head Windows/Linux/macOS CI passed at implementation code head `9db0a7c16e42e4522d3c7bdf18ab4877d44364e9` in run 50576595301; all three platform artifacts were downloaded and inspected. No live host adapter, runtime mutation, or native project reconstruction is enabled; manifest remains `files`-only and PR #5 remains draft.
+**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. The test-only fake-host transaction runner now reconstructs RustGIS's mixed layer/group outline and compares it with the planned top-first tree before save and after import; it also verifies exact layer/group IDs, group names, parentage, direct membership, table invariants, response recovery, and cleanup. Exact-head Windows/macOS/Linux push and PR CI passed at code head `10c9177025c3f63250f4ca66b8d17a19a9487894` in PR run 50578356998; all three platform artifacts were downloaded and inspected. No live host adapter, runtime mutation, or native project reconstruction is enabled; manifest remains `files`-only and PR #5 remains draft.
 
 ## Unified plugin foundation now present
 
@@ -945,14 +945,38 @@ Artifacts for run 50576595301:
 
 All packages contain 20 unique safe entries, no symlinks/path traversal/case collisions/development files, and 18 common non-binary files that match after CRLF/LF normalization. Manifest metadata remains process runtime, ABI 1, minimum RustGIS 0.11.0, `files`-only declaration, and three existing read-only commands. Platform binaries are Linux ELF64 x86-64, macOS Mach-O arm64, and Windows PE32+ x86-64.
 
-### Next: exact mixed-outline verification and fake-host identity fidelity
+### Mixed-outline verification — completed test-only milestone
 
-RustGIS v0.11.0 `Map::outline` reconstructs mixed layer/group order from ordered map layers and group parent/children. `info.project` returns those components. The importer schedule already carries `order_path` and `before_node_key`. Next, port the upstream `Map::outline` algorithm, compare the actual outline to the plan tree before save and after import, and model `place_group` ordering in the fake host.
+The transaction runner now ports RustGIS v0.11.0 `Map::outline` from `info.project` layer order plus group IDs, direct child layer IDs, and parent IDs. It derives the expected top-first tree from bottom-to-top CIM `order_path` values and verifies the staging map before save and the imported map after import. The fake host now uses a shared map-local layer/group ID allocator, inserts new layers at the top, and models `group.setParent`/`place_group` movement and group anchors. The read-only schedule builder creates groups top-first, uses the previous/lower CIM sibling as the `before` anchor, and handles empty groups as a leading block in ascending CIM order without redundant placement calls.
 
-The fake host must also use RustGIS's single map-wide item-ID allocator: `Map::next_id` checks layers, service groups, and layer groups together. The current fake's separate layer/group counters can create numeric collisions, while `group.setParent` resolves a numeric `before` anchor as a layer first and a group second. Model group anchors as the first descendant layer in drawing order; an empty group cannot be an anchor.
+This remains a test-only contract model. It does not establish live RustGIS Desktop behavior or real PPKX fidelity. The private PPKX fixture test was skipped because the fixture checkout/token was unavailable.
 
-Harden the read-only plan builder so empty groups form a suffix of each sibling level. Reject an empty group followed by a later layer-backed sibling. If a non-empty group precedes an all-empty suffix, it must not attempt to use an empty group as a `before` anchor.
+### Next: depth-limit and serialized-group-order evidence
 
-This remains test-only/read-only-plan work; no production host mutation, `edit` permission, or live APRX execution is enabled.
+- Enforce RustGIS v0.11.0 `MAX_GROUP_DEPTH = 8` in the read-only plan builder before any host call; use the same limit in the fake host and `Map::outline` test port.
+- Validate non-empty, parent-consistent, unique `order_path` values during plan construction, before staging commands begin.
+- Esri documents `CIMMap.layers` as bottom-to-top drawing order. `CIMGroupLayer.Layers` is documented as an ordered collection, but its direction is not explicit in the public property description; validate the current bottom-to-top assumption against representative PPKX data before claiming nested-group fidelity.
+- Add regressions for multiple layers inside nested groups, multiple empty groups at root and nested levels, missing/duplicate IDs, and the eight-level depth boundary.
 
 The process runtime remains unsandboxed; `files`-only is not an OS-level filesystem sandbox. Keep `edit` disabled until explicit user approval and disposable RustGIS Desktop acceptance. PR #5 remains draft.
+
+
+### Exact-head mixed-outline CI and artifact inspection — 2026-12-20
+
+- Code head: `10c9177025c3f63250f4ca66b8d17a19a9487894`.
+- PR CI: [50578356998](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50578356998) — Windows, macOS, and Linux all passed.
+- Push CI: [50578353994](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50578353994) — Windows, macOS, and Linux all passed.
+- Unified plugin foundation: 158 tests passed per platform; one private PPKX fixture test skipped because fixture checkout was unavailable.
+- Preserved package importer: 62 tests passed per platform, with one expected duplicate-member warning.
+- Helper protocol: 13 tests per platform; Windows skipped five POSIX-only cases, macOS/Linux skipped two Windows-only process-tree cases.
+- APRX test modules at this head: transaction runner 65 tests, executor 17 tests, execution budget 24 tests, fake host 11 tests.
+
+PR-run artifact inspection:
+
+| Platform | Artifact ID | Outer ZIP SHA-256 | Inner `.rgplugin` SHA-256 |
+|---|---:|---|---|
+| Linux | `17346179349` | `341505160632aebc5275b53eb20ad124fdc264a876b6c80b06302a77e2363c68` | `f0b403d7ae800d9762841c92e5f3978a928fa33bf81f0cbf1d8d4b1bfb1e6994` |
+| macOS | `17346408588` | `00919c896b35a4c1ad31655f6c92120bc55a97378c5f48260c6d2712b9c7f06b` | `c65c5471f638b8925a465897b709fab335e42bdb7c5999f5d02705f9f74d57e9` |
+| Windows | `17346309103` | `a8605016a8a7bca9ef309450c1b1ac02718e1b7e1fa3e9f0dc5da429b2555159` | `361d5215c560ccc451681c886843e632d0018eee07eaad09ad58388506841bae` |
+
+All three packages contain 20 unique safe entries with no absolute paths, traversal paths, duplicate entries, or backslash path separators. All retain `files`-only permissions, process runtime, minimum RustGIS 0.11.0, and the three existing read-only commands. The 18 common non-binary files match after CRLF/LF normalization. Platform binaries have expected ELF64, Mach-O arm64, and PE32+ signatures.
