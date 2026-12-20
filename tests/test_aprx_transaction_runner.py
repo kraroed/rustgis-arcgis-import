@@ -65,6 +65,8 @@ class AprxTransactionRunnerTests(unittest.TestCase):
         self.assertEqual(result["active_map_restoration"], "restored")
         self.assertEqual(host.call("info.project")["activeMap"], "Other")
         self.assertEqual(result["temp_saved_maps_remaining"], [])
+        self.assertFalse(result["temp_run_manifest_remaining"])
+        self.assertEqual(host.temp_runs, {})
         self.assertEqual(len(host.maps), 3)
         imported = next(item for item in host.maps if item.name == result["committed_maps"][0])
         self.assertEqual(len(imported.layers), 1)

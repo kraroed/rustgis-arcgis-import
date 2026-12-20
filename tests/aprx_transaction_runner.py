@@ -52,11 +52,14 @@ def recover_stale_temp_runs(
         if not isinstance(files, list) or not all(isinstance(path, str) for path in files):
             results.append({"run_id": run_id, "state": "refused_malformed_manifest"})
             continue
-        expected_files = {
-            f"{expected_directory}/{name}"
-            for name in (f"transaction-{i}.rgismap" for i in range(10000))
-        }
-        if any(path not in expected_files for path in files) or len(files) != len(set(files)):
+        prefix = expected_directory + "/"
+        safe_files = all(
+            path.startswith(prefix)
+            and "/" not in path[len(prefix):]
+            and _TEMP_FILE_RE.fullmatch(path[len(prefix):])
+            for path in files
+        )
+        if not safe_files or len(files) != len(set(files)):
             results.append({"run_id": run_id, "state": "refused_unsafe_file_inventory"})
             continue
         # Fail closed if the fake filesystem contains an unlisted file in this run.
@@ -379,6 +382,10 @@ class FakeHostTransactionRunner:
             # unstarted; the current runner stops to preserve deterministic scope.
             if state != "committed":
                 break
+
+        manifest = self.host.temp_runs.get(self.manifest_path)
+        if manifest is not None and not manifest.get("files"):
+            self.host.temp_runs.pop(self.manifest_path, None)
 
         try:
             active_restore = self._restore_active(original["active"])
