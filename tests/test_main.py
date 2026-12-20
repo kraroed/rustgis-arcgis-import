@@ -65,10 +65,75 @@ class MainDispatchTests(unittest.TestCase):
             self.assertFalse(preview["active_project_modified"])
             self.assertEqual(preview["counts"]["maps_ready"], 1)
             self.assertEqual(preview["counts"]["layers_add_layer"], 1)
+            self.assertEqual(
+                preview["ordering_assumptions"]["nested_group_array"],
+                "not_applicable",
+            )
             self.assertNotIn("PRIVATE_MAP", result["report"])
             self.assertNotIn("PRIVATE_ROADS", result["report"])
             self.assertNotIn("data.gdb", result["report"])
             run.assert_called_once()
+
+
+    def test_preview_marks_nested_group_order_as_unverified(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "extracted"
+            root.mkdir()
+            (root / "data.gdb").mkdir()
+            aprx_path = root / "project.aprx"
+            with zipfile.ZipFile(aprx_path, "w") as aprx:
+                aprx.writestr(
+                    "GISProject.json",
+                    '{"type":"CIMProject","mapDefinitions":["CIMPATH=map/main.json"]}',
+                )
+                aprx.writestr(
+                    "map/main.json",
+                    '{"type":"CIMMap","name":"PRIVATE_MAP",'
+                    '"layers":["CIMPATH=layers/group.json"]}',
+                )
+                aprx.writestr(
+                    "layers/group.json",
+                    '{"type":"CIMGroupLayer","name":"PRIVATE_GROUP",'
+                    '"groupLayerDefinition":{"layers":["CIMPATH=layers/roads.json"]}}',
+                )
+                aprx.writestr(
+                    "layers/roads.json",
+                    '{"type":"CIMFeatureLayer","name":"PRIVATE_ROADS","featureTable":{'
+                    '"dataConnection":{"type":"CIMStandardDataConnection",'
+                    '"workspaceFactory":"FileGDB",'
+                    '"workspaceConnectionString":"DATABASE=./data.gdb",'
+                    '"dataset":"Roads","datasetType":"esriDTFeatureClass"}}}',
+                )
+            request = Request({
+                "kind": "command",
+                "id": "preview-aprx-import-plan",
+                "params": {"folder": str(root), "workspace_offset": 0},
+            })
+            with (
+                patch.object(main.host, "progress"),
+                patch.object(main.host, "log"),
+                patch.object(main.host, "run", return_value={"layers": ["Roads"], "leftOut": 0}),
+            ):
+                result = main.handle(request)
+
+            preview = json.loads(result["report"])["import_plan_preview"]
+            ordering = preview["ordering_assumptions"]
+            self.assertEqual(preview["status"], "ready")
+            self.assertEqual(ordering["group_layer_count"], 1)
+            self.assertEqual(ordering["map_layer_array"], "documented_bottom_to_top")
+            self.assertEqual(ordering["nested_group_array"], "unverified")
+            self.assertEqual(
+                ordering["nested_group_array_provisional_interpretation"],
+                "bottom_to_top",
+            )
+            self.assertTrue(any(
+                "Nested CIMGroupLayer child-array direction" in item
+                and "fidelity is unverified" in item
+                for item in preview["limitations"]
+            ))
+            self.assertNotIn("PRIVATE_MAP", result["report"])
+            self.assertNotIn("PRIVATE_GROUP", result["report"])
+            self.assertNotIn("PRIVATE_ROADS", result["report"])
 
     def test_package_extraction_report_is_explicit_about_conversion_status(self):
         with tempfile.TemporaryDirectory() as temp:
