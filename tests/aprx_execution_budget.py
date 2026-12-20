@@ -14,6 +14,10 @@ from typing import Any, Callable
 class ExecutionBudgetError(ValueError):
     """The planned work cannot be shown to fit the desktop command budget."""
 
+    def __init__(self, message: str, *, host_call_started: bool = False) -> None:
+        super().__init__(message)
+        self.host_call_started = host_call_started
+
 
 def _number(value: Any, label: str, *, positive: bool = False) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
