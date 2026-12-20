@@ -945,8 +945,14 @@ Artifacts for run 50576595301:
 
 All packages contain 20 unique safe entries, no symlinks/path traversal/case collisions/development files, and 18 common non-binary files that match after CRLF/LF normalization. Manifest metadata remains process runtime, ABI 1, minimum RustGIS 0.11.0, `files`-only declaration, and three existing read-only commands. Platform binaries are Linux ELF64 x86-64, macOS Mach-O arm64, and Windows PE32+ x86-64.
 
-### Next: exact mixed-outline verification
+### Next: exact mixed-outline verification and fake-host identity fidelity
 
-RustGIS v0.11.0 `Map::outline` reconstructs mixed layer/group order from ordered map layers and group parent/children. `info.project` returns those components. The importer schedule already carries `order_path` and `before_node_key`. Next, port the upstream `Map::outline` algorithm, compare the actual outline to the plan tree before save and after import, and model `place_group` ordering in the fake host. Also reject empty groups that appear before later siblings: empty groups are appended at the end of their outline level.
+RustGIS v0.11.0 `Map::outline` reconstructs mixed layer/group order from ordered map layers and group parent/children. `info.project` returns those components. The importer schedule already carries `order_path` and `before_node_key`. Next, port the upstream `Map::outline` algorithm, compare the actual outline to the plan tree before save and after import, and model `place_group` ordering in the fake host.
+
+The fake host must also use RustGIS's single map-wide item-ID allocator: `Map::next_id` checks layers, service groups, and layer groups together. The current fake's separate layer/group counters can create numeric collisions, while `group.setParent` resolves a numeric `before` anchor as a layer first and a group second. Model group anchors as the first descendant layer in drawing order; an empty group cannot be an anchor.
+
+Harden the read-only plan builder so empty groups form a suffix of each sibling level. Reject an empty group followed by a later layer-backed sibling. If a non-empty group precedes an all-empty suffix, it must not attempt to use an empty group as a `before` anchor.
+
+This remains test-only/read-only-plan work; no production host mutation, `edit` permission, or live APRX execution is enabled.
 
 The process runtime remains unsandboxed; `files`-only is not an OS-level filesystem sandbox. Keep `edit` disabled until explicit user approval and disposable RustGIS Desktop acceptance. PR #5 remains draft.
