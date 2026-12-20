@@ -69,6 +69,17 @@ class FakeClock:
         self.value += seconds
 
 
+class JumpClock:
+    def __init__(self, jump_on_call, jump_to):
+        self.calls = 0
+        self.jump_on_call = jump_on_call
+        self.jump_to = jump_to
+
+    def __call__(self):
+        self.calls += 1
+        return self.jump_to if self.calls >= self.jump_on_call else 0.0
+
+
 def run_as_mutating_plugin_command(host, schedule):
     """Model RustGIS run_plugin()/guarded(): one outer snapshot for the whole command."""
     snapshot = host.snapshot_project()
@@ -417,6 +428,18 @@ class AprxTransactionRunnerTests(unittest.TestCase):
         )
         self.assertTrue(result["execution_budget"]["fits"])
         self.assertEqual(result["transactions"][0]["state"], "committed")
+
+    def test_runner_restores_active_map_when_deadline_expires_between_snapshot_calls(self):
+        host = FakeRustGisHost(("Existing", "Other"), active_map="Other")
+        clock = JumpClock(jump_on_call=11, jump_to=89.5)
+        with self.assertRaisesRegex(ExecutionBudgetError, "remaining cleanup reserve"):
+            FakeHostTransactionRunner(host, clock=clock).run(
+                one_map_schedule(),
+                budget_calibration=budget_calibration(),
+                source_bytes_by_node={"layer-roads": 100},
+            )
+        self.assertEqual(host.call("info.project")["activeMap"], "Other")
+        self.assertNotIn("Imported Map", host.call("info.project")["maps"])
 
     def test_deadline_refuses_next_host_call_when_time_elapsed_between_operations(self):
         host = FakeRustGisHost(("Existing",), active_map="Existing")
