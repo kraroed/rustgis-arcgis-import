@@ -46,7 +46,19 @@ The eventual native reconstruction path should use only these published RustGIS 
 
 No direct layer mutation, arbitrary script execution, project replacement, undo/redo control, connection management, or network operation is proposed. host.addLayer is not needed; dataset loading should use the built-in layer.addData command so RustGIS reads the source data natively.
 
-Before coding, confirm the permission checks and undo grouping for this exact multi-request process-plugin workflow against the v0.11.0 host implementation. Published plugin documentation says a plugin command that changes the project is one undo step and is rolled back if the command fails; do not assume this automatically makes a multi-stage import transaction atomic. The importer design's per-map transaction and recovery rules remain necessary.
+### Confirmed v0.11.0 transaction and permission semantics
+
+The published source audit is complete:
+- `PluginCommand::mutates()` is true when the manifest includes `edit` (`crates/plugins/src/lib.rs`).
+- `Session::run_plugin` wraps the complete plugin invocation in one `guarded` project snapshot (`crates/engine/src/cmd/plugins.rs`).
+- Nested built-in host commands run as shared steps in that outer transaction; they are not independent undo steps.
+- `guarded_inner` restores the project snapshot when the plugin command returns an error or panics (`crates/engine/src/lib.rs`).
+- A process plugin with `session: true` can issue host requests between commands, each mutating request receiving its own undo step. The current importer manifest does not set session.
+- The default process command timeout is 120 seconds. Fatal process timeout/termination fails the outer command and rolls back all project edits from that invocation.
+
+Therefore the per-map transaction is a logical staging/compensation boundary. To retain successful earlier maps after a later map fails, the plugin must handle the map-level error and return a successful summary; all successful maps then commit together as one undo step. Fatal process failure rolls back the whole command. The fake-host suite now tests both cases. Temporary map files are external to the project snapshot and may remain after process termination; stale-temp recovery is required.
+
+The remaining architecture decision is whether this package-level undo/rollback behavior is acceptable, or whether each map must be independently durable/undoable across fatal process failures. The latter requires separate plugin command invocations or a session-plugin workflow and changes the interaction/undo model. Do not choose that alternative without explicit user approval.
 
 ## 4. User-facing install explanation proposal
 
@@ -104,3 +116,11 @@ The desktop test report must record the exact RustGIS version, plugin commit and
 - [ ] The real desktop success path, save/reopen, source immutability, and recovery behavior are recorded.
 
 Until these gates are met, keep the current files-only manifest and execution_enabled: false. PR #5 stays draft.
+
+## Outer plugin transaction and process-failure semantics
+
+The fake-host model now snapshots/restores project state separately from external saved-map files. Exact PR #5 head `78fa64191f7a9df30519e34ee2f3da769d6f02f6` passed [run 50560799066](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50560799066): 24 lifecycle tests and 89 unified tests per platform, with one private-fixture test skipped.
+
+A handled later-map error is compensated and returned as a successful plugin-command summary, preserving earlier successful maps; they are committed together in one undo step. A simulated process termination after a later map import restores the whole original project snapshot, while the temporary map file remains. This matches the published v0.11.0 outer plugin guard contract. It does not test a live process or desktop behavior.
+
+The recommended architecture is one integrated mutating plugin command with per-map logical compensation and package-level undo. If independent per-map durability across process timeout/termination is required, separate plugin invocations or a session-plugin design must be explicitly approved before changing the interaction model.

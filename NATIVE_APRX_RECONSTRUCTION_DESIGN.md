@@ -208,3 +208,29 @@ A separate review-ready proposal is maintained in `NATIVE_APRX_PERMISSION_AND_DE
 ## Permission-plan documentation CI
 
 The review-ready `NATIVE_APRX_PERMISSION_AND_DESKTOP_TEST_PLAN.md` and its README/design links passed exact-head Windows/Linux/macOS CI at PR #5 head `b4449c10278e6f2501ec2ab12659889c68fc93e9`, [run 50560050931](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50560050931). All three artifacts passed archive/manifest/path/binary/cross-platform content inspection. The manifest remains `files`-only; the plan is not approval to request `edit` or run desktop mutations.
+
+
+## Published RustGIS v0.11.0 plugin transaction boundary — critical design constraint
+
+The v0.11.0 source audit confirms the actual process-plugin transaction semantics:
+
+- `PluginCommand::mutates()` is true when the plugin manifest declares `edit` permission (`crates/plugins/src/lib.rs`).
+- `Session::run_plugin` runs the entire plugin command inside one `guarded(label, mutates, ...)` transaction (`crates/engine/src/cmd/plugins.rs`). With `edit`, RustGIS snapshots the project once for that command.
+- The bridge executes nested built-in commands as shared steps inside the outer plugin transaction (`Bridge::command`, `Session::shared_step`, `Txn::Shared`). They do not receive separate undo entries.
+- RustGIS restores the outer project snapshot if the plugin command returns an error or panics (`Session::guarded_inner`, `crates/engine/src/lib.rs`).
+- The default process-plugin command timeout is 120 seconds; the process is stopped on timeout/error, with a short exit grace only after a successful answer (`crates/plugins/src/process.rs`). A fatal process timeout therefore fails the outer command and rolls back all project changes from that invocation.
+- A process plugin with `session: true` can make host requests between commands; each mutating between-command request is its own undo step (`Between::call` in `crates/engine/src/cmd/plugins.rs`). The current importer manifest does not set `session`, so it uses the ordinary one-shot command path.
+
+Consequences:
+1. The scheduler's per-map transaction is a **logical staging/compensation boundary**, not an independently durable RustGIS undo transaction.
+2. Earlier successful maps can be retained when a later map fails only if the importer handles that map-level error, cleans or reports its exact staging state, and returns a successful plugin-command result. All successful maps from that invocation are committed together as one undo step.
+3. An unhandled error, panic, cancellation, or process timeout rolls back every map change made by the outer plugin command. The current fake runner now models this distinction: a handled later-map failure preserves an earlier success; fatal process termination restores the original project snapshot.
+4. File writes such as the temporary `map.save` output are outside the in-memory project snapshot. A killed process may leave its temporary file behind. Use a unique per-run directory/name and implement safe stale-temp recovery on a later invocation; never assume `finally` ran after process termination.
+
+The expanded fake-host suite passed 24 lifecycle tests within the 89-test unified suite on all three platforms in exact PR #5 head `78fa64191f7a9df30519e34ee2f3da769d6f02f6`, [run 50560799066](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50560799066). It is still a simulation; no live RustGIS process or desktop project mutation was tested.
+
+### Architecture decision still required
+
+The recommended default is one integrated mutating plugin command: per-map errors are handled and reported; successful maps are retained and committed together as one package-level undo step; fatal process failure rolls the whole invocation back. This preserves the current integrated workflow without claiming independent per-map durability.
+
+If the requirement is instead that each map remain independently committed and undoable even when the overall process times out or terminates, the design must change to separate plugin command invocations or a session-plugin workflow. That changes the user interaction/undo model and must not be selected without explicit approval. Keep runtime mutation disabled until this decision, the permission approval, and disposable-project desktop gate are resolved.

@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-20  
 **Target RustGIS:** 0.11.0  
-**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. Exact-head Windows/Linux/macOS CI and artifact integrity passed at `142d417`; the test-only fake-host transaction runner passed 22 tests on each platform and the unified suite passed 87 tests with one private-fixture skip. No runtime host mutation or native project reconstruction is enabled; not approved for installation.
+**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. Exact-head Windows/Linux/macOS CI and artifact integrity passed at `78fa641`; the test-only fake-host transaction runner passed 24 tests on each platform and the unified suite passed 89 tests with one private-fixture skip. No runtime host mutation or native project reconstruction is enabled; not approved for installation.
 
 ## Unified plugin foundation now present
 
@@ -602,3 +602,21 @@ Exact-head artifacts:
 All outer/inner ZIP integrity checks passed; each package has 20 unique safe entries; the manifest remains ArcGIS Import 0.1.0, process ABI 1, minimum RustGIS 0.11.0, permissions `files` only. Platform binaries are PE32+ x86-64, Mach-O arm64, and ELF64 x86-64. Normalized non-binary package contents match across platforms.
 
 The new permission/desktop plan is a proposal only. The manifest has not changed, no `edit` permission has been added, no real host mutation is enabled, and no desktop test has been run. Private PPKX fixture checkout remains skipped, not passed. PR #5 remains open and draft.
+
+
+## Published plugin-command transaction semantics and fatal-process rollback — 2026-12-20
+
+Exact PR #5 head `78fa64191f7a9df30519e34ee2f3da769d6f02f6` passed Windows, Linux, and macOS in [CI run 50560799066](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50560799066).
+
+- Unified plugin suite: **89 tests passed, 1 private-fixture test skipped per platform**.
+- The transaction runner now tests both sides of the actual RustGIS outer transaction contract:
+  - A handled map-level failure is compensated and returned in a successful command result; earlier successful map imports remain in the project.
+  - A simulated process termination after a later map import causes the outer plugin-command transaction to roll back the entire project to its pre-command snapshot. A temporary saved-map file remains because it is an external file write and the terminated process cannot run cleanup.
+- The fake host now models project-only snapshot/restore separately from external saved-map files. This is a simulation of the published host contract, not a live RustGIS process test.
+- Exact-head artifacts:
+  - Windows `17339222226`: outer SHA-256 `d6bb377dd5fe70f05037135d3753b5629d900f6541730e1d38502dedb836cf68`; inner `.rgplugin` SHA-256 `66ecbc4fc2585b33b16c6980b220c6a974348a30ce57187425c484746577be7a`.
+  - macOS `17339022086`: outer SHA-256 `84c902735ec0420e84f88fd697cc2f8330915a0e5b609e41e01ff692dfc0b720`; inner `.rgplugin` SHA-256 `4dc074ba368c7af0f55d136506de2c7e9904905c5dd7302320fd97a308e51166`.
+  - Linux `17339321564`: outer SHA-256 `5b3a9d6908805f9bdf2d898c946792194083b588f5a106ac5eacd02c6c680cdf`; inner `.rgplugin` SHA-256 `6ce444e2effd60ab525accb8035b151b1de9548971c5abfb3d631ed9d952d97b`.
+- All outer/inner ZIPs passed integrity checks; each package has 20 unique safe entries; manifest remains ArcGIS Import 0.1.0, process ABI 1, minimum RustGIS 0.11.0, `files` permission only. Binaries are PE32+ x86-64, Mach-O arm64, and ELF64 x86-64. Normalized non-binary package content matches across platforms.
+
+This still does not establish real desktop behavior, real process termination, native map reconstruction, or visual fidelity. Private fixture checkout remains skipped, not passed. PR #5 remains draft.
