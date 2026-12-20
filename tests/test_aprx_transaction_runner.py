@@ -502,8 +502,8 @@ class AprxTransactionRunnerTests(unittest.TestCase):
             "source": {"status": "matched", "workspace": "data.gdb"},
         }]}]}
         files = [
-            {"path": "data.gdb/a00000001.gdbtable", "size_bytes": 100},
-            {"path": "data.gdb/a00000001.gdbtablx", "size_bytes": 50},
+            {"path": "data.gdb/a00000001.gdbtable", "size_bytes": 100, "type": "File geodatabase component"},
+            {"path": "data.gdb/a00000001.gdbtablx", "size_bytes": 50, "type": "File geodatabase component"},
         ]
         result = FakeHostTransactionRunner(host).run(
             one_map_schedule(),
