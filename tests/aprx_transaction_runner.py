@@ -64,7 +64,15 @@ class FakeHostTransactionRunner:
             return "already_absent"
         if len(current) <= 1:
             return "refused_last_map"
-        self.host.call("map.remove", {"name": name})
+        try:
+            self.host.call("map.remove", {"name": name})
+        except Exception:
+            # A host may report an error after applying the mutation. Verify the
+            # exact owned name before deciding whether cleanup actually failed.
+            after_error = _map_inventory(self.host)["maps"]
+            if name not in after_error:
+                return "removed_after_error"
+            raise
         after = _map_inventory(self.host)["maps"]
         return "removed" if name not in after else "still_present"
 
@@ -108,6 +116,8 @@ class FakeHostTransactionRunner:
             failure: str | None = None
             cleanup = "not_required"
             imported_unverified = False
+            import_started = False
+            before_import: list[str] | None = None
 
             try:
                 for operation in owned_ops:
@@ -185,11 +195,12 @@ class FakeHostTransactionRunner:
 
                 self.host.call("map.save", {"path": saved_path, "map": staging_name})
                 cleanup = self._cleanup_staging(staging_name, before_names)
-                if cleanup != "removed":
+                if cleanup not in {"removed", "removed_after_error"}:
                     raise TransactionFailure(f"Staging map cleanup did not complete: {cleanup}")
                 state = "staged_saved"
 
                 before_import = _map_inventory(self.host)["maps"]
+                import_started = True
                 imported = self.host.call("map.import", {"path": saved_path})
                 names = imported.get("maps") if isinstance(imported, dict) else None
                 after_import = _map_inventory(self.host)["maps"]
@@ -217,10 +228,24 @@ class FakeHostTransactionRunner:
                 if imported_name is not None:
                     imported_unverified = True
                     state = "imported_unverified"
+                elif import_started and before_import is not None:
+                    now = _map_inventory(self.host)["maps"]
+                    diff = [name for name in now if name not in before_import]
+                    if diff:
+                        imported_unverified = True
+                        state = "imported_unverified"
+                    elif staging_name is not None:
+                        try:
+                            cleanup = self._cleanup_staging(staging_name, before_names)
+                            state = "rolled_back" if cleanup in {"removed", "already_absent", "removed_after_error"} else "rollback_failed"
+                        except Exception as cleanup_exc:
+                            cleanup = "failed"
+                            state = "rollback_failed"
+                            failure = f"{failure}; cleanup failed: {cleanup_exc}"
                 elif staging_name is not None:
                     try:
                         cleanup = self._cleanup_staging(staging_name, before_names)
-                        state = "rolled_back" if cleanup in {"removed", "already_absent"} else "rollback_failed"
+                        state = "rolled_back" if cleanup in {"removed", "already_absent", "removed_after_error"} else "rollback_failed"
                     except Exception as cleanup_exc:
                         cleanup = "failed"
                         state = "rollback_failed"
