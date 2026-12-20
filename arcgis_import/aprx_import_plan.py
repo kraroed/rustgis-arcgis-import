@@ -283,12 +283,14 @@ def build_import_plan(
                 "resource_type": "standalone_table", "map_key": map_key,
                 "node_key": item.get("node_key"),
                 "classification": (
-                    "deferred" if action == "defer_table_import"
+                    "unreachable_map" if action == "skip_unreachable_map"
+                    else "deferred" if action == "defer_table_import"
                     else "unresolved_reference" if action == "skip_unresolved_reference"
                     else source.get("status", "unsupported")
                 ),
                 "reason": (
-                    item.get("deferred_reason", "native_table_add_semantics_not_verified")
+                    "map_not_reachable_from_project_root" if action == "skip_unreachable_map"
+                    else item.get("deferred_reason", "native_table_add_semantics_not_verified")
                     if action == "defer_table_import"
                     else item.get("reference_status") if action == "skip_unresolved_reference"
                     else source.get("reason", action)
