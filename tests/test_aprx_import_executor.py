@@ -54,7 +54,7 @@ class AprxExecutionScheduleTests(unittest.TestCase):
                     "map_name": "Second",
                     "layers": [],
                     "tables": [
-                        {"node_key": "tables/inspections-2.json::$/table", "name": "Inspections", "action": "add_table", "workspace": "data.gdb", "source": self.matched("Inspections", "esriDTTable")},
+                        {"node_key": "tables/inspections-2.json::$/table", "name": "Inspections", "action": "defer_table_import", "deferred_reason": "native_table_add_semantics_not_verified", "workspace": "data.gdb", "source": self.matched("Inspections", "esriDTTable")},
                     ],
                 },
             ],
