@@ -220,7 +220,7 @@ def workspace_upper_bounds_by_node(plan: dict[str, Any], package_files: list[dic
         raw_path = entry.get("path")
         if not isinstance(raw_path, str) or not raw_path:
             raise ExecutionBudgetError("A package inventory entry has no relative path.")
-        path = raw_path.replace("\\\\", "/")
+        path = raw_path.replace("\\", "/")
         parts = path.split("/")
         if path.startswith("/") or any(part in ("", ".", "..") for part in parts) or ":" in parts[0]:
             raise ExecutionBudgetError("The package inventory contains an unsafe relative path.")
@@ -248,7 +248,7 @@ def workspace_upper_bounds_by_node(plan: dict[str, Any], package_files: list[dic
             raw_workspaces = [value for value in (layer.get("workspace"), source.get("workspace")) if value is not None]
             if not raw_workspaces or any(not isinstance(value, str) or not value for value in raw_workspaces):
                 raise ExecutionBudgetError("A selected layer has no matched workspace path.")
-            workspaces = [value.replace("\\\\", "/") for value in raw_workspaces]
+            workspaces = [value.replace("\\", "/") for value in raw_workspaces]
             if len({value.casefold() for value in workspaces}) != 1:
                 raise ExecutionBudgetError("The selected layer and matched source disagree about the workspace path.")
             workspace = workspaces[0]
