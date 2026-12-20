@@ -1,7 +1,7 @@
 import unittest
 
 from aprx_transaction_runner import FakeHostTransactionRunner, recover_stale_temp_runs
-from fake_rustgis_host import FakeRustGisHost, HostCommandError, ProcessTermination
+from fake_rustgis_host import FakeMap, FakeRustGisHost, HostCommandError, ProcessTermination
 
 
 def one_map_schedule(name="Imported Map", key="map-a"):
