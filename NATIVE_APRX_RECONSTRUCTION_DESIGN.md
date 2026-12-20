@@ -406,3 +406,19 @@ RustGIS documents process plugins as unsandboxed programs running on the user's 
 RustGIS v0.11.0 `map.save` is a `.view()` operation with the Files effect. `map.import` is a mutating command and policy adds the Edits effect; `table.remove` is also mutating. The current manifest intentionally remains `files`-only, so the production plugin cannot invoke `map.import` or `table.remove`. Do not enable `edit` until the user explicitly approves the broader process-plugin trust boundary and a disposable RustGIS Desktop acceptance test is available.
 
 This section records source-level constraints and fake-host evidence only. It does not prove real filesystem cleanup or live host behavior.
+
+
+## Group parent and direct-layer membership verification — 2026-12-20
+
+RustGIS v0.11.0 `group.add` creates a group with direct child layer IDs and an optional parent group ID. `group.setParent` changes the parent and may also place the group before another layer/group in the mixed Layers-pane outline. `info.project` reports each group with its ID, name, direct child layer IDs, and parent group ID.
+
+The fake-host transaction runner now derives expected group parent IDs and direct layer membership from the schedule, verifies them before saving the staging map, and verifies them again after importing and activating the saved map. It rejects boolean/non-numeric group parent and child IDs. Regressions cover stage and import parent mismatch, direct-layer membership mismatch, and boolean parent IDs.
+
+The published `info.project` response does not expose the complete mixed layer/group outline or sibling placement. The current runner therefore does not verify the `before` placement/drawing-order behavior. Group names and any additional outline-query capability remain a separate audit step; do not claim full group-order fidelity.
+
+Source references:
+- [RustGIS v0.11.0 group.add and group.setParent declarations/handlers](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/cmd/group.rs#L10-L35)
+- [RustGIS v0.11.0 group parent and membership implementation](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/cmd/group.rs#L112-L225)
+- [RustGIS v0.11.0 info.project layer/group inventory fields](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/cmd/project.rs#L1435-L1532)
+
+This is source-level and fake-host verification only. No live RustGIS Desktop transaction or drawing-order acceptance is established.
