@@ -1,0 +1,280 @@
+"""Test-only per-map transaction lifecycle runner for the fake RustGIS host.
+
+This module is deliberately isolated under tests/. It never imports the plugin host
+adapter and cannot send commands to a real RustGIS process.
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+from pathlib import PurePosixPath
+from typing import Any
+
+
+class TransactionFailure(RuntimeError):
+    pass
+
+
+def _map_inventory(host: Any) -> dict[str, Any]:
+    info = host.call("info.project")
+    names = info.get("maps")
+    active = info.get("activeMap")
+    if not isinstance(names, list) or not all(isinstance(x, str) for x in names):
+        raise TransactionFailure("Host returned a malformed map inventory.")
+    if not isinstance(active, str) or active not in names:
+        raise TransactionFailure("Host returned an invalid active-map identity.")
+    return {"maps": list(names), "active": active}
+
+
+def _snapshot_all_maps(host: Any) -> dict[str, Any]:
+    """Collect per-map layers/groups because info.project scopes them to active map."""
+    before = _map_inventory(host)
+    inventories: dict[str, Any] = {}
+    try:
+        for name in before["maps"]:
+            host.call("map.activate", {"name": name})
+            info = host.call("info.project")
+            if info.get("activeMap") != name:
+                raise TransactionFailure("Host did not activate the requested map.")
+            inventories[name] = {
+                "layers": deepcopy(info.get("layers", [])),
+                "groups": deepcopy(info.get("groups", [])),
+            }
+    finally:
+        host.call("map.activate", {"name": before["active"]})
+    return {"maps": before["maps"], "active": before["active"], "inventories": inventories}
+
+
+def _casefold_set(values: list[str]) -> set[str]:
+    return {value.casefold() for value in values}
+
+
+class FakeHostTransactionRunner:
+    """Execute a validated schedule only against the injected test fake host."""
+
+    def __init__(self, host: Any, temp_root: str = "/fake-temp"):
+        self.host = host
+        self.temp_root = temp_root.rstrip("/") or "/fake-temp"
+
+    def _cleanup_staging(self, name: str, original_names: list[str]) -> str:
+        current = _map_inventory(self.host)["maps"]
+        if name.casefold() in _casefold_set(original_names):
+            return "refused_not_transaction_owned"
+        exact = [item for item in current if item == name]
+        if not exact:
+            return "already_absent"
+        if len(current) <= 1:
+            return "refused_last_map"
+        self.host.call("map.remove", {"name": name})
+        after = _map_inventory(self.host)["maps"]
+        return "removed" if name not in after else "still_present"
+
+    def _restore_active(self, original_active: str) -> str:
+        names = _map_inventory(self.host)["maps"]
+        if original_active not in names:
+            return "original_active_map_missing"
+        self.host.call("map.activate", {"name": original_active})
+        return "restored" if _map_inventory(self.host)["active"] == original_active else "not_restored"
+
+    def run(self, schedule: dict[str, Any]) -> dict[str, Any]:
+        if not isinstance(schedule, dict) or schedule.get("execution_enabled") is not False:
+            raise ValueError("The runner accepts only an explicitly disabled, test schedule.")
+        transactions = schedule.get("transactions")
+        operations = schedule.get("operations")
+        if not isinstance(transactions, list) or not isinstance(operations, list):
+            raise ValueError("The schedule transaction/operation inventory is malformed.")
+
+        original = _snapshot_all_maps(self.host)
+        results: list[dict[str, Any]] = []
+        committed_names: list[str] = []
+
+        for index, transaction in enumerate(transactions):
+            start, end = transaction.get("operation_start"), transaction.get("operation_end")
+            if not isinstance(start, int) or not isinstance(end, int) or not (0 <= start < end <= len(operations)):
+                raise ValueError("A transaction has an invalid operation range.")
+            owned_ops = operations[start:end]
+            map_key = transaction.get("map_key")
+            if not owned_ops or any(op.get("map_key") != map_key for op in owned_ops):
+                raise ValueError("A transaction contains operations owned by another map.")
+            if owned_ops[0].get("command") != "map.new":
+                raise ValueError("A map transaction must begin with map.new.")
+
+            before_names = _map_inventory(self.host)["maps"]
+            staging_name: str | None = None
+            saved_path = f"{self.temp_root}/transaction-{index}.rgismap"
+            layer_ids: dict[str, int] = {}
+            group_ids: dict[str, int] = {}
+            state = "staging"
+            imported_name: str | None = None
+            failure: str | None = None
+            cleanup = "not_required"
+            imported_unverified = False
+
+            try:
+                for operation in owned_ops:
+                    command = operation["command"]
+                    if command == "map.new":
+                        response = self.host.call("map.new", {"name": operation["name"]})
+                        if not isinstance(response, dict) or not isinstance(response.get("name"), str):
+                            raise TransactionFailure("map.new returned no exact created map name.")
+                        candidate = response["name"]
+                        if candidate.casefold() in _casefold_set(before_names):
+                            raise TransactionFailure("map.new returned a pre-existing map name.")
+                        after_names = _map_inventory(self.host)["maps"]
+                        if after_names.count(candidate) != 1 or candidate not in after_names:
+                            raise TransactionFailure("The created staging map is not uniquely present.")
+                        staging_name = candidate
+
+                    elif command == "layer.addData":
+                        if staging_name is None:
+                            raise TransactionFailure("A layer operation has no owned staging map.")
+                        response = self.host.call("layer.addData", {
+                            "path": operation["path"], "layer": operation["layer"],
+                            "name": operation.get("name") or operation["layer"],
+                        })
+                        ids = response.get("layers") if isinstance(response, dict) else None
+                        primary = response.get("layer") if isinstance(response, dict) else None
+                        if not isinstance(ids, list) or len(ids) != 1 or not isinstance(ids[0], int) or primary != ids[0]:
+                            raise TransactionFailure("A selected FileGDB dataset did not produce exactly one owned layer ID.")
+                        layer_ids[operation["node_key"]] = ids[0]
+
+                    elif command == "group.add":
+                        if staging_name is None:
+                            raise TransactionFailure("A group operation has no owned staging map.")
+                        direct = operation.get("layer_node_keys", [])
+                        if any(key not in layer_ids for key in direct):
+                            raise TransactionFailure("A group references a layer ID that was not created.")
+                        parent_key = operation.get("parent_key")
+                        if parent_key is not None and parent_key not in group_ids:
+                            raise TransactionFailure("A nested group parent has not been created.")
+                        response = self.host.call("group.add", {
+                            "name": operation.get("name") or "Group",
+                            "parent": group_ids.get(parent_key),
+                            "layers": [layer_ids[key] for key in direct],
+                        })
+                        group_id = response.get("group") if isinstance(response, dict) else None
+                        if not isinstance(group_id, int):
+                            raise TransactionFailure("group.add returned no owned group ID.")
+                        group_ids[operation["node_key"]] = group_id
+
+                    elif command == "group.setParent":
+                        group_key = operation.get("group_node_key")
+                        parent_key = operation.get("parent_node_key")
+                        before_key = operation.get("before_node_key")
+                        if group_key not in group_ids:
+                            raise TransactionFailure("group.setParent references an unknown group.")
+                        if parent_key is not None and parent_key not in group_ids:
+                            raise TransactionFailure("group.setParent references an unknown parent.")
+                        anchor = group_ids.get(before_key, layer_ids.get(before_key)) if before_key else None
+                        self.host.call("group.setParent", {
+                            "group": group_ids[group_key],
+                            "parent": group_ids.get(parent_key),
+                            "before": anchor,
+                        })
+                    else:
+                        raise TransactionFailure(f"Unsupported fake-host operation: {command}")
+
+                if staging_name is None:
+                    raise TransactionFailure("The transaction did not create a staging map.")
+                staged_info = self.host.call("info.project")
+                if staged_info.get("activeMap") != staging_name:
+                    raise TransactionFailure("Staging map is not active before save.")
+                expected_layers = len(layer_ids)
+                expected_groups = len(group_ids)
+                if len(staged_info.get("layers", [])) != expected_layers or len(staged_info.get("groups", [])) != expected_groups:
+                    raise TransactionFailure("Staging inventory does not match transaction-owned IDs.")
+
+                self.host.call("map.save", {"path": saved_path, "map": staging_name})
+                cleanup = self._cleanup_staging(staging_name, before_names)
+                if cleanup != "removed":
+                    raise TransactionFailure(f"Staging map cleanup did not complete: {cleanup}")
+                state = "staged_saved"
+
+                before_import = _map_inventory(self.host)["maps"]
+                imported = self.host.call("map.import", {"path": saved_path})
+                names = imported.get("maps") if isinstance(imported, dict) else None
+                after_import = _map_inventory(self.host)["maps"]
+                new_names = [name for name in after_import if name not in before_import]
+                if not isinstance(names, list) or len(names) != 1 or not isinstance(names[0], str):
+                    imported_unverified = bool(new_names)
+                    raise TransactionFailure("map.import returned no single exact imported map name.")
+                imported_name = names[0]
+                if new_names != [imported_name]:
+                    imported_unverified = bool(new_names)
+                    raise TransactionFailure("Imported map identity does not match the inventory diff.")
+                self.host.call("map.activate", {"name": imported_name})
+                verified = self.host.call("info.project")
+                if verified.get("activeMap") != imported_name:
+                    imported_unverified = True
+                    raise TransactionFailure("Imported map could not be activated for verification.")
+                if len(verified.get("layers", [])) != expected_layers or len(verified.get("groups", [])) != expected_groups:
+                    imported_unverified = True
+                    raise TransactionFailure("Imported map layer/group inventory failed verification.")
+                state = "committed"
+                committed_names.append(imported_name)
+
+            except Exception as exc:
+                failure = str(exc)
+                if imported_name is not None:
+                    imported_unverified = True
+                    state = "imported_unverified"
+                elif staging_name is not None:
+                    try:
+                        cleanup = self._cleanup_staging(staging_name, before_names)
+                        state = "rolled_back" if cleanup in {"removed", "already_absent"} else "rollback_failed"
+                    except Exception as cleanup_exc:
+                        cleanup = "failed"
+                        state = "rollback_failed"
+                        failure = f"{failure}; cleanup failed: {cleanup_exc}"
+                else:
+                    # A command may have mutated before its response was lost. A map
+                    # inventory diff is diagnostic only; without the returned exact
+                    # identity it is not safe to guess a cleanup target.
+                    now = _map_inventory(self.host)["maps"]
+                    diff = [name for name in now if name not in before_names]
+                    if diff:
+                        state = "recovery_required"
+
+            finally:
+                self.host.saved_maps.pop(saved_path, None)
+
+            results.append({
+                "transaction_key": transaction.get("transaction_key"),
+                "map_key": map_key,
+                "state": state,
+                "staging_map": staging_name,
+                "imported_map": imported_name,
+                "imported_unverified": imported_unverified,
+                "cleanup": cleanup,
+                "failure": failure,
+            })
+
+            # A failed map does not prevent later maps from being reported as
+            # unstarted; the current runner stops to preserve deterministic scope.
+            if state != "committed":
+                break
+
+        try:
+            active_restore = self._restore_active(original["active"])
+        except Exception as exc:
+            active_restore = f"failed: {exc}"
+
+        for transaction in transactions[len(results):]:
+            results.append({
+                "transaction_key": transaction.get("transaction_key"),
+                "map_key": transaction.get("map_key"),
+                "state": "not_started",
+                "staging_map": None,
+                "imported_map": None,
+                "imported_unverified": False,
+                "cleanup": "not_required",
+                "failure": None,
+            })
+
+        return {
+            "original_maps_preserved": all(name in _map_inventory(self.host)["maps"] for name in original["maps"]),
+            "original_active_map": original["active"],
+            "active_map_restoration": active_restore,
+            "committed_maps": committed_names,
+            "transactions": results,
+            "temp_saved_maps_remaining": sorted(self.host.saved_maps),
+        }
