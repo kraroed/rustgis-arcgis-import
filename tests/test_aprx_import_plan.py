@@ -253,6 +253,150 @@ class AprxImportPlanTests(unittest.TestCase):
             {item["node_key"] for item in groups},
         )
 
+    def test_plan_rejects_empty_and_malformed_order_paths(self):
+        for path in ([], [True], [0, "1"]):
+            with self.subTest(path=path):
+                graph = self.graph()
+                graph["map_layer_references"][0]["layer_order_path"] = path
+                with self.assertRaisesRegex(ValueError, "missing or malformed sibling order path"):
+                    build_import_plan(graph, {"data.gdb": ["Roads", "Inspections"]})
+
+    def test_plan_rejects_duplicate_sibling_order_paths(self):
+        graph = self.graph()
+        graph["map_layer_references"][1]["layer_order_path"] = [0]
+        with self.assertRaisesRegex(ValueError, "order paths must be unique"):
+            build_import_plan(graph, {"data.gdb": ["Roads", "Inspections"]})
+
+    def test_plan_rejects_parent_inconsistent_order_paths(self):
+        graph = self.graph()
+        graph["map_layer_references"] = [
+            {
+                "map_part": "maps/main.json", "map_object_path": "$",
+                "map_name": "Main Map", "map_reachable": True,
+                "layer_name": "Group", "layer_type": "CIMGroupLayer",
+                "layer_part": "layers/group.json", "layer_object_path": "$/group",
+                "layer_order_path": [0], "layer_depth": 0,
+                "reference_status": "resolved", "data_source_indexes": [],
+            },
+            {
+                "map_part": "maps/main.json", "map_object_path": "$",
+                "map_name": "Main Map", "map_reachable": True,
+                "layer_name": "Roads", "layer_type": "CIMFeatureLayer",
+                "layer_part": "layers/roads.json", "layer_object_path": "$/layer",
+                "layer_order_path": [1, 0], "layer_depth": 1,
+                "parent_layer_part": "layers/group.json",
+                "parent_layer_object_path": "$/group",
+                "reference_status": "resolved", "data_source_indexes": [0],
+            },
+        ]
+        with self.assertRaisesRegex(ValueError, "does not match its parent group"):
+            build_import_plan(graph, {"data.gdb": ["Roads", "Inspections"]})
+
+    def test_plan_enforces_eight_group_levels_and_accepts_the_boundary(self):
+        def group_graph(levels):
+            graph = self.graph()
+            refs = []
+            parent_part = None
+            parent_object = None
+            path = []
+            for depth in range(levels):
+                part = f"layers/group-{depth}.json"
+                path = [*path, 0]
+                refs.append({
+                    "map_part": "maps/main.json", "map_object_path": "$",
+                    "map_name": "Main Map", "map_reachable": True,
+                    "layer_name": f"Group {depth}", "layer_type": "CIMGroupLayer",
+                    "layer_part": part, "layer_object_path": "$/group",
+                    "layer_order_path": path, "layer_depth": depth,
+                    "parent_layer_part": parent_part,
+                    "parent_layer_object_path": parent_object,
+                    "reference_status": "resolved", "data_source_indexes": [],
+                })
+                parent_part, parent_object = part, "$/group"
+            graph["map_layer_references"] = refs
+            graph["map_table_references"] = []
+            return graph
+
+        boundary = build_import_plan(group_graph(8))
+        self.assertEqual(boundary["counts"]["groups_create_group"], 8)
+        with self.assertRaisesRegex(ValueError, "maximum group depth of 8"):
+            build_import_plan(group_graph(9))
+
+    def test_multiple_empty_groups_at_root_and_nested_levels_are_preserved(self):
+        graph = self.graph()
+        specs = [
+            ("root-empty-a", "Root Empty A", [0], None),
+            ("root-empty-b", "Root Empty B", [1], None),
+            ("container", "Container", [2], None),
+            ("nested-empty-a", "Nested Empty A", [2, 0], "container"),
+            ("nested-empty-b", "Nested Empty B", [2, 1], "container"),
+        ]
+        by_key = {}
+        refs = []
+        for key, name, path, parent in specs:
+            parent_ref = by_key.get(parent)
+            part = f"layers/{key}.json"
+            refs.append({
+                "map_part": "maps/main.json", "map_object_path": "$",
+                "map_name": "Main Map", "map_reachable": True,
+                "layer_name": name, "layer_type": "CIMGroupLayer",
+                "layer_part": part, "layer_object_path": "$/group",
+                "layer_order_path": path, "layer_depth": len(path) - 1,
+                "parent_layer_part": parent_ref[0] if parent_ref else None,
+                "parent_layer_object_path": parent_ref[1] if parent_ref else None,
+                "reference_status": "resolved", "data_source_indexes": [],
+            })
+            by_key[key] = (part, "$/group")
+        graph["map_layer_references"] = refs
+        graph["map_table_references"] = []
+        plan = build_import_plan(graph)
+        self.assertEqual(plan["counts"]["groups_create_group"], 5)
+        self.assertEqual(
+            {item["name"] for item in plan["maps"][0]["layers"]},
+            {name for _, name, _, _ in specs},
+        )
+
+    def test_multiple_layers_inside_nested_groups_are_preserved(self):
+        graph = self.graph()
+        root_part = "layers/root-group.json"
+        child_part = "layers/child-group.json"
+        refs = [
+            {
+                "map_part": "maps/main.json", "map_object_path": "$",
+                "map_name": "Main Map", "map_reachable": True,
+                "layer_name": "Root", "layer_type": "CIMGroupLayer",
+                "layer_part": root_part, "layer_object_path": "$/group",
+                "layer_order_path": [0], "layer_depth": 0,
+                "reference_status": "resolved", "data_source_indexes": [],
+            },
+            {
+                "map_part": "maps/main.json", "map_object_path": "$",
+                "map_name": "Main Map", "map_reachable": True,
+                "layer_name": "Nested", "layer_type": "CIMGroupLayer",
+                "layer_part": child_part, "layer_object_path": "$/group",
+                "layer_order_path": [0, 1], "layer_depth": 1,
+                "parent_layer_part": root_part, "parent_layer_object_path": "$/group",
+                "reference_status": "resolved", "data_source_indexes": [],
+            },
+        ]
+        for index, name in enumerate(("Roads", "Parcels")):
+            refs.append({
+                "map_part": "maps/main.json", "map_object_path": "$",
+                "map_name": "Main Map", "map_reachable": True,
+                "layer_name": name, "layer_type": "CIMFeatureLayer",
+                "layer_part": f"layers/{name.lower()}.json", "layer_object_path": "$/layer",
+                "layer_order_path": [0, 1, index], "layer_depth": 2,
+                "parent_layer_part": child_part, "parent_layer_object_path": "$/group",
+                "reference_status": "resolved", "data_source_indexes": [0],
+            })
+        graph["map_layer_references"] = refs
+        graph["map_table_references"] = []
+        plan = build_import_plan(graph, {"data.gdb": ["Roads", "Inspections"]})
+        nested = next(item for item in plan["maps"][0]["layers"] if item["name"] == "Nested")
+        children = [item for item in plan["maps"][0]["layers"] if item["parent_key"] == nested["node_key"]]
+        self.assertEqual([item["name"] for item in children], ["Roads", "Parcels"])
+        self.assertEqual([item["order_path"] for item in children], [[0, 1, 0], [0, 1, 1]])
+
     def test_external_workspace_is_not_matched_by_dataset_name(self):
         graph = self.graph()
         graph["data_sources"][0]["workspace_status"] = "external"

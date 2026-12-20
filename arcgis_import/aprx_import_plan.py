@@ -25,6 +25,84 @@ def _object_key(part: Any, object_path: Any) -> str | None:
     return f"{part}::{object_path}"
 
 
+def _validate_layer_structure(layers: list[dict[str, Any]]) -> None:
+    """Reject ambiguous or RustGIS-incompatible layer/group trees during planning."""
+    groups: dict[str, dict[str, Any]] = {}
+    seen_nodes: set[str] = set()
+
+    for item in layers:
+        if not isinstance(item, dict):
+            raise ValueError("APRX map layer/group inventory contains a malformed entry.")
+        path = item.get("order_path")
+        if not isinstance(path, list) or not path or any(
+            isinstance(index, bool) or not isinstance(index, int) or index < 0
+            for index in path
+        ):
+            raise ValueError("APRX layer/group has a missing or malformed sibling order path.")
+
+        node_key = item.get("node_key")
+        if node_key is not None:
+            if not isinstance(node_key, str) or not node_key:
+                raise ValueError("APRX layer/group has a malformed stable identity.")
+            if node_key in seen_nodes:
+                raise ValueError("APRX map contains duplicate layer/group identities.")
+            seen_nodes.add(node_key)
+
+        if item.get("cim_type") == "CIMGroupLayer":
+            if len(path) > 8:
+                raise ValueError("RustGIS supports a maximum group depth of 8 levels.")
+            if node_key is not None:
+                groups[node_key] = item
+
+    sibling_paths: dict[str | None, set[tuple[int, ...]]] = {}
+    for item in layers:
+        path = tuple(item["order_path"])
+        parent_key = item.get("parent_key")
+        if parent_key is None:
+            if len(path) != 1:
+                raise ValueError("A root layer/group must have a one-component order path.")
+        else:
+            if not isinstance(parent_key, str) or not parent_key:
+                raise ValueError("A layer/group has a malformed parent identity.")
+            parent = groups.get(parent_key)
+            if parent is None:
+                raise ValueError("A layer/group refers to a missing or non-group parent.")
+            if path[:-1] != tuple(parent["order_path"]):
+                raise ValueError("A layer/group order path does not match its parent group.")
+
+        paths = sibling_paths.setdefault(parent_key, set())
+        if path in paths:
+            raise ValueError("Sibling layer/group order paths must be unique.")
+        paths.add(path)
+
+    # Validate the full structural tree, including groups whose own data or
+    # references are deferred. RustGIS counts the top-level group as level 1.
+    for start_key, start_group in groups.items():
+        current_key: str | None = start_key
+        visited: set[str] = set()
+        depth = 0
+        while current_key is not None:
+            if current_key in visited:
+                raise ValueError("APRX map contains a cyclic group-parent relationship.")
+            visited.add(current_key)
+            current = groups.get(current_key)
+            if current is None:
+                raise ValueError("A nested group refers to a missing or non-group parent.")
+            depth += 1
+            if depth > 8:
+                raise ValueError("RustGIS supports a maximum group depth of 8 levels.")
+            parent_key = current.get("parent_key")
+            current_key = parent_key if isinstance(parent_key, str) else None
+
+        declared_depth = start_group.get("depth")
+        if declared_depth is not None and (
+            isinstance(declared_depth, bool)
+            or not isinstance(declared_depth, int)
+            or declared_depth != depth - 1
+        ):
+            raise ValueError("A group's declared depth does not match its parent chain.")
+
+
 def _catalog_names(value: Any) -> tuple[list[str], bool]:
     """Return exact catalog names and whether the catalog was complete.
 
@@ -172,13 +250,26 @@ def build_import_plan(
         })
         cim_type = str(ref.get("layer_type") or "")
         is_group = cim_type == "CIMGroupLayer"
+        order_path = ref.get("layer_order_path")
+        if not isinstance(order_path, list) or not order_path or any(
+            isinstance(index, bool) or not isinstance(index, int) or index < 0
+            for index in order_path
+        ):
+            raise ValueError("APRX layer/group has a missing or malformed sibling order path.")
+        declared_depth = ref.get("layer_depth")
+        if declared_depth is not None and (
+            isinstance(declared_depth, bool)
+            or not isinstance(declared_depth, int)
+            or declared_depth != len(order_path) - 1
+        ):
+            raise ValueError("APRX layer/group depth does not match its order path.")
         layer = {
             "name": ref.get("layer_name"),
             "node_key": _object_key(ref.get("layer_part"), ref.get("layer_object_path")),
             "parent_key": _object_key(ref.get("parent_layer_part"), ref.get("parent_layer_object_path")),
             "cim_type": cim_type,
-            "order_path": list(ref.get("layer_order_path") or []),
-            "depth": int(ref.get("layer_depth") or 0),
+            "order_path": list(order_path),
+            "depth": len(order_path) - 1,
             "parent_name": None,
             "reference_status": ref.get("reference_status"),
             "source": (
@@ -201,6 +292,9 @@ def build_import_plan(
         elif not is_group and layer["source"]["status"] != "matched":
             layer["action"] = "skip_unverified_source"
         entry["layers"].append(layer)
+
+    for entry in maps.values():
+        _validate_layer_structure(entry["layers"])
 
     for ref in table_refs:
         key = (str(ref.get("map_part") or ""), str(ref.get("map_object_path") or ""))

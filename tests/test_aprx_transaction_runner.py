@@ -167,6 +167,46 @@ class AprxTransactionRunnerTests(unittest.TestCase):
         imported = next(item for item in host.maps if item.name == tx["imported_map"])
         self.assertEqual([layer["name"] for layer in imported.layers], ["Roads", "Rail"])
 
+    def test_multiple_layers_inside_nested_groups_are_verified(self):
+        key = "map-nested-multilayer"
+        operations = [
+            {"command": "map.new", "map_key": key, "name": "Nested Map"},
+            {"command": "layer.addData", "map_key": key, "node_key": "direct",
+             "path": "/package/data.gdb", "layer": "Direct", "name": "Direct", "order_path": [0, 0]},
+            {"command": "layer.addData", "map_key": key, "node_key": "inner-a",
+             "path": "/package/data.gdb", "layer": "Inner A", "name": "Inner A", "order_path": [0, 1, 0]},
+            {"command": "layer.addData", "map_key": key, "node_key": "inner-b",
+             "path": "/package/data.gdb", "layer": "Inner B", "name": "Inner B", "order_path": [0, 1, 1]},
+            {"command": "layer.addData", "map_key": key, "node_key": "outside",
+             "path": "/package/data.gdb", "layer": "Outside", "name": "Outside", "order_path": [1]},
+            {"command": "group.add", "map_key": key, "node_key": "root",
+             "name": "Root", "parent_key": None, "layer_node_keys": ["direct"], "order_path": [0]},
+            {"command": "group.add", "map_key": key, "node_key": "nested",
+             "name": "Nested", "parent_key": "root", "layer_node_keys": ["inner-a", "inner-b"],
+             "order_path": [0, 1]},
+            {"command": "group.setParent", "map_key": key, "group_node_key": "nested",
+             "parent_node_key": "root", "before_node_key": "direct", "order_path": [0, 1]},
+            {"command": "group.setParent", "map_key": key, "group_node_key": "root",
+             "parent_node_key": None, "before_node_key": None, "order_path": [0]},
+        ]
+        schedule = {
+            "execution_enabled": False,
+            "transactions": [{
+                "transaction_key": f"aprx-map:{key}", "map_key": key,
+                "operation_start": 0, "operation_end": len(operations),
+            }],
+            "operations": operations,
+        }
+        host = FakeRustGisHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(schedule)
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "committed")
+        imported = next(item for item in host.maps if item.name == tx["imported_map"])
+        self.assertEqual(
+            [layer["name"] for layer in imported.layers],
+            ["Outside", "Inner B", "Inner A", "Direct"],
+        )
+
     def test_staging_mixed_outline_mismatch_is_rejected(self):
         class OutlineMutationHost(FakeRustGisHost):
             def _dispatch(self, command, params):

@@ -297,6 +297,42 @@ class AprxExecutionScheduleTests(unittest.TestCase):
         self.assertEqual(len(parent_ops), 1)
         self.assertIsNone(parent_ops[0]["before_node_key"])
 
+    def test_multiple_empty_groups_at_root_and_nested_levels_are_allowed(self):
+        specs = [
+            ("root-empty-a", "Root Empty A", [0], None, 0),
+            ("root-empty-b", "Root Empty B", [1], None, 0),
+            ("container", "Container", [2], None, 0),
+            ("nested-empty-a", "Nested Empty A", [2, 0], "container", 1),
+            ("nested-empty-b", "Nested Empty B", [2, 1], "container", 1),
+        ]
+        layers = []
+        for key, name, path, parent, depth in specs:
+            layers.append({
+                "node_key": key, "parent_key": parent, "name": name,
+                "action": "create_group", "depth": depth, "order_path": path,
+            })
+        plan = {
+            "strategy": "append_only", "status": "ready",
+            "requires_user_confirmation_before_execution": True,
+            "maps": [{
+                "action": "ready", "map_key": "map::$", "map_name": "Map",
+                "layers": layers, "tables": [],
+            }],
+        }
+        schedule = build_execution_schedule(plan, self.root)
+        added = [
+            op["node_key"] for op in schedule["operations"]
+            if op["command"] == "group.add"
+        ]
+        self.assertEqual(
+            added,
+            ["container", "root-empty-b", "root-empty-a", "nested-empty-b", "nested-empty-a"],
+        )
+        self.assertFalse(any(
+            op["command"] == "group.setParent"
+            for op in schedule["operations"]
+        ))
+
     def test_cyclic_group_parent_relationship_is_rejected(self):
         first = "groups/first::$"
         second = "groups/second::$"

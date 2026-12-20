@@ -209,7 +209,7 @@ def build_execution_schedule(
         # Reject cyclic/over-depth trees and derive trusted depth from parent IDs;
         # do not rely on an untrusted serialized depth field for operation order.
         group_depths: dict[str, int] = {}
-        for start_key in groups_by_key:
+        for start_key in all_groups_by_key:
             visited: set[str] = set()
             current_key: str | None = start_key
             depth = 0
@@ -222,11 +222,11 @@ def build_execution_schedule(
                     raise ValueError(
                         f"RustGIS supports a maximum group depth of {RUSTGIS_MAX_GROUP_DEPTH} levels."
                     )
-                current = groups_by_key[current_key]
+                current = all_groups_by_key[current_key]
                 parent = current.get("parent_key")
                 current_key = parent if isinstance(parent, str) else None
             group_depths[start_key] = depth - 1
-            declared_depth = groups_by_key[start_key].get("depth")
+            declared_depth = all_groups_by_key[start_key].get("depth")
             if declared_depth is not None and (
                 isinstance(declared_depth, bool)
                 or not isinstance(declared_depth, int)
