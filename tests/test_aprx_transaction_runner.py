@@ -248,6 +248,21 @@ class AprxTransactionRunnerTests(unittest.TestCase):
         self.assertFalse(result["transactions"][0]["imported_unverified"])
         self.assertEqual(host.call("info.project")["maps"], ["Existing"])
 
+    def test_group_add_boolean_id_is_rejected(self):
+        class BooleanGroupIDHost(FakeRustGisHost):
+            def call(self, command, params=None):
+                response = super().call(command, params)
+                if command == "group.add":
+                    return {"group": True}
+                return response
+
+        host = BooleanGroupIDHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "rolled_back")
+        self.assertIn("owned numeric group ID", tx["failure"])
+        self.assertEqual(host.call("info.project")["maps"], ["Existing"])
+
     def test_malformed_layer_response_rolls_back_staging_map(self):
         class MalformedHost(FakeRustGisHost):
             def call(self, command, params=None):
