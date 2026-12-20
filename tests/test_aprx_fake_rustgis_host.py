@@ -1,6 +1,6 @@
 import unittest
 
-from fake_rustgis_host import FakeRustGisHost, HostCommandError
+from fake_rustgis_host import FakeMap, FakeRustGisHost, HostCommandError
 
 
 class FakeRustGisHostContractTests(unittest.TestCase):
@@ -52,6 +52,19 @@ class FakeRustGisHostContractTests(unittest.TestCase):
         self.assertEqual(info["activeMap"], "Imported2")
         host.call("map.activate", {"name": "Existing"})
         self.assertEqual(host.call("info.project")["activeMap"], "Existing")
+
+
+    def test_map_import_reports_collision_renaming_after_external_name_claim(self):
+        host = FakeRustGisHost(("Existing",))
+        host.call("map.new", {"name": "Staging"})
+        host.call("layer.addData", {"path": "/package/data.gdb", "layer": "Roads"})
+        host.call("map.save", {"path": "/private-temp/map.rgismap", "map": "Staging"})
+        host.call("map.remove", {"name": "Staging"})
+        host.maps.append(FakeMap("Staging"))
+        imported = host.call("map.import", {"path": "/private-temp/map.rgismap"})
+        self.assertEqual(imported, {"maps": ["Staging (2)"]})
+        self.assertEqual(host.call("info.project")["maps"], ["Existing", "Staging", "Staging (2)"])
+
 
     def test_failure_before_mutation_leaves_state_unchanged(self):
         host = FakeRustGisHost(("Existing",))
