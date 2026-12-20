@@ -416,4 +416,4 @@ The monotonic deadline guard, workspace-size upper-bound mapping, and inventory 
 
 The read-only planner records unresolved, unsupported, missing, ambiguous, unreachable, and standalone-table resources in a deterministic deferred-resource inventory. Verified layers can be scheduled independently in a partial map; deferred items never produce host commands. This remains a non-executing schedule, not a live import capability.
 
-Current implementation candidate head: `e9fcba9558377535a0ccd688e41277d1eedf8de7`. Cross-platform acceptance is pending; this documentation update intentionally follows the source changes so CI evaluates the complete branch tip.
+Current implementation candidate: partial-map scheduling with explicit deferred-resource inventory; exact-head CI is pending. Cross-platform acceptance is pending; this documentation update intentionally follows the source changes so CI evaluates the complete branch tip.
