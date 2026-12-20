@@ -237,7 +237,10 @@ class FakeHostTransactionRunner:
                         imported_unverified = True
                         state = "imported_unverified"
                     elif staging_name is not None:
-                        if cleanup_attempted:
+                        if staging_name not in now:
+                            cleanup = "already_absent"
+                            state = "rolled_back"
+                        elif cleanup_attempted:
                             cleanup = "failed"
                             state = "rollback_failed"
                         else:
