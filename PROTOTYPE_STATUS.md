@@ -1156,3 +1156,10 @@ All three resulting PR artifacts were downloaded and inspected:
 All outer and inner archives passed ZIP integrity checks. Each plugin contains 20 unique entries and 15 Python files; all 15 Python files parsed successfully. All three manifests are semantically identical: ABI 1, minimum RustGIS 0.11.0, process runtime, `files`-only permissions, and the same three non-mutating commands. The 18 common non-binary entries match across platforms after CRLF/LF normalization. Platform binaries have the expected Mach-O, PE32+, and ELF64 signatures.
 
 This closes the documentation-inclusive exact-head CI and artifact-inspection gates. It does **not** execute the private real-PPKX test, establish nested `CIMGroupLayer.Layers` direction, or demonstrate live RustGIS Desktop behavior, native project reconstruction, real-world conversion, or visual fidelity. Keep PR #5 draft, runtime execution disabled, and permissions files-only. The next acceptance gate remains a representative real PPKX serialized nested-group sequence compared with a known original Contents-pane order.
+
+
+## Nested-group order evidence review — Esri documentation — 2026-12-20
+
+A focused review of Esri ArcGIS Pro 3.7 documentation confirms that the visible Contents-pane drawing-order list is top-down and preserved on save, and that group sublayers can be arranged in any order. The CIMGroupLayer `Layers` API description calls the property an ordered collection but does not define whether its serialized sequence is top-first or bottom-first. Sources and the evidence boundary are recorded in `NATIVE_APRX_RECONSTRUCTION_DESIGN.md`.
+
+This does not resolve the serialized direction. Synthetic tests prove that the parser preserves array indices; they do not prove that those indices match the original visual order. Keep the provisional bottom-to-top interpretation explicitly unverified. The next fidelity-evidence gate remains comparison of a real nested-group serialized sequence with a known expected Contents-pane sequence. This is not a requirement for users to install ArcGIS Pro and does not alter the license-free primary workflow. No implementation code or tests changed.
