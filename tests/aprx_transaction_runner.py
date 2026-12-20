@@ -508,8 +508,8 @@ class FakeHostTransactionRunner:
                             "layers": [layer_ids[key] for key in direct],
                         })
                         group_id = response.get("group") if isinstance(response, dict) else None
-                        if not isinstance(group_id, int):
-                            raise TransactionFailure("group.add returned no owned group ID.")
+                        if isinstance(group_id, bool) or not isinstance(group_id, int):
+                            raise TransactionFailure("group.add returned no owned numeric group ID.")
                         group_ids[operation["node_key"]] = group_id
 
                     elif command == "group.setParent":
