@@ -138,5 +138,64 @@ class ExecutionBudgetTests(unittest.TestCase):
             ExecutionDeadline(deadline_seconds=30, cleanup_reserve_seconds=30)
 
 
+class WorkspaceUpperBoundTests(unittest.TestCase):
+    def plan(self):
+        return {"maps": [{"layers": [
+            {"action": "add_layer", "node_key": "roads", "source": {"status": "matched", "workspace": "data.gdb"}},
+            {"action": "add_layer", "node_key": "parcels", "workspace": "data.gdb", "source": {"status": "matched"}},
+            {"action": "create_group", "node_key": "group", "source": {"status": "not_required"}},
+        ]}]}
+
+    def files(self):
+        return [
+            {"path": "data.gdb/a00000001.gdbtable", "size_bytes": 100},
+            {"path": "data.gdb/a00000001.gdbtablx", "size_bytes": 50},
+            {"path": "other.gdb/a00000001.gdbtable", "size_bytes": 500},
+        ]
+
+    def test_assigns_whole_workspace_upper_bound_to_each_selected_layer(self):
+        from aprx_execution_budget import workspace_upper_bounds_by_node
+        self.assertEqual(
+            workspace_upper_bounds_by_node(self.plan(), self.files()),
+            {"roads": 150, "parcels": 150},
+        )
+
+    def test_missing_workspace_inventory_fails_closed(self):
+        from aprx_execution_budget import workspace_upper_bounds_by_node
+        with self.assertRaisesRegex(ExecutionBudgetError, "no files for a selected"):
+            workspace_upper_bounds_by_node(
+                self.plan(), [{"path": "other.gdb/a.gdbtable", "size_bytes": 10}]
+            )
+
+    def test_unsafe_inventory_path_is_rejected(self):
+        from aprx_execution_budget import workspace_upper_bounds_by_node
+        with self.assertRaisesRegex(ExecutionBudgetError, "unsafe relative path"):
+            workspace_upper_bounds_by_node(
+                self.plan(), [{"path": "../data.gdb/a.gdbtable", "size_bytes": 10}]
+            )
+
+    def test_case_colliding_inventory_paths_are_rejected(self):
+        from aprx_execution_budget import workspace_upper_bounds_by_node
+        with self.assertRaisesRegex(ExecutionBudgetError, "duplicate or case-colliding"):
+            workspace_upper_bounds_by_node(self.plan(), [
+                {"path": "data.gdb/a.gdbtable", "size_bytes": 10},
+                {"path": "DATA.GDB/A.GDBTABLE", "size_bytes": 20},
+            ])
+
+    def test_unverified_source_is_not_estimated(self):
+        from aprx_execution_budget import workspace_upper_bounds_by_node
+        plan = self.plan()
+        plan["maps"][0]["layers"][0]["source"]["status"] = "unverified"
+        with self.assertRaisesRegex(ExecutionBudgetError, "Only verified FileGDB"):
+            workspace_upper_bounds_by_node(plan, self.files())
+
+    def test_invalid_workspace_path_is_rejected(self):
+        from aprx_execution_budget import workspace_upper_bounds_by_node
+        plan = self.plan()
+        plan["maps"][0]["layers"][0]["workspace"] = "../outside.gdb"
+        with self.assertRaisesRegex(ExecutionBudgetError, "unsafe or non-FileGDB"):
+            workspace_upper_bounds_by_node(plan, self.files())
+
+
 if __name__ == "__main__":
     unittest.main()
