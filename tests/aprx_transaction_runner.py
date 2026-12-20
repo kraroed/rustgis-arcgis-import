@@ -65,9 +65,12 @@ def recover_stale_temp_runs(
         if not safe_files or len(files) != len(set(files)):
             results.append({"run_id": run_id, "state": "refused_unsafe_file_inventory"})
             continue
-        # Fail closed if the fake filesystem contains an unlisted file in this run.
+        # The writer records the exact destination before calling map.save so a
+        # process kill cannot leave an untracked file. A listed path may therefore
+        # legitimately be absent when termination happened before the write.
+        # Refuse only when the fake filesystem contains a file not owned by the manifest.
         actual_files = {path for path in host.saved_maps if path.startswith(expected_directory + "/")}
-        if actual_files != set(files):
+        if not actual_files.issubset(set(files)):
             results.append({"run_id": run_id, "state": "refused_inventory_mismatch"})
             continue
         for path in files:
