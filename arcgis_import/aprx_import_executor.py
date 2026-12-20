@@ -52,14 +52,14 @@ def build_execution_schedule(
 ) -> dict[str, Any]:
     """Create an append-only RustGIS command schedule without executing it.
 
-    The schedule uses stable CIM keys internally. It refuses partial plans,
-    missing identities, unverified sources, and paths outside the extracted
-    package. Standalone tables remain explicit deferred inventory.
+    The schedule uses stable CIM keys internally. Verified resources can be
+    scheduled independently; unsupported resources are explicitly deferred and
+    never produce host commands. Standalone tables remain deferred inventory.
     """
     if not isinstance(plan, dict) or plan.get("strategy") != "append_only":
         raise ValueError("Only an append-only APRX import plan can be scheduled.")
-    if plan.get("status") != "ready":
-        raise ValueError("The APRX import plan is not fully ready; execution is blocked.")
+    if plan.get("status") not in {"ready", "partial"}:
+        raise ValueError("The APRX import plan has no schedulable ready or partial content.")
     if plan.get("requires_user_confirmation_before_execution") is not True:
         raise ValueError("The import plan does not declare its confirmation gate.")
 
@@ -69,7 +69,7 @@ def build_execution_schedule(
 
     maps = plan.get("maps")
     if not isinstance(maps, list) or not maps:
-        raise ValueError("The ready import plan contains no maps.")
+        raise ValueError("The import plan contains no maps.")
 
     operations: list[dict[str, Any]] = []
     warnings: list[str] = []
@@ -79,8 +79,8 @@ def build_execution_schedule(
 
     for map_plan in maps:
         operation_start = len(operations)
-        if not isinstance(map_plan, dict) or map_plan.get("action") != "ready":
-            raise ValueError("Every map must be ready before execution can be scheduled.")
+        if not isinstance(map_plan, dict) or map_plan.get("action") not in {"ready", "partial", "skip_unreachable_map"}:
+            raise ValueError("A map has an unsupported planning action.")
         map_key = _required_key(map_plan.get("map_key"), "Map")
         if map_key in seen_map_keys:
             raise ValueError("The import plan contains duplicate map identities.")
@@ -112,54 +112,91 @@ def build_execution_schedule(
                 raise ValueError("A layer/group has a missing or malformed sibling order path.")
 
         layer_keys: set[str] = set()
-        group_items: list[dict[str, Any]] = []
-        layer_operations: list[dict[str, Any]] = []
+        all_group_items = [
+            item for item in layers
+            if item.get("action") == "create_group" or item.get("cim_type") == "CIMGroupLayer"
+        ]
+        all_groups_by_key = {
+            _required_key(item.get("node_key"), "Group"): item
+            for item in all_group_items
+        }
+        if len(all_groups_by_key) != len(all_group_items):
+            raise ValueError("The import plan contains duplicate group identities.")
         for item in layers:
-            if not isinstance(item, dict):
-                raise ValueError("A map layer entry is malformed.")
             node_key = _required_key(item.get("node_key"), "Layer/group")
             if node_key in layer_keys:
                 raise ValueError("The import plan contains duplicate layer/group identities.")
             layer_keys.add(node_key)
-            action = item.get("action")
-            if action == "create_group":
-                group_items.append(item)
-                continue
-            if action != "add_layer":
-                raise ValueError("A ready map contains a skipped or unsupported layer.")
-            workspace, catalog_name, parent_unverified = _matched_source(item, root)
-            if parent_unverified:
-                warnings.append(
-                    "A feature-dataset member was uniquely matched by bare name; its parent association will not be preserved."
-                )
-            layer_operations.append({
-                "command": "layer.addData",
-                "map_key": map_key,
-                "node_key": node_key,
-                "path": str(workspace),
-                "layer": catalog_name,
-                "name": item.get("name") or catalog_name,
-                "order_path": list(item.get("order_path") or []),
-            })
-
-        groups_by_key = {
-            _required_key(item.get("node_key"), "Group"): item
-            for item in group_items
-        }
-        if len(groups_by_key) != len(group_items):
-            raise ValueError("The import plan contains duplicate group identities.")
-        for item in group_items:
             parent_key = item.get("parent_key")
             if parent_key is not None and (
-                not isinstance(parent_key, str) or parent_key not in groups_by_key
-            ):
-                raise ValueError("A nested group refers to a missing parent group.")
-        for item in layers:
-            parent_key = item.get("parent_key")
-            if parent_key is not None and (
-                not isinstance(parent_key, str) or parent_key not in groups_by_key
+                not isinstance(parent_key, str) or parent_key not in all_groups_by_key
             ):
                 raise ValueError("A layer refers to a missing or non-group parent.")
+
+        group_items = [item for item in all_group_items if item.get("action") == "create_group"]
+        supported_group_keys = {_required_key(item.get("node_key"), "Group") for item in group_items}
+        changed = True
+        while changed:
+            changed = False
+            for item in list(group_items):
+                parent_key = item.get("parent_key")
+                if parent_key is not None and parent_key not in supported_group_keys:
+                    group_items.remove(item)
+                    supported_group_keys.remove(_required_key(item.get("node_key"), "Group"))
+                    deferred_resources.append({
+                        "resource_type": "group", "map_key": map_key,
+                        "node_key": item.get("node_key"),
+                        "classification": "deferred_parent_group",
+                        "reason": "parent_group_not_importable",
+                    })
+                    changed = True
+
+        groups_by_key = {_required_key(item.get("node_key"), "Group"): item for item in group_items}
+        layer_operations: list[dict[str, Any]] = []
+        active_layer_items: list[dict[str, Any]] = []
+        for item in layers:
+            node_key = _required_key(item.get("node_key"), "Layer/group")
+            action = item.get("action")
+            if action == "create_group":
+                if node_key in groups_by_key:
+                    active_layer_items.append(item)
+                continue
+            if action == "add_layer":
+                parent_key = item.get("parent_key")
+                if parent_key is not None and parent_key not in groups_by_key:
+                    deferred_resources.append({
+                        "resource_type": "map_layer", "map_key": map_key,
+                        "node_key": node_key,
+                        "classification": "deferred_parent_group",
+                        "reason": "parent_group_not_importable",
+                    })
+                    continue
+                workspace, catalog_name, parent_unverified = _matched_source(item, root)
+                if parent_unverified:
+                    warnings.append(
+                        "A feature-dataset member was uniquely matched by bare name; its parent association will not be preserved."
+                    )
+                layer_operations.append({
+                    "command": "layer.addData", "map_key": map_key,
+                    "node_key": node_key, "path": str(workspace),
+                    "layer": catalog_name, "name": item.get("name") or catalog_name,
+                    "order_path": list(item.get("order_path") or []),
+                })
+                active_layer_items.append(item)
+            elif action.startswith("skip_"):
+                source = item.get("source") if isinstance(item.get("source"), dict) else {}
+                deferred_resources.append({
+                    "resource_type": "group" if item.get("cim_type") == "CIMGroupLayer" else "map_layer",
+                    "map_key": map_key, "node_key": node_key,
+                    "classification": "unresolved_reference" if action == "skip_unresolved_reference" else source.get("status", "unsupported"),
+                    "reason": item.get("reference_status") if action == "skip_unresolved_reference" else source.get("reason", action),
+                })
+            else:
+                raise ValueError("A map contains an unknown layer/group action.")
+        for item in all_group_items:
+            parent_key = item.get("parent_key")
+            if parent_key is not None and parent_key not in all_groups_by_key:
+                raise ValueError("A nested group refers to a missing parent group.")
 
         # Reject cyclic/over-depth trees and derive trusted depth from parent IDs;
         # do not rely on an untrusted serialized depth field for operation order.
@@ -200,13 +237,23 @@ def build_execution_schedule(
                 if len(path) != 1:
                     raise ValueError("A root layer/group must have a one-component order path.")
             else:
-                parent_path = tuple(groups_by_key[parent_key]["order_path"])
+                parent_path = tuple(all_groups_by_key[parent_key]["order_path"])
                 if path[:-1] != parent_path:
                     raise ValueError("A layer/group order path does not match its parent group.")
             seen_paths = sibling_paths.setdefault(parent_key, set())
             if path in seen_paths:
                 raise ValueError("Sibling layer/group order paths must be unique.")
             seen_paths.add(path)
+
+        if map_plan.get("action") == "skip_unreachable_map":
+            for item in layers + tables:
+                deferred_resources.append({
+                    "resource_type": "group" if item.get("cim_type") == "CIMGroupLayer" else "map_layer" if item in layers else "standalone_table",
+                    "map_key": map_key, "node_key": item.get("node_key"),
+                    "classification": "unreachable_map",
+                    "reason": "map_not_reachable_from_project_root",
+                })
+            continue
 
         operations.append({
             "command": "map.new",
@@ -231,11 +278,11 @@ def build_execution_schedule(
             node_key = _required_key(item.get("node_key"), "Group")
             direct_layers = [
                 _required_key(child.get("node_key"), "Layer")
-                for child in layers
+                for child in active_layer_items
                 if child.get("action") == "add_layer" and child.get("parent_key") == node_key
             ]
             direct_layers.sort(key=lambda key: tuple(
-                next(child.get("order_path") or [] for child in layers if child.get("node_key") == key)
+                next(child.get("order_path") or [] for child in active_layer_items if child.get("node_key") == key)
             ))
             operations.append({
                 "command": "group.add",
@@ -250,10 +297,7 @@ def build_execution_schedule(
         # CIM order_path is bottom-to-top. RustGIS displays the outline top-first,
         # and Map::outline appends empty groups at the end of each level. Empty
         # groups must therefore be a leading block in ascending CIM order.
-        outline_items = [
-            item for item in layers
-            if item.get("action") in {"add_layer", "create_group"}
-        ]
+        outline_items = active_layer_items
 
         def group_has_descendant_layer(group_key: str) -> bool:
             pending = [group_key]
@@ -266,7 +310,7 @@ def build_execution_schedule(
                 if any(
                     child.get("action") == "add_layer"
                     and child.get("parent_key") == current_parent
-                    for child in layers
+                    for child in active_layer_items
                 ):
                     return True
                 pending.extend(
@@ -357,15 +401,25 @@ def build_execution_schedule(
         for item in tables:
             if not isinstance(item, dict):
                 raise ValueError("A map table entry is malformed.")
-            if item.get("action") == "defer_table_import":
+            if item.get("action") == "defer_table_import" or str(item.get("action", "")).startswith("skip_"):
+                source = item.get("source") if isinstance(item.get("source"), dict) else {}
                 deferred_resources.append({
-                    "resource_type": "standalone_table",
-                    "map_key": map_key,
+                    "resource_type": "standalone_table", "map_key": map_key,
                     "node_key": _required_key(item.get("node_key"), "Table"),
-                    "reason": "native_table_add_semantics_not_verified",
+                    "classification": (
+                        "deferred" if item.get("action") == "defer_table_import"
+                        else "unresolved_reference" if item.get("action") == "skip_unresolved_reference"
+                        else source.get("status", "unsupported")
+                    ),
+                    "reason": (
+                        item.get("deferred_reason", "native_table_add_semantics_not_verified")
+                        if item.get("action") == "defer_table_import"
+                        else item.get("reference_status") if item.get("action") == "skip_unresolved_reference"
+                        else source.get("reason", item.get("action"))
+                    ),
                 })
                 continue
-            raise ValueError("A ready map contains a skipped or unsupported table.")
+            raise ValueError("A map contains an unknown standalone-table action.")
 
     # Each map transaction owns one contiguous slice of the command list.
     # This prevents future project-global work from silently entering a map's
@@ -388,6 +442,22 @@ def build_execution_schedule(
     if expected_start != len(operations):
         raise ValueError("The command schedule contains operations outside a map transaction.")
 
+    for item in plan.get("deferred_resources", []):
+        if isinstance(item, dict):
+            deferred_resources.append(dict(item))
+    unique_deferred = {
+        (
+            item.get("resource_type"), item.get("map_key"), item.get("node_key"),
+            item.get("classification"), item.get("reason"),
+        ): item
+        for item in deferred_resources
+    }
+    deferred_resources = sorted(unique_deferred.values(), key=lambda item: (
+        str(item.get("map_key") or ""), str(item.get("resource_type") or ""),
+        str(item.get("node_key") or ""), str(item.get("classification") or ""),
+        str(item.get("reason") or ""),
+    ))
+
     return {
         "schema_version": 2,
         "strategy": "append_only",
@@ -399,6 +469,7 @@ def build_execution_schedule(
         "limitations": [
             "This is a validated command schedule only; no RustGIS command is executed.",
             "Standalone table references are inventoried but deferred because a supported native table-add workflow is not verified.",
+            "Maps may be scheduled partially; unsupported, ambiguous, unresolved, and unreachable resources are reported as deferred and produce no host command.",
             "Map order follows the planner's deterministic order; original APRX map-tab order is not yet captured.",
             "Group and mixed sibling drawing order still require live RustGIS validation.",
             "Map camera/CRS, symbology, labels, visibility ranges, and layouts are not scheduled.",
