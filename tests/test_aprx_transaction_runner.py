@@ -315,7 +315,7 @@ class AprxTransactionRunnerTests(unittest.TestCase):
         result = FakeHostTransactionRunner(host).run(one_map_schedule())
         tx = result["transactions"][0]
         self.assertEqual(tx["state"], "rolled_back")
-        self.assertIn("table remove response lost", tx["failure"])
+        self.assertIn("table.remove response was lost", tx["failure"])
         self.assertFalse(tx["project_global_recovery_required"])
         self.assertEqual(tx["project_global_table_changes"]["cleaned_up_ids"], [11])
         self.assertEqual(host.tables, [])
