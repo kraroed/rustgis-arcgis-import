@@ -502,3 +502,10 @@ Regression coverage was updated to assert that table references produce no execu
 ### Planner-level table deferral regression — 2026-12-19
 
 The planner regression now verifies that a resolved standalone table is counted as `tables_defer_table_import`, carries `native_table_add_semantics_not_verified`, and does not appear as an add-table action. The executor test separately verifies that deferred references appear in `deferred_resources` and no table operation is emitted. Removed obsolete table-source deduplication logic from the non-executing scheduler. CI for the updated code head is pending; no test result is inferred from earlier runs.
+
+
+## CI failure diagnosis and transaction validation hardening — 2026-12-19
+
+Exact-head run [50556317616](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50556317616) failed on Linux and macOS in the unified plugin foundation test suite. The failing scheduler test fixture still declared its standalone tables with the former `add_table` action; the updated scheduler correctly rejected that stale unsupported action. Windows passed that run. The private PPKX fixture test was skipped because fixture checkout was unavailable, so no private-fixture acceptance is implied.
+
+Updated the fixture to use the explicit `defer_table_import` action and reason, and renamed the test to describe deferred duplicate standalone tables rather than deduplication into executable work. The scheduler now also rejects a supplied transaction object if its key does not match `aprx-map:<stable map key>`, or if its scope/atomic marker contradicts single-map non-atomic semantics. Added regression tests for both invalid metadata cases. This remains a pure schedule builder; `execution_enabled` stays false and no host mutation was added. New exact-head CI is required before considering this correction validated.
