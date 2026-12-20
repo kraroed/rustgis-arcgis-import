@@ -361,3 +361,6 @@ All three exact-head packages passed archive, manifest, path-safety, binary-form
 
 
 A review-ready permission and disposable-project desktop test proposal is available in `NATIVE_APRX_PERMISSION_AND_DESKTOP_TEST_PLAN.md`. It does not change the manifest or authorize project mutation; explicit user approval remains required.
+
+
+The permission-review proposal and its links also passed exact-head Windows/Linux/macOS CI at PR #5 head `b4449c10278e6f2501ec2ab12659889c68fc93e9` ([run 50560050931](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50560050931)). The manifest remains `files`-only and the proposal still requires explicit approval.

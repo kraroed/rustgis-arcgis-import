@@ -588,3 +588,17 @@ Exact PR #5 head `142d4171b715ce65d237e036bac9ade8597e92c8` passed Windows, Linu
 - Converter binaries were identified as Windows PE32+ x86-64, macOS Mach-O arm64, and Linux ELF64 x86-64. Normalized non-binary package paths and contents match across all platforms.
 
 The expanded fault matrix is a fake-host simulation only. It does not test a live RustGIS process, real IPC timeout/termination, desktop project mutation, or visual fidelity. The private fixture test remains skipped, not passed. PR #5 remains open and draft; no runtime host mutation is enabled.
+
+
+## Permission-plan documentation exact-head CI — 2026-12-20
+
+After adding `NATIVE_APRX_PERMISSION_AND_DESKTOP_TEST_PLAN.md` and linking it from the README/design, exact PR #5 head `b4449c10278e6f2501ec2ab12659889c68fc93e9` passed Windows, Linux, and macOS in [run 50560050931](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50560050931). The unified suite ran 87 tests per platform with one private-fixture test skipped.
+
+Exact-head artifacts:
+- Windows `17338846758`: outer SHA-256 `fc5a673e361083deea3090d9d71de394434baa9b0f0e5379a65fe9570c36be8c`; inner `.rgplugin` SHA-256 `1b86cc1205085b33b16c6980b220c6a974348a30a1f5a47e58b41ec01260cd07`.
+- macOS `17339235559`: outer SHA-256 `077ad08b19586d088e273c251ecc911f02bf9d9fe0be427a21ccc1e0b52e37ec`; inner `.rgplugin` SHA-256 `645d7141da7859326d815c334b6a61546ed32e773346a28a6e90eedfbfc53476`.
+- Linux `17338563093`: outer SHA-256 `c3832d1401ad6bf39b1f4d032f5e51d5269502a3236f7fdc89efae4479de230e`; inner `.rgplugin` SHA-256 `c0fab8392619c5ca14bee76f500c133a8203bf124311ade6874032ab0cf299df`.
+
+All outer/inner ZIP integrity checks passed; each package has 20 unique safe entries; the manifest remains ArcGIS Import 0.1.0, process ABI 1, minimum RustGIS 0.11.0, permissions `files` only. Platform binaries are PE32+ x86-64, Mach-O arm64, and ELF64 x86-64. Normalized non-binary package contents match across platforms.
+
+The new permission/desktop plan is a proposal only. The manifest has not changed, no `edit` permission has been added, no real host mutation is enabled, and no desktop test has been run. Private PPKX fixture checkout remains skipped, not passed. PR #5 remains open and draft.

@@ -203,3 +203,8 @@ The fake-host lifecycle gate is now complete at the simulation level. Next gates
 ## Permission and desktop acceptance review
 
 A separate review-ready proposal is maintained in `NATIVE_APRX_PERMISSION_AND_DESKTOP_TEST_PLAN.md`. It defines the proposed `edit` + `files` permission delta (no `network`), user-facing install explanation, the not-sandboxed process-plugin limitation, required host commands, and a disposable-project success/recovery test plan. It is a proposal only: the manifest remains `files`-only, no real host mutation is enabled, and user approval is required before permission escalation or desktop mutation testing.
+
+
+## Permission-plan documentation CI
+
+The review-ready `NATIVE_APRX_PERMISSION_AND_DESKTOP_TEST_PLAN.md` and its README/design links passed exact-head Windows/Linux/macOS CI at PR #5 head `b4449c10278e6f2501ec2ab12659889c68fc93e9`, [run 50560050931](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50560050931). All three artifacts passed archive/manifest/path/binary/cross-platform content inspection. The manifest remains `files`-only; the plan is not approval to request `edit` or run desktop mutations.
