@@ -655,3 +655,31 @@ All three exact-head artifacts were downloaded and inspected:
 Each outer ZIP and inner plugin archive passed CRC/integrity checks. Each plugin archive has 20 unique entries, no absolute/traversal paths, and no symlinks. The 18 non-binary files match across platforms after newline normalization. The two binaries per platform are PE32+ x86-64 (Windows), Mach-O arm64 (macOS), and ELF64 x86-64 (Linux). All manifests agree: plugin ID arcgis-import, version 0.1.0, process runtime, ABI 1, minRustgisVersion 0.11.0, and files-only permission. This validates package integrity and cross-platform consistency, not runtime import or desktop behavior.
 
 The fake-host stale-temp recovery model remains test-only. It does not validate real filesystem canonicalization, symlink/reparse-point defenses, race resistance, or actual process-plugin file cleanup. No edit permission or host mutation has been enabled.
+
+
+## Desktop command time limit — critical performance constraint
+
+The published RustGIS v0.11.0 source audit establishes a hard desktop limit for process-plugin commands:
+
+- Process-plugin command timeout defaults to 120 seconds (crates/plugins/src/process.rs, COMMAND_TIMEOUT).
+- On the desktop window thread, a command declaring a longer timeout is still capped at 120 seconds (crates/engine/src/cmd/plugins.rs, window_capped/capped_error). A longer declaration only applies in command-line/Python contexts, not the desktop app.
+- Host requests execute on the window thread and a host request already running cannot be cancelled by the plugin's runtime cap. A single slow layer.addData, map.save, or map.import may therefore run into the desktop cap.
+- Fatal process timeout fails the outer plugin command and RustGIS rolls back the whole project snapshot. The temporary-file ownership marker remains for later stale recovery.
+- Plugin tools are not a workaround for mutating project state: tools run off the UI thread against models/copies and must not depend on the saved project state (crates/plugins/src/lib.rs).
+
+Implications for the approved one-command/package-level-undo design:
+1. The complete import, including preflight, all selected map staging, data loads, map saves/imports, verification, cleanup, and result construction, must finish under 120 seconds on desktop.
+2. Do not declare a longer timeout as if it bypasses the desktop cap.
+3. Add an internal stop-before-next-operation deadline with cleanup/response margin (90 seconds is a proposed initial engineering target, not a measured guarantee). This cannot interrupt a host request already in progress.
+4. Preflight and desktop performance tests must use realistic and largest-supported datasets. Record elapsed time per host request and total command duration.
+5. If preflight predicts that the selected work cannot safely fit, refuse before the first project mutation or ask the user to select fewer maps/datasets. If a single host call unexpectedly exceeds the cap, whole-command rollback is unavoidable.
+6. Do not silently split the workflow into separate commands; that would change the approved one-undo architecture and requires a new scope decision.
+
+This is a newly documented compatibility/performance gate. No live import command exists yet, so no performance or timing acceptance is claimed.
+
+
+## Newly identified gate — desktop command time ceiling
+
+Published v0.11.0 source review confirms the desktop process-plugin command is capped at 120 seconds regardless of a longer declared timeout. Host calls already in progress cannot be cancelled; fatal timeout rolls back the entire plugin command. Tools cannot perform the same current-project mutation because they run off-thread against models/copies.
+
+The approved package-level undo design must therefore include a conservative internal deadline, preflight size/work estimation, and performance tests against realistic and largest-supported datasets. A 90-second internal target is proposed only as an engineering margin, not a proven safe limit. No runtime timing or desktop performance has been tested.

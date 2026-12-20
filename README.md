@@ -385,3 +385,8 @@ The fake-host runner now includes a test-only stale temporary-file ownership/rec
 Exact PR #5 code head c56fcc46ae46080b69382040245210494dd1a068 passed Windows/macOS/Linux CI in [run 50562152880](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50562152880). The 27 lifecycle test methods are included in the 92-test unified suite, which passed on all three platforms; one private fixture test was skipped per platform. The three platform artifacts passed ZIP, manifest, path-safety, binary-format, and cross-platform non-binary-content validation. Details and SHA-256 hashes are in PROTOTYPE_STATUS.md.
 
 This is still test-only simulation. No filesystem recovery implementation, edit permission, live host mutation, or desktop reconstruction has been approved or enabled.
+
+
+## Desktop process-plugin time limit
+
+RustGIS v0.11.0 caps desktop process-plugin commands at 120 seconds even if a longer timeout is declared. Host calls already running on the window thread cannot be interrupted; a fatal timeout rolls back the entire package-level transaction. Tools run off-thread on models/copies and cannot replace a command that mutates the current project. The approved one-command design therefore needs conservative preflight, an internal deadline margin, and realistic/largest-dataset performance acceptance before mutation is enabled. This constraint is documented in NATIVE_APRX_RECONSTRUCTION_DESIGN.md and the desktop test plan.

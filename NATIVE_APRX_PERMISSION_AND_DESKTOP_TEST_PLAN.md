@@ -142,3 +142,17 @@ The stale-temp policy model and three recovery tests passed exact-head Windows/m
 All three .rgplugin artifacts passed outer/inner ZIP integrity, manifest, safe-path, unique-entry, and cross-platform non-binary-content checks. Binaries were PE32+ x86-64, Mach-O arm64, and ELF64 x86-64. Manifests remain files-only, process ABI 1, version 0.1.0, minimum RustGIS 0.11.0. Artifact hashes are recorded in PROTOTYPE_STATUS.md.
 
 The test-only stale recovery simulation is not real filesystem validation. The production filesystem recovery/security review, edit permission approval, not-sandboxed install-prompt approval, and disposable-project desktop approval remain outstanding. No runtime mutation is enabled.
+
+
+## 9. Desktop 120-second command ceiling
+
+The published v0.11.0 process-plugin command limit is 120 seconds. The desktop window-thread path caps longer declared timeouts at 120 seconds; host requests already in progress cannot be interrupted. A fatal timeout rolls back the entire package-level plugin transaction. Plugin tools are not a substitute because they run off the UI thread against models/copies and cannot depend on the saved project.
+
+Before enabling reconstruction:
+- [ ] Implement a conservative internal deadline and stop before starting another host operation when cleanup/response margin would be consumed. A 90-second target is proposed, not yet measured.
+- [ ] Establish conservative preflight estimates for selected datasets and map operations; reject the selection before any mutation if it cannot fit.
+- [ ] Measure every host operation and total duration on realistic and largest-supported datasets.
+- [ ] Confirm that the complete operation, including save/import/verification/cleanup, stays within the desktop cap.
+- [ ] Test and report the whole-command rollback plus stale-file recovery behavior when a timeout is forced in a disposable project.
+
+A single host call can still exceed the cap; the plugin cannot cancel it. If that occurs, RustGIS rolls back the entire command. Do not bypass the cap by declaring a longer timeout or by silently changing to a multi-command/session architecture.
