@@ -77,6 +77,26 @@ class AprxExecutionScheduleTests(unittest.TestCase):
             for item in schedule["deferred_resources"]
         ))
         self.assertFalse(schedule["execution_enabled"])
+        transactions = schedule["transactions"]
+        self.assertEqual(transactions[0]["operation_start"], 0)
+        self.assertEqual(
+            transactions[0]["operation_end"],
+            transactions[1]["operation_start"],
+        )
+        self.assertEqual(transactions[1]["operation_end"], len(ops))
+        for transaction in transactions:
+            owned = ops[
+                transaction["operation_start"]:transaction["operation_end"]
+            ]
+            self.assertTrue(all(
+                operation["map_key"] == transaction["map_key"]
+                for operation in owned
+            ))
+        self.assertTrue(all(
+            operation["command"] != "layer.addData"
+            or not operation.get("project_global_table")
+            for operation in ops
+        ))
 
     def test_nested_group_parent_uses_key_not_display_name(self):
         parent = "groups/parent::$"
