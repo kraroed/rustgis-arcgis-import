@@ -181,7 +181,7 @@ class AprxExecutionScheduleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "malformed sibling order path"):
             build_execution_schedule(plan, self.root)
 
-    def test_empty_next_group_is_rejected_when_order_cannot_be_anchored(self):
+    def test_empty_group_after_nonempty_sibling_is_rejected(self):
         first = "groups/first::$"
         empty = "groups/empty::$"
         layer = "layers/roads::$"
@@ -198,14 +198,10 @@ class AprxExecutionScheduleTests(unittest.TestCase):
                 "tables": [],
             }],
         }
-        schedule = build_execution_schedule(plan, self.root)
-        parent_ops = [op for op in schedule["operations"] if op["command"] == "group.setParent"]
-        first_op = next(op for op in parent_ops if op["group_node_key"] == first)
-        empty_op = next(op for op in parent_ops if op["group_node_key"] == empty)
-        self.assertIsNone(first_op["before_node_key"])
-        self.assertIsNone(empty_op["before_node_key"])
+        with self.assertRaisesRegex(ValueError, "empty group follows a non-empty sibling"):
+            build_execution_schedule(plan, self.root)
 
-    def test_empty_group_before_later_layer_is_rejected(self):
+    def test_leading_empty_group_before_later_layer_is_allowed(self):
         empty = "groups/empty::$"
         later = "layers/roads::$"
         plan = {
@@ -220,8 +216,11 @@ class AprxExecutionScheduleTests(unittest.TestCase):
                 "tables": [],
             }],
         }
-        with self.assertRaisesRegex(ValueError, "empty group precedes a later sibling"):
-            build_execution_schedule(plan, self.root)
+        schedule = build_execution_schedule(plan, self.root)
+        self.assertFalse(any(
+            op["command"] == "group.setParent" and op["group_node_key"] == empty
+            for op in schedule["operations"]
+        ))
 
     def test_empty_group_in_middle_of_siblings_is_rejected(self):
         first = "groups/first::$"
@@ -242,10 +241,10 @@ class AprxExecutionScheduleTests(unittest.TestCase):
                 "tables": [],
             }],
         }
-        with self.assertRaisesRegex(ValueError, "empty group precedes a later sibling"):
+        with self.assertRaisesRegex(ValueError, "empty group follows a non-empty sibling"):
             build_execution_schedule(plan, self.root)
 
-    def test_multiple_trailing_empty_groups_are_allowed(self):
+    def test_multiple_leading_empty_groups_are_allowed(self):
         first = "groups/first::$"
         empty_one = "groups/empty-one::$"
         empty_two = "groups/empty-two::$"
@@ -256,18 +255,23 @@ class AprxExecutionScheduleTests(unittest.TestCase):
             "maps": [{
                 "action": "ready", "map_key": "map::$", "map_name": "Map",
                 "layers": [
-                    {"node_key": first, "parent_key": None, "name": "First", "action": "create_group", "depth": 0, "order_path": [0]},
-                    {"node_key": road, "parent_key": first, "name": "Roads", "action": "add_layer", "order_path": [0, 0], "workspace": "data.gdb", "source": self.matched("Roads")},
-                    {"node_key": empty_one, "parent_key": None, "name": "Empty One", "action": "create_group", "depth": 0, "order_path": [1]},
-                    {"node_key": empty_two, "parent_key": None, "name": "Empty Two", "action": "create_group", "depth": 0, "order_path": [2]},
+                    {"node_key": empty_one, "parent_key": None, "name": "Empty One", "action": "create_group", "depth": 0, "order_path": [0]},
+                    {"node_key": empty_two, "parent_key": None, "name": "Empty Two", "action": "create_group", "depth": 0, "order_path": [1]},
+                    {"node_key": first, "parent_key": None, "name": "First", "action": "create_group", "depth": 0, "order_path": [2]},
+                    {"node_key": road, "parent_key": first, "name": "Roads", "action": "add_layer", "order_path": [2, 0], "workspace": "data.gdb", "source": self.matched("Roads")},
                 ],
                 "tables": [],
             }],
         }
         schedule = build_execution_schedule(plan, self.root)
+        group_add_ops = [op for op in schedule["operations"] if op["command"] == "group.add"]
+        self.assertEqual(
+            [op["node_key"] for op in group_add_ops],
+            [first, empty_two, empty_one],
+        )
         parent_ops = [op for op in schedule["operations"] if op["command"] == "group.setParent"]
-        self.assertEqual(len(parent_ops), 3)
-        self.assertTrue(all(op["before_node_key"] is None for op in parent_ops))
+        self.assertEqual(len(parent_ops), 1)
+        self.assertIsNone(parent_ops[0]["before_node_key"])
 
     def test_cyclic_group_parent_relationship_is_rejected(self):
         first = "groups/first::$"
