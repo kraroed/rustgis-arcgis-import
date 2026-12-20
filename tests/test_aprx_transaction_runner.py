@@ -407,6 +407,41 @@ class AprxTransactionRunnerTests(unittest.TestCase):
         self.assertTrue(result["execution_budget"]["fits"])
         self.assertEqual(result["transactions"][0]["state"], "committed")
 
+    def test_package_inventory_derives_conservative_workspace_bound_for_budget(self):
+        host = FakeRustGisHost(("Existing",), active_map="Existing")
+        plan = {"maps": [{"layers": [{
+            "action": "add_layer", "node_key": "layer-roads",
+            "source": {"status": "matched", "workspace": "data.gdb"},
+        }]}]}
+        files = [
+            {"path": "data.gdb/a00000001.gdbtable", "size_bytes": 100},
+            {"path": "data.gdb/a00000001.gdbtablx", "size_bytes": 50},
+        ]
+        result = FakeHostTransactionRunner(host).run(
+            one_map_schedule(),
+            budget_calibration=budget_calibration(),
+            source_plan=plan,
+            package_files=files,
+        )
+        self.assertEqual(result["execution_budget"]["source_bytes_total"], 150)
+        self.assertTrue(result["execution_budget"]["fits"])
+        self.assertEqual(result["transactions"][0]["state"], "committed")
+
+    def test_unsafe_workspace_inventory_is_rejected_before_any_host_call(self):
+        host = FakeRustGisHost(("Existing",), active_map="Existing")
+        plan = {"maps": [{"layers": [{
+            "action": "add_layer", "node_key": "layer-roads",
+            "source": {"status": "matched", "workspace": "../outside.gdb"},
+        }]}]}
+        with self.assertRaisesRegex(ExecutionBudgetError, "unsafe or non-FileGDB"):
+            FakeHostTransactionRunner(host).run(
+                one_map_schedule(),
+                budget_calibration=budget_calibration(),
+                source_plan=plan,
+                package_files=[{"path": "data.gdb/a.gdbtable", "size_bytes": 100}],
+            )
+        self.assertEqual(host.calls, [])
+
 
 if __name__ == "__main__":
     unittest.main()
