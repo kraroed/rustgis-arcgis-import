@@ -267,10 +267,10 @@ class FakeHostTransactionRunner:
         return "removed" if name not in after else "still_present"
 
     def _cleanup_added_project_table(
-        self, identity: Any, original_tables: dict[Any, Any], current_tables: dict[Any, Any]
+        self, identity: Any, original_tables: dict[Any, Any], current_inventory: dict[str, Any]
     ) -> str:
-        """Remove only one newly added table by its exact, transaction-observed ID."""
-        added, removed, changed = _table_inventory_changes(original_tables, current_tables)
+        """Remove one newly added table by exact ID and verify the rest of the project is unchanged."""
+        added, removed, changed = _table_inventory_changes(original_tables, current_inventory["tables"])
         if added != [identity] or removed or changed:
             return "manual_review_required: table inventory is not exactly one owned addition"
         command_error = None
@@ -279,14 +279,20 @@ class FakeHostTransactionRunner:
         except Exception as exc:
             command_error = exc
         try:
-            after = _map_inventory(self.host, cleanup=True)["tables"]
+            after = _map_inventory(self.host, cleanup=True)
         except Exception as exc:
             return f"verification_failed: {exc}"
-        if after == original_tables:
+        if (
+            after["maps"] == current_inventory["maps"]
+            and after["active"] == current_inventory["active"]
+            and after["layers"] == current_inventory["layers"]
+            and after["groups"] == current_inventory["groups"]
+            and after["tables"] == original_tables
+        ):
             return "removed_after_error" if command_error else "removed"
         if command_error:
             return f"remove_failed: {command_error}"
-        return "verification_failed: project table inventory did not return to its baseline"
+        return "verification_failed: project inventory did not return to the expected state"
 
     def _restore_active(self, original_active: str) -> str:
         names = _map_inventory(self.host, cleanup=True)["maps"]
@@ -431,7 +437,7 @@ class FakeHostTransactionRunner:
                             if added_tables and not removed_tables and not changed_tables and len(added_tables) == 1:
                                 table_cleanup_attempted = True
                                 table_cleanup = self._cleanup_added_project_table(
-                                    added_tables[0], original_tables, after_add["tables"]
+                                    added_tables[0], original_tables, after_add
                                 )
                                 if table_cleanup in {"removed", "removed_after_error"}:
                                     cleaned_up_table_ids.add(added_tables[0])
@@ -577,8 +583,8 @@ class FakeHostTransactionRunner:
                     # layer.addData may have changed project-global tables before its
                     # response failed or was lost. Inspect before removing the staging map.
                     try:
-                        failed_add_tables = _map_inventory(self.host, cleanup=True)["tables"]
-                        added, removed, changed = _table_inventory_changes(original_tables, failed_add_tables)
+                        failed_add_inventory = _map_inventory(self.host, cleanup=True)
+                        added, removed, changed = _table_inventory_changes(original_tables, failed_add_inventory["tables"])
                         unexpected_table_ids.update(added)
                         removed_table_ids.update(removed)
                         changed_table_ids.update(changed)
@@ -586,7 +592,7 @@ class FakeHostTransactionRunner:
                             if added and not removed and not changed and len(added) == 1:
                                 table_cleanup_attempted = True
                                 table_cleanup = self._cleanup_added_project_table(
-                                    added[0], original_tables, failed_add_tables
+                                    added[0], original_tables, failed_add_inventory
                                 )
                                 if table_cleanup in {"removed", "removed_after_error"}:
                                     cleaned_up_table_ids.add(added[0])
