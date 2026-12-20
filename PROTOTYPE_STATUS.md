@@ -1,4 +1,4 @@
-**Status:** Unified RustGIS ArcGIS importer prototype with license-free APRX inspection, partial planning, explicit deferred resources, and a fake-host-only transaction runner. Latest group-depth/order-path preflight code head `b317d87fb2f5e262010170c334e2c8c36eca2bd5` passed exact-head Windows/macOS/Linux push and PR CI and all three PR artifacts were inspected. Private real-PPKX fixture validation remains pending because `ARCGIS_FIXTURES_TOKEN` is not configured. PR #5 remains draft; manifest permissions are `files`-only and execution remains disabled.
+**Status:** Unified RustGIS ArcGIS importer prototype with license-free APRX inspection, partial planning, explicit deferred resources, and a fake-host-only transaction runner. Latest group-depth/order-path and native-ID integrity code head `d604cf7bb0e8c54e7bce859f5725550a2750604a` passed exact-head Windows/macOS/Linux push and PR CI and all three PR artifacts were inspected. Private real-PPKX fixture validation remains pending because `ARCGIS_FIXTURES_TOKEN` is not configured. PR #5 remains draft; manifest permissions are `files`-only and execution remains disabled.
 
 **Date:** 2026-12-20  
 **Target RustGIS:** 0.11.0  
@@ -1031,7 +1031,7 @@ The read-only APRX planner and schedule builder now share one `RUSTGIS_MAX_GROUP
 Exact code head: `b317d87fb2f5e262010170c334e2c8c36eca2bd5`.
 
 - Push CI [50643747079](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50643747079) and PR CI [50643752370](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50643752370) passed on Windows, macOS, and Linux.
-- Unified plugin foundation: 178 tests ran per platform; all 178 passed, with one private real-PPKX inspection test skipped per platform because `ARCGIS_FIXTURES_TOKEN` was not configured.
+- Unified plugin foundation: 178 tests ran per platform; 177 passed and one private real-PPKX inspection test was skipped per platform because `ARCGIS_FIXTURES_TOKEN` was not configured.
 - Preserved package importer: 62 tests passed per platform with one expected warning. Helper protocol: 13 tests per platform with expected OS-specific skips; style converter: 5 tests; layout converter: 4 tests.
 - New planner regressions cover empty/malformed paths, duplicate sibling paths, parent-inconsistent paths, acceptance at eight group levels, rejection at nine levels, multiple empty groups at root/nested levels, and multiple layers inside nested groups. Executor coverage also rejects an over-depth group even when that group is deferred. Existing fake-host and outline-port tests cover rejection of a ninth nested level.
 
@@ -1044,3 +1044,26 @@ Exact code head: `b317d87fb2f5e262010170c334e2c8c36eca2bd5`.
 All three outer and inner ZIP archives passed integrity checks. Each plugin contains 20 unique safe entries and 15 Python source files; every Python file parses successfully. All three manifests require RustGIS `0.11.0`, retain process runtime ABI 1 and `files`-only permissions, and expose only the three existing non-mutating commands. All 18 normalized non-binary entries match across platforms. Platform converter binaries have expected ELF64, Mach-O, and PE32+ x86-64 formats.
 
 This accepts the planner/executor structural preflight and fake-host regressions only. The private real-PPKX inspection test was skipped, so the nested `CIMGroupLayer.Layers` direction remains unverified. No live RustGIS Desktop behavior, native project reconstruction, or production host mutation is established. Keep `execution_enabled=false`, manifest permissions `files`-only, and PR #5 draft.
+
+
+## Native ID and outline-inventory integrity — exact-head test-only acceptance — 2026-12-20
+
+The transaction runner's `_records_by_id` now accepts only non-negative integer IDs (booleans, strings, negative values, and missing IDs are rejected) for the published RustGIS `info.project` layer/group/table inventories. Duplicate IDs are rejected before they can be collapsed into dictionaries. The test-only RustGIS outline reconstruction independently validates that layer-order IDs and group IDs are numeric, non-negative, and unique; rejects missing group-child layer IDs; and rejects duplicate layer membership inside a group. Existing parent/group-chain checks still reject missing or cyclic group parents and the shared eight-level depth ceiling.
+
+Exact code head: `d604cf7bb0e8c54e7bce859f5725550a2750604a`.
+
+- Push CI [50644993168](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50644993168) and PR CI [50644997113](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50644997113) passed on Windows, macOS, and Linux.
+- Unified plugin foundation: 183 tests ran per platform; 182 passed and one private real-PPKX inspection test was skipped per platform because `ARCGIS_FIXTURES_TOKEN` is not configured.
+- Preserved package importer: 62 tests passed per platform with one expected warning. Helper protocol: 13 tests per platform (Windows 5 platform-specific skips; macOS/Linux 2 each); style converter: 5 tests; layout converter: 4 tests.
+- APRX test-module method counts: transaction runner 73; executor 27; plan builder 18; execution budget 24; fake host 12.
+- New tests cover missing, duplicate, boolean, string, and negative inventory IDs; duplicate layer-order IDs; malformed group IDs; missing group-child layer references; and duplicate group-child membership.
+
+| Platform | PR artifact ID | Outer ZIP SHA-256 | Inner `.rgplugin` SHA-256 |
+|---|---:|---|---|
+| Linux | `17373737216` | `ca1e3de86702bdd9fdb75df2c854beea0ff3c4205d3fec06a8b81ad0a94a4201` | `4fea044f9e1e0748796bd3e6843648b5d87e0b2ebb582937da63892db02ca454` |
+| Windows | `17372809240` | `ef58d6bbdebe786a312903ee596d556ee63ece0b91c199bf9ac114224f870f60` | `2075cf6f8611d93798240e00956fdbf48a6a9106619236d42d2c08e046ceb3a9` |
+| macOS | `17373387995` | `e770fcd2581614d78ae80681b6b423898a8918902c303e981076b1c60b3e75a0` | `c7402b5530963c32bd698c549719e84f118e573ab9ecc8228a559cb6860199e8` |
+
+All three outer ZIPs passed integrity checks. Each inner plugin contains 20 unique safe entries and 15 Python source files; all Python files parse successfully. Manifests retain RustGIS `0.11.0`, process ABI 1, `files`-only permissions, and only the three existing non-mutating commands. All 18 normalized non-binary entries match across platforms. Platform binaries have the expected ELF64, Mach-O, and PE32+ x86-64 formats.
+
+This is still a test-only inventory/outline gate. The private real-PPKX test was skipped, so nested `CIMGroupLayer.Layers` direction remains unverified. No live RustGIS Desktop behavior, native project reconstruction, or production host mutation is established. Keep `execution_enabled=false`, manifest permissions `files`-only, and PR #5 draft.

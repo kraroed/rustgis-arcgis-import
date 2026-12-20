@@ -442,7 +442,7 @@ Exact-head code commit `10c9177025c3f63250f4ca66b8d17a19a9487894` passed Windows
 - [x] The planner rejects empty/malformed, duplicate-sibling, and parent-inconsistent `order_path` values; the executor repeats structural validation before any host operation.
 - [x] Regressions cover eight-level acceptance, nine-level rejection (including a deferred group), multiple layers inside nested groups, and multiple empty groups at root and nested levels.
 - [ ] Esri documents `CIMGroupLayer.Layers` as an ordered collection but does not explicitly state its direction in the public property description. The current implementation applies the CIMMap bottom-to-top assumption to nested group arrays; validate this against representative PPKX data before claiming nested-group order fidelity. The private fixture test remains skipped.
-- [ ] Duplicate/missing stable identity edge cases remain part of the broader outline audit.
+- [x] Duplicate/missing native-ID edge cases are rejected: the inventory reader requires non-negative numeric IDs and rejects duplicates; outline reconstruction rejects duplicate layer order, malformed/missing IDs, missing group-child references, and duplicate group-child membership.
 
 Source references:
 - [Esri CIMMap ordered drawing semantics](https://pro.arcgis.com/en/pro-app/3.5/sdk/api-reference/topic2824.html)
@@ -476,6 +476,15 @@ Exact-head push CI `50641945685` and PR CI `50641949417` passed on Windows/macOS
 
 The planner now imports the shared `RUSTGIS_MAX_GROUP_DEPTH = 8` contract from the plan module. It validates each map's complete structural layer/group inventory before returning the plan: non-empty non-negative integer paths, one-component root paths, existing group parents, exact parent-path prefixes, unique sibling paths, unique stable object keys where available, consistent declared depth, acyclic group parentage, and the published eight-level maximum. These checks apply to groups even when their references/resources are deferred. The executor independently validates the complete group inventory and checks depth before generating host operations. The fake host and `Map::outline` reconstruction use the same constant through the executor import.
 
-Exact code head `b317d87fb2f5e262010170c334e2c8c36eca2bd5` passed Windows/macOS/Linux push CI [50643747079](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50643747079) and PR CI [50643752370](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50643752370). Each platform ran 178 unified tests; all passed, with one private real-PPKX inspection test skipped. All three PR artifacts were downloaded and inspected; hashes and package-integrity details are recorded in `PROTOTYPE_STATUS.md`.
+Exact code head `b317d87fb2f5e262010170c334e2c8c36eca2bd5` passed Windows/macOS/Linux push CI [50643747079](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50643747079) and PR CI [50643752370](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50643752370). Each platform ran 178 unified tests; 177 passed and one private real-PPKX inspection test was skipped. All three PR artifacts were downloaded and inspected; hashes and package-integrity details are recorded in `PROTOTYPE_STATUS.md`.
 
 This remains a read-only planner and fake-host acceptance. It does not validate the serialized direction of nested `CIMGroupLayer.Layers`, live RustGIS Desktop behavior, or native project reconstruction. Keep `execution_enabled=false`, `files`-only permissions, and PR #5 draft.
+
+
+## Native ID and outline-inventory integrity — exact-head test-only acceptance — 2026-12-20
+
+The published RustGIS v0.11.0 `info.project` response exposes numeric IDs for map layers, layer groups, and project tables. The fake-host transaction runner now rejects missing, boolean, string, negative, or duplicate IDs before dictionary construction. The test-only `Map::outline` port also rejects malformed/duplicate layer-order IDs, malformed group IDs, child references to absent layers, and duplicate layer membership. This prevents duplicate or malformed IDs from being silently collapsed while reconstructing the mixed outline.
+
+Exact code head `d604cf7bb0e8c54e7bce859f5725550a2750604a` passed Windows/macOS/Linux push CI [50644993168](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50644993168) and PR CI [50644997113](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50644997113): 183 unified tests ran per platform, 182 passed and one private real-PPKX inspection test was skipped. Artifact IDs and hashes are recorded in `PROTOTYPE_STATUS.md`.
+
+This is fake-host verification only. The private fixture test remains skipped; nested `CIMGroupLayer.Layers` direction and live RustGIS Desktop behavior are unverified. Keep the runtime non-executing and PR #5 draft.
