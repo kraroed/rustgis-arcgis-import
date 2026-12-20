@@ -108,10 +108,12 @@ The desktop test report must record the exact RustGIS version, plugin commit and
 
 ## 6. Explicit approval gates
 
+- [x] Architecture decision: one integrated plugin command and package-level undo, with handled per-map failures and whole-command rollback on fatal process failure (user approval, 2026-12-19).
+
 - [ ] User approves changing the manifest from files to edit + files.
 - [ ] User approves the install-prompt explanation and acknowledges the process plugin is not sandboxed.
-- [ ] Published v0.11.0 host permission and undo behavior is fully reviewed for all proposed commands.
-- [ ] Disposable-project test plan is approved before any desktop mutation test.
+- [x] Published v0.11.0 host permission and undo behavior is reviewed for the proposed command set; package-level undo was explicitly selected by the user on 2026-12-19.
+- [ ] User approves the disposable-project test plan before any desktop mutation test.
 - [ ] The exact reviewed artifact passes CI and package inspection.
 - [ ] The real desktop success path, save/reopen, source immutability, and recovery behavior are recorded.
 
@@ -124,3 +126,10 @@ The fake-host model now snapshots/restores project state separately from externa
 A handled later-map error is compensated and returned as a successful plugin-command summary, preserving earlier successful maps; they are committed together in one undo step. A simulated process termination after a later map import restores the whole original project snapshot, while the temporary map file remains. This matches the published v0.11.0 outer plugin guard contract. It does not test a live process or desktop behavior.
 
 The recommended architecture is one integrated mutating plugin command with per-map logical compensation and package-level undo. If independent per-map durability across process timeout/termination is required, separate plugin invocations or a session-plugin design must be explicitly approved before changing the interaction model.
+
+
+## 7. Stale temporary-file recovery
+
+The test-only lifecycle runner now models unique plugin-owned run directories and a manifest listing exact temporary map files. On a later invocation, it may remove only stale (24-hour threshold in the test model) files whose owner, run ID, namespace, strict filename inventory, and actual file inventory all match. Fresh runs, foreign owners, escaping paths, and unlisted files are preserved. Normal completion removes the exact temporary file and empty run marker; simulated process termination leaves the marker for later recovery.
+
+This is not yet a production filesystem implementation. Before enabling host mutation, implement exclusive marker creation, canonical containment, no-follow/lstat checks for symlinks and reparse points, race-safe inventory validation, strict file deletion, and fail-closed recovery using the published RustGIS file/temp APIs. Never recursively delete a run directory or any unrecognized file.

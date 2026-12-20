@@ -620,3 +620,19 @@ Exact PR #5 head `78fa64191f7a9df30519e34ee2f3da769d6f02f6` passed Windows, Linu
 - All outer/inner ZIPs passed integrity checks; each package has 20 unique safe entries; manifest remains ArcGIS Import 0.1.0, process ABI 1, minimum RustGIS 0.11.0, `files` permission only. Binaries are PE32+ x86-64, Mach-O arm64, and ELF64 x86-64. Normalized non-binary package content matches across platforms.
 
 This still does not establish real desktop behavior, real process termination, native map reconstruction, or visual fidelity. Private fixture checkout remains skipped, not passed. PR #5 remains draft.
+
+
+## User architecture decision and stale-temp recovery model — 2026-12-19
+
+The user approved the recommended architecture: one integrated mutating plugin command and one package-level undo step. Handled per-map failures are reported while earlier successful maps remain; fatal process failure or timeout rolls back the entire invocation. Independent per-map durability and a session/multi-command workflow are out of scope.
+
+A test-only stale temporary-file recovery model has been added:
+- Unique plugin-owned run namespace and run ID.
+- Ownership marker records owner, run ID, creation time, and exact intended map files before writes.
+- Next-invocation recovery only considers stale runs (24 hours in the model), exact owner/namespace, strict direct-child file names, and exact actual-vs-recorded inventory.
+- Fresh runs, foreign plugin records, malformed/escaping/unlisted files, and inventory mismatches are preserved.
+- Normal completion removes the exact saved map file and empty marker; simulated process termination leaves it for later recovery.
+
+Three new tests cover old-vs-fresh/foreign cleanup, fail-closed unsafe inventory, and recovery after a simulated prior process termination. The implementation is test-only and cannot access real files. It does not prove canonical path safety, POSIX symlink/Windows reparse-point handling, race resistance, filesystem permissions, or real RustGIS temp APIs. Production filesystem recovery remains a gate before host mutation.
+
+Exact importer code head: 430407272a96ababadf852292966591847394d57. Its exact-head CI result is pending. Previous verified baseline remains [run 50560799066](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50560799066): 24 lifecycle tests / 89 unified tests per platform, one private-fixture test skipped. Do not conflate that baseline with the new 27-test lifecycle code.

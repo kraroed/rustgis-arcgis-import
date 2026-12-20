@@ -371,3 +371,10 @@ The permission-review proposal and its links also passed exact-head Windows/Linu
 The published RustGIS v0.11.0 host contract wraps a mutating plugin command in one project snapshot/undo step; nested built-in host commands share that transaction. A handled per-map failure can be compensated while earlier successful maps are retained, but all successful maps commit together. A fatal process timeout/error rolls the entire command back. Temporary map files are external writes and may remain after process termination. The fake-host suite now tests these cases (24 lifecycle tests; 89 unified tests per platform in exact-head run 50560799066).
 
 The design records this boundary and recommends the integrated package-level undo model. Independently durable per-map commits would require a different session/multi-command interaction model and explicit approval. No real host mutation is enabled.
+
+
+## Confirmed reconstruction transaction model
+
+The selected design is one integrated plugin command and one package-level RustGIS undo step. Per-map staging is a logical compensation boundary: a handled later-map failure is reported while earlier completed maps are retained; fatal process failure rolls back the entire invocation. The user approved this architecture on 2026-12-19. Independent per-map durability and a session/multi-command workflow are out of scope.
+
+The fake-host runner now includes a test-only stale temporary-file ownership/recovery model. This is not a production filesystem implementation; real canonical-path, symlink/reparse-point, race, and file-permission safety must be implemented and reviewed before runtime mutation. The current manifest remains files-only.

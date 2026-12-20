@@ -229,8 +229,31 @@ Consequences:
 
 The expanded fake-host suite passed 24 lifecycle tests within the 89-test unified suite on all three platforms in exact PR #5 head `78fa64191f7a9df30519e34ee2f3da769d6f02f6`, [run 50560799066](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50560799066). It is still a simulation; no live RustGIS process or desktop project mutation was tested.
 
-### Architecture decision still required
+### Architecture decision — confirmed by user 2026-12-19
 
-The recommended default is one integrated mutating plugin command: per-map errors are handled and reported; successful maps are retained and committed together as one package-level undo step; fatal process failure rolls the whole invocation back. This preserves the current integrated workflow without claiming independent per-map durability.
+**Selected: one integrated mutating plugin command with package-level undo.** The user explicitly approved this recommendation.
 
-If the requirement is instead that each map remain independently committed and undoable even when the overall process times out or terminates, the design must change to separate plugin command invocations or a session-plugin workflow. That changes the user interaction/undo model and must not be selected without explicit approval. Keep runtime mutation disabled until this decision, the permission approval, and disposable-project desktop gate are resolved.
+- A normal APRX import invocation will be one RustGIS plugin command and one undo step.
+- Per-map staging/compensation remains a logical recovery boundary. A handled failure in a later map is reported in the successful command summary; previously completed maps are retained.
+- An unhandled fatal process failure or timeout rolls back all project mutations from the invocation. The design does not promise independent per-map durability across that boundary.
+- Do not introduce a session-plugin or multi-command workflow for independent map commits.
+- This decision does not approve the edit permission, a not-sandboxed process-plugin install prompt, or real desktop mutations. Those gates remain separate and closed.
+
+## Stale temporary map-file recovery policy
+
+The outer project snapshot does not include files written by map.save. A process kill can therefore roll the project back while leaving a temporary map file. The test-only runner now models a recoverable ownership manifest and a conservative next-invocation cleanup policy.
+
+Required production policy before enabling host mutation:
+
+1. Use a dedicated plugin-owned temporary namespace and a unique, opaque run ID; never use predictable shared filenames directly under a general temp root.
+2. Create the run ownership marker exclusively before the first temporary write. Record plugin owner ID, marker schema version, run ID, creation time, and the exact relative filenames the run is permitted to create. Register each intended file before writing it.
+3. Use a conservative stale threshold (24 hours in the test model). Do not touch fresh or currently active runs.
+4. Before deleting anything, validate the marker owner/schema/run ID, canonical containment beneath the exact plugin namespace, and a strict allowlist of direct-child temporary filenames. Require the actual file inventory to equal the marker inventory.
+5. Reject symlinks, reparse points, directories, path traversal, absolute paths, unexpected extensions, unknown/unlisted files, duplicate entries, malformed markers, and ownership ambiguity. A real implementation must use no-follow/lstat-style checks and must not rely on string-prefix checks alone for filesystem containment.
+6. Delete only individually validated regular files and the exact marker. Do not recursively delete a run directory. If any check or deletion fails, preserve the remaining files and report recovery required.
+7. Remove the marker on normal completion only after all registered files are removed. A killed process leaves the marker for a later invocation to inspect.
+8. Never remove another plugin's files, arbitrary user files, source package resources, or any file outside this namespace.
+
+The fake-host recovery helper is a policy simulation, not a real filesystem implementation. It validates exact namespace/owner/run-ID/file-list shape and tests old versus fresh and foreign/unsafe records. It cannot validate Windows reparse points, POSIX symlinks, races, canonical path handling, filesystem permissions, or actual RustGIS temp-directory APIs. Those require a separate implementation and security review before mutation is enabled.
+
+The new stale-temp tests and transaction runner changes are pending exact-head CI at importer commit 430407272a96ababadf852292966591847394d57. No test result is claimed here.
