@@ -8,7 +8,7 @@
 
 The current importer can parse APRX CIM structure, build a typed relationship/data-source graph, and verify FileGDB catalog names through the read-only `verify-extracted-data` command. A user also confirmed extraction of 113 resources and a separate live catalog verification with two APRX files, two FileGDB workspaces, and four of four referenced datasets found. These results establish extraction and catalog-name verification only. They do not establish dataset loading, feature-content validity, map reconstruction, table import, or visual fidelity.
 
-The active PR #5 remains draft. Its current head is recorded in the master workflow/checklist; its current CI is still in progress at the time this design was written. No runtime importer should be enabled on the basis of the existing schedule builder.
+The active PR #5 remains draft. At the time this design was first written, exact-head CI was pending; the subsequent cross-platform CI and artifact inspection are recorded below. The current test-only fake-host contract additions have their own exact-head CI run pending. No runtime importer should be enabled on the basis of the existing schedule builder.
 
 ## 2. Native capability constraints
 
