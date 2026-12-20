@@ -349,3 +349,12 @@ Run 50570761595 failed on macOS and Linux because the invalid-workspace test use
 Corrected exact PR #5 head `8567d5504014df2388f8fb25b1ff86cd4f7a6720` passed Windows/macOS/Linux in [run 50570988332](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50570988332). The unified suite ran 124 tests per platform (one private fixture test skipped); preserved package importer tests ran 62 per platform with one expected warning. The 23 budget tests and 36 transaction-runner tests passed within the unified suite. All three artifacts passed archive/manifest/path-safety checks and cross-platform non-binary content comparison; hashes and binary formats are in `PROTOTYPE_STATUS.md`.
 
 This accepts the test-only deadline and workspace-bound model, not a live host adapter, measured timing, real project mutation, or native APRX reconstruction. Keep `execution_enabled: false`, permissions `files`-only, and PR #5 draft until separate host-permission review and disposable-project desktop approval.
+
+
+## Project-global table side effects and recovery reporting
+
+The published host inventory contract exposes project-level tables separately from the active map's layer/group inventory. Therefore, every future `layer.addData` operation must compare both the active-map layer/group state and the project-global table state before and after the call.
+
+The fake-host transaction model now records added, removed, and changed table IDs as separate categories. If a table side effect occurs, staging-map removal is only a partial compensation: the transaction must be reported as `recovery_required` with `manual_review_required` status, even when the staging map itself was successfully removed. The importer must not guess at deleting or restoring a project-global table. An exact native API, ownership guarantee, and rollback contract must be established before automated repair is designed.
+
+This is test-only evidence. The fake host proves the runner's reporting behavior under simulated table side effects; it does not establish that the published RustGIS host actually produces those effects during `layer.addData`, nor does it implement live recovery. No runtime mutation or manifest permission change is authorized by this model.
