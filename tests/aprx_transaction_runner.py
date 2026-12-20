@@ -137,7 +137,8 @@ class _DeadlineHost:
         if elapsed > upper_bound:
             raise ExecutionBudgetError(
                 f"Host command {command} exceeded its calibrated upper bound "
-                f"({elapsed:.2f}s elapsed; {upper_bound:.2f}s allowed)."
+                f"({elapsed:.2f}s elapsed; {upper_bound:.2f}s allowed).",
+                host_call_started=True,
             )
         return response
 
@@ -423,6 +424,10 @@ class FakeHostTransactionRunner:
 
             except Exception as exc:
                 failure = str(exc)
+                if isinstance(exc, ExecutionBudgetError) and not exc.host_call_started:
+                    # A pre-call refusal did not attempt the host mutation. Allow
+                    # the reserved cleanup pool to retry any pending staging removal.
+                    cleanup_attempted = False
                 if imported_name is not None:
                     imported_unverified = True
                     state = "imported_unverified"
@@ -449,18 +454,22 @@ class FakeHostTransactionRunner:
                                 state = "rollback_failed"
                                 failure = f"{failure}; cleanup failed: {cleanup_exc}"
                 elif staging_name is not None:
-                    if cleanup_attempted:
-                        cleanup = "failed"
-                        state = "rollback_failed"
-                    else:
-                        try:
+                    try:
+                        current_names = _map_inventory(self.host, cleanup=True)["maps"]
+                        if staging_name not in current_names:
+                            cleanup = "already_absent"
+                            state = "rolled_back"
+                        elif cleanup_attempted:
+                            cleanup = "failed"
+                            state = "rollback_failed"
+                        else:
                             cleanup_attempted = True
                             cleanup = self._cleanup_staging(staging_name, before_names, cleanup_mode=True)
                             state = "rolled_back" if cleanup in {"removed", "already_absent", "removed_after_error"} else "rollback_failed"
-                        except Exception as cleanup_exc:
-                            cleanup = "failed"
-                            state = "rollback_failed"
-                            failure = f"{failure}; cleanup failed: {cleanup_exc}"
+                    except Exception as cleanup_exc:
+                        cleanup = "failed"
+                        state = "rollback_failed"
+                        failure = f"{failure}; cleanup failed: {cleanup_exc}"
                 else:
                     # A command may have mutated before its response was lost. A map
                     # inventory diff is diagnostic only; without the returned exact
