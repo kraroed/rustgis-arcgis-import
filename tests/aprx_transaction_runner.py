@@ -168,8 +168,8 @@ def _records_by_id(records: Any, label: str) -> dict[Any, dict[str, Any]]:
         if not isinstance(record, dict):
             raise TransactionFailure(f"Host returned a malformed {label} record.")
         identity = record.get("id")
-        if isinstance(identity, bool) or not isinstance(identity, (int, str)) or identity == "":
-            raise TransactionFailure(f"Host returned a {label} record without a stable ID.")
+        if isinstance(identity, bool) or not isinstance(identity, int) or identity < 0:
+            raise TransactionFailure(f"Host returned a {label} record without a valid numeric ID.")
         if identity in result:
             raise TransactionFailure(f"Host returned duplicate {label} IDs.")
         result[identity] = deepcopy(record)
@@ -350,8 +350,18 @@ def _rustgis_outline_tree(
     layer_order: list[int], group_inventory: dict[Any, dict[str, Any]]
 ) -> tuple[Any, ...]:
     """Port RustGIS v0.11.0 Map::outline using info.project's layer/group fields."""
+    if (
+        not isinstance(layer_order, list)
+        or any(isinstance(identity, bool) or not isinstance(identity, int) or identity < 0 for identity in layer_order)
+    ):
+        raise TransactionFailure("Project outline has a missing or malformed layer ID.")
+    if len(layer_order) != len(set(layer_order)):
+        raise TransactionFailure("Project outline contains duplicate layer IDs.")
+
     group_chains: dict[int, list[int]] = {}
     for group_id, group in group_inventory.items():
+        if isinstance(group_id, bool) or not isinstance(group_id, int) or group_id < 0:
+            raise TransactionFailure("Project outline has a missing or malformed group ID.")
         chain = [group_id]
         seen = {group_id}
         parent_id = group.get("parent")
@@ -375,9 +385,13 @@ def _rustgis_outline_tree(
         children = group.get("layers")
         if not isinstance(children, list):
             raise TransactionFailure("Project outline has an invalid group child list.")
+        seen_children: set[int] = set()
         for layer_id in children:
             if isinstance(layer_id, bool) or not isinstance(layer_id, int) or layer_id not in layer_order_set:
                 raise TransactionFailure("Project outline references a missing or malformed layer ID.")
+            if layer_id in seen_children:
+                raise TransactionFailure("Project outline contains duplicate layer membership.")
+            seen_children.add(layer_id)
             if layer_id in layer_chains and layer_chains[layer_id] != group_chains[group_id]:
                 raise TransactionFailure("Project outline assigns a layer to multiple groups.")
             layer_chains.setdefault(layer_id, group_chains[group_id])

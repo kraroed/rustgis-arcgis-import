@@ -3,7 +3,7 @@ import unittest
 from aprx_execution_budget import ExecutionBudgetError
 from aprx_transaction_runner import (
     FakeHostTransactionRunner, TransactionFailure, _DeadlineHost,
-    _rustgis_outline_tree, recover_stale_temp_runs,
+    _records_by_id, _rustgis_outline_tree, recover_stale_temp_runs,
 )
 from fake_rustgis_host import FakeMap, FakeRustGisHost, HostCommandError, ProcessTermination
 
@@ -1199,6 +1199,35 @@ class AprxTransactionRunnerTests(unittest.TestCase):
             )
         self.assertEqual(host.calls, [])
 
+
+    def test_info_project_inventory_rejects_missing_duplicate_and_non_numeric_ids(self):
+        cases = [
+            ([{"id": 1}, {"id": 1}], "duplicate layer IDs"),
+            ([{"name": "Missing ID"}], "without a valid numeric ID"),
+            ([{"id": True}], "without a valid numeric ID"),
+            ([{"id": "1"}], "without a valid numeric ID"),
+            ([{"id": -1}], "without a valid numeric ID"),
+        ]
+        for records, message in cases:
+            with self.subTest(records=records):
+                with self.assertRaisesRegex(TransactionFailure, message):
+                    _records_by_id(records, "layer")
+
+    def test_rustgis_outline_rejects_duplicate_layer_order_ids(self):
+        with self.assertRaisesRegex(TransactionFailure, "duplicate layer IDs"):
+            _rustgis_outline_tree([1, 1], {})
+
+    def test_rustgis_outline_rejects_non_numeric_group_ids(self):
+        with self.assertRaisesRegex(TransactionFailure, "malformed group ID"):
+            _rustgis_outline_tree([], {"group-1": {"parent": None, "layers": []}})
+
+    def test_rustgis_outline_rejects_missing_group_child_layer_ids(self):
+        with self.assertRaisesRegex(TransactionFailure, "missing or malformed layer ID"):
+            _rustgis_outline_tree([1], {10: {"parent": None, "layers": [2]}})
+
+    def test_rustgis_outline_rejects_duplicate_group_child_layer_ids(self):
+        with self.assertRaisesRegex(TransactionFailure, "duplicate layer membership"):
+            _rustgis_outline_tree([1], {10: {"parent": None, "layers": [1, 1]}})
 
     def test_rustgis_outline_rejects_a_ninth_group_level(self):
         groups = {}
