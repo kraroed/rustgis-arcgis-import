@@ -335,6 +335,7 @@ class AprxTransactionRunnerTests(unittest.TestCase):
         self.assertEqual(tx["state"], "recovery_required")
         self.assertTrue(tx["project_global_recovery_required"])
         self.assertEqual(tx["project_global_recovery_status"], "manual_review_required")
+        self.assertIn("table remove refused", tx["failure"])
         self.assertEqual(tx["project_global_table_changes"]["added_ids"], [14])
         self.assertEqual(tx["project_global_table_changes"]["cleaned_up_ids"], [])
         self.assertEqual(host.tables, [{"id": 14, "name": "Private table"}])
