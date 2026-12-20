@@ -200,7 +200,11 @@ def _expected_group_structure(
             direct = operation.get("layer_node_keys", [])
             if not isinstance(direct, list) or any(key not in layer_ids for key in direct):
                 raise TransactionFailure("Group structure schedule references an unknown layer.")
+            raw_name = operation.get("name") or "Group"
+            if not isinstance(raw_name, str):
+                raise TransactionFailure("Group structure schedule has a non-text group name.")
             expected[group_ids[node_key]] = {
+                "name": raw_name.strip(),
                 "parent": group_ids.get(parent_key),
                 "layers": set(layer_ids[key] for key in direct),
             }
@@ -231,6 +235,8 @@ def _group_structure_mismatches(
             or actual_parent != expected_parent
         ):
             mismatches.append(f"group {group_id} parent mismatch")
+        if actual.get("name") != structure["name"]:
+            mismatches.append(f"group {group_id} name mismatch")
         actual_layers = actual.get("layers")
         expected_layers = structure["layers"]
         if (
