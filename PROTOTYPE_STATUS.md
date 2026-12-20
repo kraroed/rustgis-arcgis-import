@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-20  
 **Target RustGIS:** 0.11.0  
-**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. The test-only fake-host transaction runner now reconstructs RustGIS's mixed layer/group outline and compares it with the planned top-first tree before save and after import; it also verifies exact layer/group IDs, group names, parentage, direct membership, table invariants, response recovery, and cleanup. Exact-head Windows/macOS/Linux push and PR CI passed at code head `10c9177025c3f63250f4ca66b8d17a19a9487894` in PR run 50578356998; all three platform artifacts were downloaded and inspected. No live host adapter, runtime mutation, or native project reconstruction is enabled; manifest remains `files`-only and PR #5 remains draft.
+**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. The test-only fake-host transaction runner reconstructs RustGIS's mixed layer/group outline and compares it with the planned top-first tree before save and after import; it also verifies exact layer/group IDs, group names, parentage, direct membership, table invariants, response recovery, and cleanup. The deferred-resource planner/scheduler implementation at source head `6d26a539047de62a1402212a3860e9afef3e1076` passed exact-head Windows/macOS/Linux push and PR CI (runs `50640627080` and `50640630081`); artifacts were downloaded and inspected. Private real-PPKX fixture validation remains skipped because `ARCGIS_FIXTURES_TOKEN` is unavailable. No live host adapter, runtime mutation, or native project reconstruction is enabled; manifest remains `files`-only and PR #5 remains draft.
 
 ## Unified plugin foundation now present
 
@@ -982,8 +982,23 @@ PR-run artifact inspection:
 All three packages contain 20 unique safe entries with no absolute paths, traversal paths, duplicate entries, or backslash path separators. All retain `files`-only permissions, process runtime, minimum RustGIS 0.11.0, and the three existing read-only commands. The 18 common non-binary files match after CRLF/LF normalization. Platform binaries have expected ELF64, Mach-O arm64, and PE32+ signatures.
 
 
-## Explicit deferred-resource planning — implementation candidate — 2026-12-20
+## Explicit deferred-resource planning — exact-head test-only acceptance — 2026-12-20
 
-The planner now emits a deterministic `deferred_resources` inventory for unresolved layer/group references, unverified/ambiguous/missing/unsupported data sources, and standalone tables. The executor accepts a partial plan and schedules only verified resources. Deferred layer/table resources never become native host commands. If a group is deferred, its descendants are also deferred rather than being imported outside their intended hierarchy. Unreachable maps are inventoried and skipped.
+The planner emits a deterministic `deferred_resources` inventory for unresolved layer/group references, unverified/ambiguous/missing/unsupported data sources, unreachable maps, and standalone tables. The executor accepts a partial plan and schedules only verified resources. Deferred resources never become native host commands. If a group is deferred, its descendants are also deferred rather than being imported outside their intended hierarchy.
 
-This is a read-only schedule-building change only. The schedule remains `execution_enabled=false`; manifest permissions remain `files`-only; PR #5 remains draft. Acceptance requires exact-head cross-platform CI and artifact inspection. No live host mutation or desktop fidelity is claimed.
+Exact implementation head: `6d26a539047de62a1402212a3860e9afef3e1076`.
+
+- Push CI [50640627080](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50640627080) and PR CI [50640630081](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50640630081) passed on Windows, macOS, and Linux.
+- Unified plugin foundation: 168 tests passed per platform; one private real-PPKX inspection test skipped per platform because `ARCGIS_FIXTURES_TOKEN` was not configured.
+- Preserved package importer: 62 tests passed per platform with one expected warning. Style converter: 5 passed; layout converter: 4 passed; helper protocol: 13 tests per platform with expected OS-specific skips.
+- All three push-run artifacts were downloaded and inspected. Each outer ZIP and inner `.rgplugin` passed integrity checks; each plugin contains 20 entries, includes both APRX planning modules plus the APRX reader/graph modules, and retains the `files`-only manifest. The 18 common non-binary entries match after CRLF/LF normalization. Platform binaries are Windows PE32+, Linux ELF64, and macOS Mach-O arm64.
+
+| Platform | Artifact ID | Outer ZIP SHA-256 | Inner `.rgplugin` SHA-256 |
+|---|---:|---|---|
+| Windows | `17371917729` | `05779b4f979fca6338fcac9c9321ab148da1a3c0012ee54b7dd773b2cb363bad` | `e5d18f3b4e718fc425c1a87c70754e7eeb7aef99694e32ed3c58fa3159759e5d` |
+| Linux | `17372425557` | `746565be2a8d52046700a5b3517c1dca7a6417525ee0df57c4d0d2d72d7fd11a` | `2205050d4ffd0fdc02ffe934e6fa6a8a9d8942d9775a9af4406f60ca1521d376` |
+| macOS | `17372226217` | `7375e748fca355ce2f31f7e821e0c6cf8f90f9b0569128fc08887d51cb0b8755` | `4abd4a1d609a94303c4a3b16c98fd8365125fc45dffdfe4ca1c1d4da268fcc87` |
+
+The private real-PPKX test was skipped on all platforms; the workflow explicitly warns that it is skipped, not passed. Therefore this accepts the synthetic partial-planning/deferred-resource implementation and its cross-platform test artifacts only. It does not validate private PPKX inspection, nested `CIMGroupLayer.Layers` ordering, live RustGIS Desktop behavior, native project reconstruction, or real host mutation.
+
+The schedule remains read-only with `execution_enabled=false`; manifest permissions remain `files`-only; PR #5 remains draft.
