@@ -259,7 +259,73 @@ class AprxTransactionRunnerTests(unittest.TestCase):
         result = FakeHostTransactionRunner(host).run(one_map_schedule())
         self.assertEqual(result["transactions"][0]["state"], "rolled_back")
         self.assertIn("exactly one owned layer ID", result["transactions"][0]["failure"])
+        self.assertFalse(result["transactions"][0]["project_global_recovery_required"])
         self.assertEqual(host.call("info.project")["maps"], ["Existing"])
+
+    def test_unexpected_project_table_from_layer_add_requires_manual_recovery(self):
+        class TableSideEffectHost(FakeRustGisHost):
+            def _dispatch(self, command, params):
+                result = super()._dispatch(command, params)
+                if command == "layer.addData":
+                    self.tables.append({"id": "unexpected-table", "name": "Private table"})
+                return result
+
+        host = TableSideEffectHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "recovery_required")
+        self.assertEqual(tx["cleanup"], "removed")
+        self.assertTrue(tx["project_global_recovery_required"])
+        self.assertEqual(tx["project_global_recovery_status"], "manual_review_required")
+        self.assertEqual(tx["project_global_table_changes"]["added_ids"], ["unexpected-table"])
+        self.assertEqual(tx["project_global_table_changes"]["removed_ids"], [])
+        self.assertEqual(tx["project_global_table_changes"]["changed_ids"], [])
+        self.assertEqual(host.tables, [{"id": "unexpected-table", "name": "Private table"}])
+        self.assertTrue(result["original_maps_preserved"])
+
+    def test_changed_project_table_from_layer_add_is_reported_without_guessing_repair(self):
+        class TableSideEffectHost(FakeRustGisHost):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                self.tables = [{"id": 7, "name": "Existing table"}]
+
+            def _dispatch(self, command, params):
+                result = super()._dispatch(command, params)
+                if command == "layer.addData":
+                    self.tables[0]["name"] = "Changed table"
+                return result
+
+        host = TableSideEffectHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "recovery_required")
+        self.assertTrue(tx["project_global_recovery_required"])
+        self.assertEqual(tx["project_global_table_changes"]["added_ids"], [])
+        self.assertEqual(tx["project_global_table_changes"]["removed_ids"], [])
+        self.assertEqual(tx["project_global_table_changes"]["changed_ids"], [7])
+        self.assertEqual(host.tables, [{"id": 7, "name": "Changed table"}])
+
+    def test_removed_project_table_from_layer_add_is_reported_without_guessing_repair(self):
+        class TableSideEffectHost(FakeRustGisHost):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                self.tables = [{"id": 8, "name": "Existing table"}]
+
+            def _dispatch(self, command, params):
+                result = super()._dispatch(command, params)
+                if command == "layer.addData":
+                    self.tables.clear()
+                return result
+
+        host = TableSideEffectHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "recovery_required")
+        self.assertTrue(tx["project_global_recovery_required"])
+        self.assertEqual(tx["project_global_table_changes"]["added_ids"], [])
+        self.assertEqual(tx["project_global_table_changes"]["removed_ids"], [8])
+        self.assertEqual(tx["project_global_table_changes"]["changed_ids"], [])
+        self.assertEqual(host.tables, [])
 
     def test_post_import_inventory_failure_preserves_imported_map_as_unverified(self):
         class FailOnceAfterImportHost(FakeRustGisHost):
