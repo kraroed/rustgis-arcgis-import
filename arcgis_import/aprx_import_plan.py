@@ -206,6 +206,7 @@ def build_import_plan(
         key = (str(ref.get("map_part") or ""), str(ref.get("map_object_path") or ""))
         entry = maps.setdefault(key, {
             "map_name": ref.get("map_name"),
+            "map_key": _object_key(key[0], key[1]),
             "map_part": key[0],
             "map_object_path": key[1],
             "reachable": bool(ref.get("map_reachable")),
@@ -254,6 +255,42 @@ def build_import_plan(
         ordered_maps.append(entry)
     ordered_maps.sort(key=lambda item: (item["map_part"].casefold(), item["map_object_path"]))
 
+    deferred_resources: list[dict[str, Any]] = []
+    for entry in ordered_maps:
+        map_key = entry.get("map_key")
+        for item in entry["layers"]:
+            action = item.get("action")
+            if action not in {"create_group", "add_layer"}:
+                source = item.get("source") if isinstance(item.get("source"), dict) else {}
+                deferred_resources.append({
+                    "resource_type": "group" if item.get("cim_type") == "CIMGroupLayer" else "map_layer",
+                    "map_key": map_key, "node_key": item.get("node_key"),
+                    "classification": "unresolved_reference" if action == "skip_unresolved_reference" else source.get("status", "unsupported"),
+                    "reason": item.get("reference_status") if action == "skip_unresolved_reference" else source.get("reason", action),
+                })
+        for item in entry["tables"]:
+            action = item.get("action")
+            source = item.get("source") if isinstance(item.get("source"), dict) else {}
+            deferred_resources.append({
+                "resource_type": "standalone_table", "map_key": map_key,
+                "node_key": item.get("node_key"),
+                "classification": (
+                    "deferred" if action == "defer_table_import"
+                    else "unresolved_reference" if action == "skip_unresolved_reference"
+                    else source.get("status", "unsupported")
+                ),
+                "reason": (
+                    item.get("deferred_reason", "native_table_add_semantics_not_verified")
+                    if action == "defer_table_import"
+                    else item.get("reference_status") if action == "skip_unresolved_reference"
+                    else source.get("reason", action)
+                ),
+            })
+    deferred_resources.sort(key=lambda item: (
+        str(item.get("map_key") or ""), str(item.get("resource_type") or ""),
+        str(item.get("node_key") or ""), str(item.get("classification") or ""),
+    ))
+
     counts = defaultdict(int)
     for entry in ordered_maps:
         counts["maps_total"] += 1
@@ -283,6 +320,7 @@ def build_import_plan(
         "requires_user_confirmation_before_execution": True,
         "modifies_existing_project_during_planning": False,
         "maps": ordered_maps,
+        "deferred_resources": deferred_resources,
         "counts": dict(sorted(counts.items())),
         "status": "ready" if ready else ("partial" if ordered_maps else "no_maps"),
         "limitations": [
