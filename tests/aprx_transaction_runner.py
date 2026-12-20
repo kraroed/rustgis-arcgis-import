@@ -185,6 +185,58 @@ def _table_inventory_changes(
     return added, removed, changed
 
 
+def _expected_group_structure(
+    schedule: dict[str, Any], group_ids: dict[str, int], layer_ids: dict[str, int]
+) -> dict[int, dict[str, Any]]:
+    """Derive direct layer membership and parent IDs from the executed schedule."""
+    expected: dict[int, dict[str, Any]] = {}
+    for operation in schedule.get("operations", []):
+        command = operation.get("command")
+        if command == "group.add":
+            node_key = operation.get("node_key")
+            if node_key not in group_ids:
+                raise TransactionFailure("Group structure schedule has no owned group ID.")
+            parent_key = operation.get("parent_key")
+            direct = operation.get("layer_node_keys", [])
+            if not isinstance(direct, list) or any(key not in layer_ids for key in direct):
+                raise TransactionFailure("Group structure schedule references an unknown layer.")
+            expected[group_ids[node_key]] = {
+                "parent": group_ids.get(parent_key),
+                "layers": set(layer_ids[key] for key in direct),
+            }
+        elif command == "group.setParent":
+            group_key = operation.get("group_node_key")
+            parent_key = operation.get("parent_node_key")
+            if group_key not in group_ids:
+                raise TransactionFailure("Group structure schedule references an unknown group.")
+            if group_key not in {op.get("node_key") for op in schedule.get("operations", []) if op.get("command") == "group.add"}:
+                raise TransactionFailure("Group structure schedule references a group that was not added.")
+            expected[group_ids[group_key]]["parent"] = group_ids.get(parent_key)
+    return expected
+
+
+def _group_structure_mismatches(
+    actual_groups: dict[Any, dict[str, Any]], expected: dict[int, dict[str, Any]]
+) -> list[str]:
+    mismatches: list[str] = []
+    for group_id, structure in expected.items():
+        actual = actual_groups.get(group_id)
+        if not isinstance(actual, dict):
+            mismatches.append(f"group {group_id} is missing")
+            continue
+        if actual.get("parent") != structure["parent"]:
+            mismatches.append(f"group {group_id} parent mismatch")
+        actual_layers = actual.get("layers")
+        expected_layers = structure["layers"]
+        if (
+            not isinstance(actual_layers, list)
+            or len(actual_layers) != len(expected_layers)
+            or set(actual_layers) != expected_layers
+        ):
+            mismatches.append(f"group {group_id} direct layer membership mismatch")
+    return mismatches
+
+
 def _map_inventory(host: Any, *, cleanup: bool = False) -> dict[str, Any]:
     info = _host_call(host, "info.project", cleanup=cleanup)
     names = info.get("maps")
@@ -540,6 +592,14 @@ class FakeHostTransactionRunner:
                     raise TransactionFailure("Staging layer ID set does not match transaction-owned IDs.")
                 if set(staged_inventory["groups"]) != expected_group_ids:
                     raise TransactionFailure("Staging group ID set does not match transaction-owned IDs.")
+                expected_group_structure = _expected_group_structure(schedule, group_ids, layer_ids)
+                group_mismatches = _group_structure_mismatches(
+                    staged_inventory["groups"], expected_group_structure
+                )
+                if group_mismatches:
+                    raise TransactionFailure(
+                        "Staging group structure failed verification: " + "; ".join(group_mismatches)
+                    )
                 if staged_inventory["tables"] != original_tables:
                     added, removed, changed = _table_inventory_changes(
                         original_tables, staged_inventory["tables"]
@@ -596,6 +656,14 @@ class FakeHostTransactionRunner:
                 if set(verified_inventory["groups"]) != expected_group_ids:
                     imported_unverified = True
                     raise TransactionFailure("Imported map group ID set failed exact verification.")
+                group_mismatches = _group_structure_mismatches(
+                    verified_inventory["groups"], expected_group_structure
+                )
+                if group_mismatches:
+                    imported_unverified = True
+                    raise TransactionFailure(
+                        "Imported map group structure failed verification: " + "; ".join(group_mismatches)
+                    )
                 if verified_inventory["tables"] != original_tables:
                     added, removed, changed = _table_inventory_changes(
                         original_tables, verified_inventory["tables"]
