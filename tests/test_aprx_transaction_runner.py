@@ -847,6 +847,82 @@ class AprxTransactionRunnerTests(unittest.TestCase):
                 self.assertIn(message, result["transactions"][0]["failure"])
                 self.assertEqual(host.call("info.project")["maps"], ["Existing"])
 
+    def test_process_termination_matrix_restores_project_and_recovers_owned_temp_state(self):
+        class TableSideEffectHost(FakeRustGisHost):
+            def _dispatch(self, command, params):
+                response = super()._dispatch(command, params)
+                if command == "layer.addData":
+                    self.tables.append({"id": 77, "name": "Unexpected temporary table"})
+                return response
+
+        cases = [
+            ("map.new", 1, "before", False),
+            ("map.new", 1, "after", False),
+            ("layer.addData", 1, "before", False),
+            ("layer.addData", 1, "after", False),
+            ("group.add", 1, "before", False),
+            ("group.add", 1, "after", False),
+            ("group.setParent", 1, "before", False),
+            ("group.setParent", 1, "after", False),
+            ("map.save", 1, "before", False),
+            ("map.save", 1, "after", True),
+            ("map.import", 1, "before", True),
+            ("map.import", 1, "after", True),
+            ("map.activate", 1, "before", True),
+            ("map.activate", 1, "after", True),
+            ("map.activate", 2, "before", False),
+            ("map.activate", 2, "after", False),
+            ("map.remove", 1, "before", False),
+            ("map.remove", 1, "after", False),
+            ("table.remove", 1, "before", False),
+            ("table.remove", 1, "after", False),
+        ]
+
+        for command, occurrence, when, expect_saved_file in cases:
+            with self.subTest(command=command, occurrence=occurrence, when=when):
+                host_type = TableSideEffectHost if command == "table.remove" else FakeRustGisHost
+                host = host_type(("Existing", "Keep"), active_map="Keep")
+                host.tables = [{"id": 5, "name": "Pre-existing table"}]
+                if command == "map.remove":
+                    # Force the normal transaction failure path to enter staging cleanup.
+                    host.inject_failure("layer.addData", when="before")
+                host.inject_process_termination(command, occurrence=occurrence, when=when)
+
+                baseline = host.snapshot_project()
+                outcome = run_as_mutating_plugin_command(host, one_map_schedule())
+
+                self.assertEqual(outcome["command_state"], "rolled_back_process_termination")
+                self.assertTrue(outcome["project_restored"])
+                self.assertEqual(host.snapshot_project(), baseline)
+                self.assertEqual(host.call("info.project")["maps"], ["Existing", "Keep"])
+                self.assertEqual(host.active_map, "Keep")
+                self.assertEqual(host.tables, baseline["tables"])
+
+                if command == "map.remove":
+                    self.assertTrue(any(name == "map.remove" for name, _ in host.calls))
+                if command == "table.remove":
+                    self.assertTrue(any(name == "table.remove" for name, _ in host.calls))
+
+                self.assertEqual(bool(host.saved_maps), expect_saved_file)
+                if host.temp_runs:
+                    self.assertEqual(len(host.temp_runs), 1)
+                    manifest = next(iter(host.temp_runs.values()))
+                    self.assertEqual(manifest["owner"], "kraroed.rustgis-arcgis-import")
+                    self.assertTrue(all(path in manifest["files"] for path in host.saved_maps))
+                    self.assertTrue(all(path.startswith("/fake-temp/rustgis-arcgis-import/run-0001/") for path in manifest["files"]))
+                    manifest["created_at"] = 1
+                    recovered = recover_stale_temp_runs(
+                        host, temp_root="/fake-temp", now_epoch=100_000, stale_after_seconds=86_400
+                    )
+                    self.assertEqual(recovered, [{"run_id": "run-0001", "state": "recovered"}])
+                else:
+                    self.assertEqual(host.saved_maps, {})
+                    recovered = []
+
+                self.assertEqual(host.saved_maps, {})
+                self.assertEqual(host.temp_runs, {})
+                self.assertEqual(recovered, [] if command == "map.activate" and occurrence == 2 else [{"run_id": "run-0001", "state": "recovered"}])
+
     def test_temporary_file_cleanup_failure_is_explicit(self):
         class FailingPopDict(dict):
             def pop(self, key, default=None):
