@@ -511,7 +511,9 @@ class AprxTransactionRunnerTests(unittest.TestCase):
         result = FakeHostTransactionRunner(host).run(schedule)
         tx = result["transactions"][0]
         self.assertEqual(tx["state"], "committed")
-        self.assertEqual(host._active().groups[0]["name"], "Transport")
+        imported_name = result["committed_maps"][0]
+        imported_map = next(item for item in host.maps if item.name == imported_name)
+        self.assertEqual(imported_map.groups[0]["name"], "Transport")
 
     def test_staging_group_parent_mismatch_is_rejected(self):
         class ParentMutationHost(FakeRustGisHost):
