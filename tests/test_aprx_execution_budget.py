@@ -39,7 +39,7 @@ def make_calibration(**overrides):
             "map.new": 1, "layer.addData": 2, "group.add": 0.5,
             "group.setParent": 0.5, "map.activate": 0.5,
             "info.project": 0.25, "map.save": 2, "map.remove": 1,
-            "map.import": 3, "file.cleanup": 0.5,
+            "map.import": 3, "table.remove": 0.5, "file.cleanup": 0.5,
         },
     }
     value.update(overrides)
@@ -58,6 +58,7 @@ class ExecutionBudgetTests(unittest.TestCase):
         self.assertEqual(result["operation_counts"]["map.save"], 1)
         self.assertEqual(result["operation_counts"]["map.remove"], 1)
         self.assertEqual(result["operation_counts"]["map.import"], 1)
+        self.assertEqual(result["operation_counts"]["table.remove"], 1)
         self.assertEqual(result["source_bytes_total"], 10_000_000)
         self.assertTrue(result["fits"])
 
