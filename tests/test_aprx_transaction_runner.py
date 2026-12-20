@@ -320,6 +320,25 @@ class AprxTransactionRunnerTests(unittest.TestCase):
         self.assertEqual(tx["project_global_table_changes"]["cleaned_up_ids"], [11])
         self.assertEqual(host.tables, [])
 
+    def test_failed_table_remove_leaves_explicit_manual_recovery_state(self):
+        class TableSideEffectHost(FakeRustGisHost):
+            def _dispatch(self, command, params):
+                result = super()._dispatch(command, params)
+                if command == "layer.addData":
+                    self.tables.append({"id": 14, "name": "Private table"})
+                return result
+
+        host = TableSideEffectHost(("Existing",), active_map="Existing")
+        host.inject_failure("table.remove", when="before", message="table remove refused")
+        result = FakeHostTransactionRunner(host).run(one_map_schedule())
+        tx = result["transactions"][0]
+        self.assertEqual(tx["state"], "recovery_required")
+        self.assertTrue(tx["project_global_recovery_required"])
+        self.assertEqual(tx["project_global_recovery_status"], "manual_review_required")
+        self.assertEqual(tx["project_global_table_changes"]["added_ids"], [14])
+        self.assertEqual(tx["project_global_table_changes"]["cleaned_up_ids"], [])
+        self.assertEqual(host.tables, [{"id": 14, "name": "Private table"}])
+
     def test_multiple_unexpected_project_tables_require_manual_recovery(self):
         class TableSideEffectHost(FakeRustGisHost):
             def _dispatch(self, command, params):
