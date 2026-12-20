@@ -357,6 +357,7 @@ class FakeHostTransactionRunner:
             unexpected_table_ids: set[Any] = set()
             changed_table_ids: set[Any] = set()
             table_inventory_verified = True
+            project_global_recovery_required = False
             layer_add_started = False
 
             try:
@@ -384,6 +385,7 @@ class FakeHostTransactionRunner:
                             added, removed, changed = _table_inventory_changes(original_tables, before_add["tables"])
                             unexpected_table_ids.update(added)
                             changed_table_ids.update(removed + changed)
+                            project_global_recovery_required = True
                             raise TransactionFailure("Project-global table inventory changed before layer.addData.")
                         before_layer_ids = set(before_add["layers"])
                         before_group_ids = set(before_add["groups"])
@@ -399,12 +401,17 @@ class FakeHostTransactionRunner:
                         unexpected_table_ids.update(added_tables)
                         changed_table_ids.update(removed_tables + changed_tables)
                         if added_tables or removed_tables or changed_tables:
+                            project_global_recovery_required = True
                             raise TransactionFailure(
                                 "layer.addData changed project-global tables; exact table recovery is required."
                             )
                         new_layer_ids = set(after_add["layers"]) - before_layer_ids
                         removed_layer_ids = before_layer_ids - set(after_add["layers"])
-                        if removed_layer_ids or before_group_ids != set(after_add["groups"]):
+                        changed_layers = any(
+                            before_add["layers"][identity] != after_add["layers"].get(identity)
+                            for identity in before_layer_ids & set(after_add["layers"])
+                        )
+                        if removed_layer_ids or changed_layers or before_group_ids != set(after_add["groups"]):
                             raise TransactionFailure("layer.addData removed or changed pre-existing staging resources.")
                         if after_add["maps"] != before_add["maps"] or after_add["active"] != staging_name:
                             raise TransactionFailure("layer.addData changed the map inventory or active map.")
@@ -414,9 +421,12 @@ class FakeHostTransactionRunner:
                         if (
                             not isinstance(ids, list) or len(ids) != 1
                             or isinstance(ids[0], bool) or not isinstance(ids[0], int)
-                            or primary != ids[0] or response_tables not in ([], None)
+                            or isinstance(primary, bool) or not isinstance(primary, int) or primary != ids[0]
+                            or response_tables not in ([], None)
                             or len(new_layer_ids) != 1 or ids[0] not in new_layer_ids
                         ):
+                            if response_tables not in ([], None):
+                                project_global_recovery_required = True
                             raise TransactionFailure(
                                 "layer.addData response did not match the exact before/after layer and table inventory diff."
                             )
