@@ -128,3 +128,8 @@ The planner regression also asserts the explicit deferred action/reason in its p
 ## Transaction metadata validation — 2026-12-19
 
 The schedule builder validates supplied map transaction metadata against the stable CIM map key: transaction key must be `aprx-map:<map_key>`, scope must be `single_map`, and `atomic` must be false. Malformed or contradictory transaction metadata blocks schedule construction. Regression tests cover mismatched keys and atomic/wrong-scope declarations. This validation does not execute or commit any map.
+
+
+### Per-map command-range invariant
+
+Before returning a schedule, the pure builder checks that map operation ranges are contiguous, bounded, and cover all operations exactly once. Each operation in a range must carry the owning map key and be one of the planned supported commands. Project-global/deferred resources must remain outside those ranges. A violation blocks schedule construction. Tests cover contiguous ranges and deferred standalone tables remaining outside command operations. This is a schedule-integrity guard, not a runtime transaction implementation.
