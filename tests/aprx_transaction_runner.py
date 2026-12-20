@@ -181,7 +181,7 @@ def _snapshot_all_maps(host: Any) -> dict[str, Any]:
                 "groups": deepcopy(info.get("groups", [])),
             }
     finally:
-        _host_call(host, "map.activate", {"name": before["active"]})
+        _host_call(host, "map.activate", {"name": before["active"]}, cleanup=True)
     return {"maps": before["maps"], "active": before["active"], "inventories": inventories}
 
 
@@ -455,7 +455,7 @@ class FakeHostTransactionRunner:
                     else:
                         try:
                             cleanup_attempted = True
-                            cleanup = self._cleanup_staging(staging_name, before_names)
+                            cleanup = self._cleanup_staging(staging_name, before_names, cleanup_mode=True)
                             state = "rolled_back" if cleanup in {"removed", "already_absent", "removed_after_error"} else "rollback_failed"
                         except Exception as cleanup_exc:
                             cleanup = "failed"
