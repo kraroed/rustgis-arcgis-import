@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-20  
 **Target RustGIS:** 0.11.0  
-**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. Exact-head cross-platform CI and artifact integrity passed at `063a5fe`; the current test-only fake-host contract additions are awaiting exact-head CI. Private real-PPKX CI fixtures remain skipped. No runtime host mutation or native project reconstruction is enabled; not approved for installation.
+**Status:** Unified plugin skeleton with license-free APRX inspection, FileGDB catalog verification, and read-only import-plan preview. Exact-head Windows/Linux/macOS CI and artifact integrity passed at `57bc67f`; the test-only fake-host transaction runner passed 11 tests on each platform. Private real-PPKX CI fixtures remain skipped. No runtime host mutation or native project reconstruction is enabled; not approved for installation.
 
 ## Unified plugin foundation now present
 
@@ -546,3 +546,25 @@ Next: build a test-only transaction lifecycle runner over this fake host, with l
 ## Permission boundary — 2026-12-20
 
 The current process-plugin manifest requests only `files`; its shipped commands remain read-only with respect to the RustGIS project. Published RustGIS plugin documentation requires `edit` permission for project-changing commands and adding layers. Any future native reconstruction command therefore requires both `files` and `edit`, a clear append-only permission explanation, and a separately reviewed manifest change. Do not add `edit` while no mutation path is implemented.
+
+## Fake-host transaction lifecycle runner CI and package gate — 2026-12-20
+
+Exact PR #5 head `57bc67f7014afa5b72ba0950e84e3bec4c31428e` passed Windows, Linux, and macOS in [CI run 50558922544](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50558922544).
+
+- The new test-only APRX transaction lifecycle runner suite ran **11 tests per platform**, all passed.
+- The unified plugin test suite ran **76 tests per platform**, with **1 skipped private-PPKX inspection test** because `ARCGIS_FIXTURES_TOKEN` was unavailable.
+- Preserved package importer tests: **62 passed** with one expected duplicate-archive-member warning per platform.
+- Style converter tests: **5 passed**; layout converter tests: **4 passed**.
+- Helper protocol suite: 13 tests per platform; platform-specific Windows/POSIX fixtures were skipped as expected.
+- All three platform artifacts were downloaded and inspected:
+  - Windows artifact `17338191871`: outer SHA-256 `dceb0e1f94f4c224c4d70430c580e0d79d15d235903d909f7edeb8404b1dcbaa`; inner `.rgplugin` SHA-256 `cc327c393e1951e6c889179af962726f02ab68d665dc9a8d94f74f8b34e5565c`.
+  - macOS artifact `17338571556`: outer SHA-256 `3877dce93aaeed4eb1436fefcabd37a88ceb9bf1a4f75ce89e3837beb4b34c0f`; inner `.rgplugin` SHA-256 `6d4e9c5440085a80d3d07d1b399f3f3c99f4d23d6dc4f931832156f00d65af00`.
+  - Linux artifact `17338212153`: outer SHA-256 `75f4161df877df0fa11766f60cc1976905f86c25cb06d0f44ab8c6df4934d05c`; inner `.rgplugin` SHA-256 `9f6318118bdfb98135e9da4a4650de9444e69b50b4b412b38e92d6f79f8b1d5f`.
+- All outer and inner ZIP integrity checks passed. Each inner package has 20 unique safe entries; no duplicate, absolute, traversal, or backslash paths were found. The manifest is valid and declares ArcGIS Import 0.1.0, process ABI 1, minimum RustGIS 0.11.0, and `files` permission only.
+- Binary inspection identified Windows PE32+ x86-64, macOS Mach-O arm64, and Linux ELF64 x86-64 converter binaries. All non-binary package paths and contents match across platforms after CRLF/LF normalization.
+
+This validates CI, test-only transaction orchestration, and package integrity only. It does not enable real host mutation, prove a desktop installation, or establish native project reconstruction or visual fidelity. The private fixture checkout remains skipped, not passed. PR #5 remains open and draft.
+
+### Remaining fake-host lifecycle coverage
+
+The first runner milestone covers successful single-/multi-map commits, duplicate display names, preservation of earlier commits, staging cleanup, cleanup failures, post-mutation response loss, and active-map restoration on the normal path. The broader fault matrix remains open: before/after failures for every group/layer/map mutation, malformed host responses, explicit host timeout/termination cases, post-import verification faults, and active-map restoration failure. Add those tests before considering the fake-host lifecycle gate complete. Keep all production host mutations disabled.

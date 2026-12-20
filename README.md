@@ -1,6 +1,6 @@
 # RustGIS ArcGIS Import
 
-**Status: unified plugin skeleton created; platform package validation in progress. Not yet approved for installation in RustGIS.**
+**Status: unified plugin skeleton with license-free APRX inspection, catalog verification, and read-only import-plan preview. Exact-head Windows/Linux/macOS CI and package integrity passed at `57bc67f`; test-only transaction lifecycle tests passed 11/11 per platform. No native host mutation is enabled; not approved for installation or project reconstruction.**
 
 ArcGIS Import is the unified RustGIS process plugin for supported ArcGIS data,
 styles, layouts, projects, and project packages. Its user-facing design is one
@@ -345,3 +345,9 @@ The current APRX schedule/plan code head passed Windows, Linux, and macOS CI. Al
 ### Native APRX transaction testing
 
 The published RustGIS v0.11.0 map/group command contract has been audited. A test-only fake-host model is being added to exercise map-name ownership, active-map-scoped inventories, layer/group IDs, append-only save/import, and injected failures. It is not a production host adapter, is not packaged, and does not enable project mutation. A complete transaction lifecycle runner and its fault-injection coverage remain future work.
+
+## Current validation boundary
+
+The test-only fake-host transaction lifecycle runner is validated in [CI run 50558922544](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50558922544): 11 lifecycle tests and 76 unified tests passed on Windows, Linux, and macOS (one private real-PPKX test skipped per platform because Actions could not check out the private fixtures). The exact-head platform packages passed ZIP, manifest, path-safety, binary-format, and cross-platform content checks. See `PROTOTYPE_STATUS.md` and `NATIVE_APRX_RECONSTRUCTION_DESIGN.md`.
+
+The runner is test-only. It does not call RustGIS, and the plugin manifest still requests only `files`. Native map reconstruction, dataset loading, desktop runtime validation, and visual fidelity remain unaccepted. The expanded fault-injection matrix and separate `edit` permission review are still required; PR #5 remains draft.

@@ -8,7 +8,7 @@
 
 The current importer can parse APRX CIM structure, build a typed relationship/data-source graph, and verify FileGDB catalog names through the read-only `verify-extracted-data` command. A user also confirmed extraction of 113 resources and a separate live catalog verification with two APRX files, two FileGDB workspaces, and four of four referenced datasets found. These results establish extraction and catalog-name verification only. They do not establish dataset loading, feature-content validity, map reconstruction, table import, or visual fidelity.
 
-The active PR #5 remains draft. At the time this design was first written, exact-head CI was pending; the subsequent cross-platform CI and artifact inspection are recorded below. The current test-only fake-host contract additions have their own exact-head CI run pending. No runtime importer should be enabled on the basis of the existing schedule builder.
+The active PR #5 remains draft. Exact-head cross-platform CI for the fake-host contract suite passed in run 50558435902; the test-only transaction lifecycle runner then passed 11 tests per platform in exact-head run 50558922544. The broader before/after fault matrix remains incomplete. No runtime importer should be enabled on the basis of the schedule builder or fake-host model.
 
 ## 2. Native capability constraints
 
@@ -164,3 +164,20 @@ This fixture is only the foundation for the next test-only transaction lifecycle
 ## Process-plugin permission gate for future reconstruction — 2026-12-20
 
 The published RustGIS plugin contract says project-changing commands and adding layers require the plugin's `edit` permission; local file access requires `files`. The current manifest intentionally requests only `files`, because all currently shipped importer commands are inspection/extraction/verification/preview workflows. A future command that runs `map.new`, `layer.addData`, `group.add`, `map.save`, `map.remove`, or `map.import` must request both `files` and `edit` in its manifest and clearly explain that it appends content to the current project. Do not add `edit` to the current manifest yet: no mutation path is implemented, and increasing plugin permissions requires a separately reviewed user-facing permission change. This gate is independent of fake-host test completion and desktop acceptance.
+
+## Test-only transaction lifecycle runner — 2026-12-20
+
+Added `tests/aprx_transaction_runner.py` and `tests/test_aprx_transaction_runner.py`. The runner accepts only a schedule explicitly marked `execution_enabled: false` and an injected fake host; it is never imported by the plugin and cannot send requests to a real RustGIS process.
+
+The first lifecycle test set covers:
+- Complete per-map staging, exact returned staging-name ownership, one selected dataset to one returned layer ID, group/layer ID mapping, map save, staging-map removal, append-only map import, imported-map inventory verification, and restoration of the original active map.
+- Multiple map commits with duplicate display names; earlier successful map commits remain when a later map fails.
+- Rollback limited to the transaction-created staging map; pre-existing maps remain untouched.
+- Lost `map.new` response after mutation becomes `recovery_required`, without guessing a cleanup target.
+- Lost `map.import` response after append becomes `imported_unverified`; the possibly committed map is preserved.
+- Before-mutation cleanup failure is reported; a post-mutation remove error is checked against the exact map inventory.
+- Temporary saved-map state is cleared by the test runner.
+
+Exact PR #5 head `57bc67f7014afa5b72ba0950e84e3bec4c31428e` passed [run 50558922544](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50558922544) on Windows, Linux, and macOS. The lifecycle suite ran 11 tests per platform; the unified suite ran 76 tests with one private-fixture test skipped. All three exact-head platform artifacts passed archive, manifest, path-safety, binary-format, and cross-platform non-binary-content checks; details and hashes are in `PROTOTYPE_STATUS.md`.
+
+This is a test-only orchestration milestone, not a host adapter or runtime reconstruction. The remaining fault matrix must exercise before/after failures for `map.new`, `layer.addData`, `group.add`, `group.setParent`, `map.save`, `map.remove`, and `map.import`; malformed responses; timeout/termination; post-import verification failure; temporary-file cleanup failure; and active-map restoration failure. A skipped private-fixture test is not a pass. Do not request `edit` permission or enable host mutation before the expanded fake-host matrix, separate permission review, and disposable-project desktop gate pass.
