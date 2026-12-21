@@ -539,3 +539,12 @@ The fixture test checks all graph-summary, package, and import-plan privacy flag
 ## Optional same-map subtype-group visual-oracle test — 2026-12-21
 
 A conditional regression test is ready for the public Esri Utility Network Display project package. When the package is present in the private fixture checkout, the test intercepts the in-memory graph analyzer, selects the documented Structure Line CIMSubtypeGroupLayer, and compares its serialized direct-child sequence with the initial Contents-pane screenshot sequence (Unknown, Pipe Casing). It emits no group names, child names, paths, object identifiers, or raw CIM; failures use fixed generic messages. It skips cleanly until the optional package is added. Full package extraction remains prohibited.
+
+
+## Utility Network Display visual-oracle fixture availability — 2026-12-21
+
+The public Esri Utility Network Display project package is now present in the private fixture repository's `main` branch (fixture-repository commit `a5c746e774dc15092514e6f7ecac34ccfbec9a7f`). The importer visual-oracle test was included at code head `104a0c63ee450851139d401f898bbdf8c51eb799`, but the first push/PR runs for that head began before the fixture-repository commit and therefore checked out an earlier fixture snapshot. The Windows and Linux logs confirm that the optional visual-oracle test skipped because the package was absent from that checkout; those runs do not validate the screenshot comparison.
+
+The same runs did successfully check out the private fixtures and pass the existing package inspection and unified foundation tests. Their sanitized aggregate findings remain unchanged: 12 CIMSubtypeGroupLayer instances, 46 group-child references, ten multi-child groups, and zero unresolved map-layer references in the previously analyzed fixture set. No ordinary CIMGroupLayer instance was found in that set. These structural results do not establish serialized sibling direction.
+
+**Next gate:** trigger fresh exact-head push and PR CI after this fixture addition is visible on `main`; confirm the visual-oracle test runs rather than skips and compare the serialized direct-child sequence with the published initial Contents-pane sequence. Keep private fixture data out of logs/artifacts, keep planner ordering provisional, PR #5 draft, host execution disabled, and manifest permissions files-only.
