@@ -123,7 +123,7 @@ class PackageInspectionTests(unittest.TestCase):
                 "layer_tree_node_count": plan_summary["total_layer_tree_node_count"],
                 "group_layer_count": plan_summary["total_group_layer_count"],
                 "nested_map_layer_reference_count": graph_summary["total_map_layer_nested_reference_count"],
-                "group_layers_with_multiple_children_count": graph_summary["group_layers_with_multiple_children_count"],
+                "group_layers_with_multiple_children_count": graph_summary["total_group_layers_with_multiple_children_count"],
                 "max_group_layer_child_count": graph_summary["max_group_layer_child_count"],
                 "group_child_count_histogram": graph_summary["group_child_count_histogram"],
                 "resolved_map_layer_reference_count": graph_summary["total_map_layer_resolved_reference_count"],

@@ -1212,3 +1212,8 @@ This confirms that one real private fixture exercises actual nested group struct
 The first real-fixture aggregates confirmed nested groups but did not distinguish groups with one child from groups with multiple siblings. The graph summary now adds privacy-safe aggregate statistics only: a histogram of immediate child counts per CIMGroupLayer, the number of groups with multiple children, and the maximum child count. It groups records internally by project-local object identity but emits only counts; no names, paths, object identifiers, CIM, or serialized child lists are included. A synthetic regression test verifies the counts and confirms the summary remains free of fixture names and paths.
 
 The private fixture CI test includes these new aggregate-only fields. The next exact-head push and PR runs will reveal whether the real fixture contains groups with multiple children, which determines whether it can exercise sibling-order fidelity once a same-map Contents-pane oracle is available. These counts still cannot establish top-first versus bottom-first order. Keep nested planner interpretation provisional, PR #5 draft, host execution disabled, and manifest permissions files-only.
+
+ 
+## Aggregate group-child statistics wiring — 2026-12-21
+
+The aggregate-only group-child statistics are now propagated from per-project graph summaries into the package-level APRX graph report. The package inspection test reads only the package-level aggregate fields. This closes the report wiring between the graph summarizer and the PPKX fixture test; no per-group identity, names, paths, or order arrays are exposed.

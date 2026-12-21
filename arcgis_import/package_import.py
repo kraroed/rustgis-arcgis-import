@@ -186,6 +186,7 @@ def inspect_extracted_aprx(root: Path) -> dict:
     workspace_counts: Counter[str] = Counter()
     map_layer_status_counts: Counter[str] = Counter()
     map_table_status_counts: Counter[str] = Counter()
+    group_child_count_histogram: Counter[str] = Counter()
     for report in graph_reports:
         factory_counts.update(report["workspace_factory_counts"])
         dataset_type_counts.update(report["dataset_type_counts"])
@@ -193,6 +194,7 @@ def inspect_extracted_aprx(root: Path) -> dict:
         workspace_counts.update(report["workspace_resolution_counts"])
         map_layer_status_counts.update(report["map_layer_reference_status_counts"])
         map_table_status_counts.update(report["map_table_reference_status_counts"])
+        group_child_count_histogram.update(report["group_child_count_histogram"])
 
     map_layer_unresolved = sum(
         x["map_layer_unresolved_reference_count"] for x in graph_reports
@@ -280,6 +282,20 @@ def inspect_extracted_aprx(root: Path) -> dict:
             "total_map_layer_nested_reference_count": sum(
                 x["map_layer_nested_reference_count"] for x in graph_reports
             ),
+            "total_group_layer_instance_count": sum(
+                x["group_layer_instance_count"] for x in graph_reports
+            ),
+            "total_group_layers_with_multiple_children_count": sum(
+                x["group_layers_with_multiple_children_count"] for x in graph_reports
+            ),
+            "max_group_layer_child_count": max(
+                (x["max_group_layer_child_count"] for x in graph_reports),
+                default=0,
+            ),
+            "group_child_count_histogram": dict(sorted(
+                group_child_count_histogram.items(),
+                key=lambda item: int(item[0]),
+            )),
             "total_top_level_map_layer_reference_count": sum(
                 x["map_layer_reference_count"] - x["map_layer_nested_reference_count"]
                 for x in graph_reports
