@@ -1247,3 +1247,21 @@ The sanitized group-layer type histogram now emits only the fixed labels CIMGrou
 ## Group-child versus all nested-reference accounting — 2026-12-21
 
 The graph parser also traverses nested layer collections that are not group layers (for example, composite-layer definitions). Therefore the group-child histogram must not be compared directly with the total nested map-layer reference count. The graph summary and package report now expose a separate aggregate group-child reference count, and the histogram consistency assertion compares against that value. Total nested references remain reported separately. This avoids treating every nested CIM layer collection as a group layer.
+
+ 
+## Fixture-enabled aggregate results and evidence boundary — 2026-12-21
+
+Importer head `5928ba5ba089726a34d0ebbf833b963b61c7f611` completed the push workflow successfully on Windows, macOS, and Linux in [run 50827680534](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50827680534). Every platform successfully checked out the private fixtures, passed the package inspection suite (13 tests), and passed the unified plugin foundation suite (184 tests). The same-head PR workflow [run 50827693106](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50827693106) passed Linux and Windows; macOS was still queued at the time of this update. The all-platform push result is the completed validation for this exact code head.
+
+Sanitized aggregate results, identical across completed platform jobs:
+- Fixture index 1: 0 group layers; 0 nested references; 24 resolved map-layer references.
+- Fixture index 2: 0 group layers; 0 nested references; 12 resolved map-layer references.
+- Fixture index 3: 12 group-like layers, all typed as CIMSubtypeGroupLayer; 46 group-child references; 46 nested map-layer references; 72 resolved references; 0 unresolved references.
+- Group child-count histogram for fixture index 3: 1 child × 2 groups; 2 children × 4 groups; 3 children × 2 groups; 5 children × 2 groups; 10 children × 2 groups. Ten of the twelve groups have multiple children; maximum child count is ten.
+- No regular CIMGroupLayer instances were found in the current fixture set.
+
+The fixture test checks all graph-summary, package, and import-plan privacy flags before logging. It also verifies that group-type counts reconcile with the import plan and that the child-count histogram reconciles with the group-child reference count. Logs contain only fixed aggregate values and allowlisted type labels; no private project/item names, filenames, paths, connection strings, dataset names, object identifiers, or raw CIM are emitted.
+
+**Evidence boundary:** this confirms real CIMSubtypeGroupLayer child structures and exercises multi-child nested ordering data. It does not establish serialized sibling direction relative to the original Contents pane, and it does not test ordinary CIMGroupLayer. Keep the planner's nested ordering provisional; do not change it from these counts.
+
+**Potential next evidence fixture:** Esri's public [Configure a map for ArcGIS Utility Network tutorial](https://learn.arcgis.com/en/projects/configure-a-map-for-arcgis-utility-network/) provides a same-map screenshot of an expanded subtype group with two children in its initial project. The linked [Utility Network Display project package](https://arcgis.com/sharing/rest/content/items/7b4ffab427e4486582049184b062d9ce/data) is a promising additional fixture because the tutorial's screenshot documents the original group's visible child sequence before subsequent edits. It would provide a concrete subtype-group visual oracle if added to the private fixture repository. No ArcGIS Pro installation or manual user testing is required.
