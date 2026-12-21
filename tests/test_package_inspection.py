@@ -67,6 +67,78 @@ class PackageInspectionTests(unittest.TestCase):
             self.assertEqual(result["workspace_placeholder_count"], 1)
             self.assertIn("FileGDB component data is not extracted or read", result["limitations"][-1])
 
+    def test_utility_network_display_subtype_order_matches_esri_tutorial(self):
+        fixture_dir = os.environ.get("RUSTGIS_FIXTURE_DIR")
+        if not fixture_dir:
+            self.skipTest("Optional subtype-group visual-oracle fixture is not present.")
+        package = Path(fixture_dir) / "Utility_Network_Display.ppkx"
+        if not package.is_file():
+            self.skipTest("Optional subtype-group visual-oracle fixture is not present.")
+
+        try:
+            package_report = package_import.inspect_package(package)
+            captured_graphs = []
+            original_analyzer = package_import.analyze_aprx_graph
+
+            def capture_graph(path, package_root=None):
+                graph = original_analyzer(path, package_root=package_root)
+                captured_graphs.append(graph)
+                return graph
+
+            with patch.object(
+                package_import,
+                "analyze_aprx_graph",
+                side_effect=capture_graph,
+            ), patch.object(
+                package_import,
+                "extract_package",
+                side_effect=AssertionError("Full package extraction is prohibited."),
+            ):
+                report = package_import.inspect_package_aprx(package, package_report)
+        except Exception as exc:
+            self.fail(
+                f"Optional subtype-group visual-oracle inspection failed "
+                f"({type(exc).__name__}); fixture details withheld."
+            )
+
+        if report.get("readable_project_count", 0) < 1:
+            self.fail("The visual-oracle project was not readable; fixture details withheld.")
+
+        matches = []
+        for graph in captured_graphs:
+            references = graph.get("map_layer_references", [])
+            for group in references:
+                if (
+                    group.get("layer_type") != "CIMSubtypeGroupLayer"
+                    or group.get("layer_name") != "Structure Line"
+                ):
+                    continue
+                children = [
+                    item for item in references
+                    if item.get("map_part") == group.get("map_part")
+                    and item.get("map_object_path") == group.get("map_object_path")
+                    and item.get("parent_layer_part") == group.get("layer_part")
+                    and item.get("parent_layer_object_path") == group.get("layer_object_path")
+                ]
+                if (
+                    len(children) == 2
+                    and {item.get("layer_name") for item in children}
+                    == {"Unknown", "Pipe Casing"}
+                ):
+                    children.sort(key=lambda item: tuple(item.get("layer_order_path", [])))
+                    matches.append([item.get("layer_name") for item in children])
+
+        if len(matches) != 1:
+            self.fail(
+                "Could not uniquely resolve the documented subtype-group visual oracle; "
+                "fixture details withheld."
+            )
+        if matches[0] != ["Unknown", "Pipe Casing"]:
+            self.fail(
+                "Serialized subtype-group child order differs from the published initial "
+                "Contents-pane sequence; fixture details withheld."
+            )
+
     def test_inspects_private_ppkx_fixtures_without_full_extraction(self):
         fixture_dir = os.environ.get("RUSTGIS_FIXTURE_DIR")
         if not fixture_dir:
