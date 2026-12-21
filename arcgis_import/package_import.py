@@ -187,6 +187,7 @@ def inspect_extracted_aprx(root: Path) -> dict:
     map_layer_status_counts: Counter[str] = Counter()
     map_table_status_counts: Counter[str] = Counter()
     group_child_count_histogram: Counter[str] = Counter()
+    group_layer_type_counts: Counter[str] = Counter()
     for report in graph_reports:
         factory_counts.update(report["workspace_factory_counts"])
         dataset_type_counts.update(report["dataset_type_counts"])
@@ -195,6 +196,7 @@ def inspect_extracted_aprx(root: Path) -> dict:
         map_layer_status_counts.update(report["map_layer_reference_status_counts"])
         map_table_status_counts.update(report["map_table_reference_status_counts"])
         group_child_count_histogram.update(report["group_child_count_histogram"])
+        group_layer_type_counts.update(report["group_layer_type_counts"])
 
     map_layer_unresolved = sum(
         x["map_layer_unresolved_reference_count"] for x in graph_reports
@@ -296,6 +298,7 @@ def inspect_extracted_aprx(root: Path) -> dict:
                 group_child_count_histogram.items(),
                 key=lambda item: int(item[0]),
             )),
+            "group_layer_type_counts": dict(sorted(group_layer_type_counts.items())),
             "total_top_level_map_layer_reference_count": sum(
                 x["map_layer_reference_count"] - x["map_layer_nested_reference_count"]
                 for x in graph_reports

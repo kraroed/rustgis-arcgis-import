@@ -1227,3 +1227,8 @@ The fixture test now explicitly checks every APRX graph-summary privacy flag (pr
 ## Group-layer type coverage correction — 2026-12-21
 
 The first multiplicity report showed an empty child histogram even though the native import plan counted 12 group layers. The reason was a scope mismatch in the new statistic: it initially counted only exact CIMGroupLayer nodes, while the planner classifies any CIM layer type containing "GroupLayer" as a group. The aggregate calculation now covers all such group-layer types and reports a type-count histogram as well as child-count multiplicity. The synthetic test covers both CIMGroupLayer and CIMSubtypeGroupLayer, verifies a two-child and a one-child group, and asserts the aggregate contains no private names or paths. This is a statistics-scope correction, not a change to parsing or planner ordering.
+
+ 
+## Group-layer type histogram aggregation — 2026-12-21
+
+The package-level report now also aggregates the group-layer type histogram from each APRX graph summary, so the private-fixture test can distinguish CIMGroupLayer from other recognized GroupLayer types without exposing object names or paths. The per-project child histogram, multi-child count, and maximum child count continue to aggregate as counts only.
