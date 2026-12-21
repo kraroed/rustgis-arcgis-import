@@ -100,7 +100,7 @@ class PackageInspectionTests(unittest.TestCase):
                     "archive member details withheld."
                 )
 
-            self.assertEqual(package_report["archive_format"], "7-Zip")
+            self.assertEqual(package_report["inspection_summary"]["archive_format"], "7-Zip")
             self.assertGreater(len(package_report["project_definitions"]), 0)
             self.assertGreater(report["readable_project_count"], 0)
             self.assertGreater(report["aprx_graph"]["project_count"], 0)

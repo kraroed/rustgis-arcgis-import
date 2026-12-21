@@ -531,3 +531,8 @@ The real-fixture fidelity gate remains: inspect a real serialized nested group a
 The user has configured the unified repository's read-only private-fixture Actions secret. The next exact-head CI run will emit fixed-schema aggregate counts only (including group-layer and nested-reference counts) and assert privacy flags before logging. Earlier runs skipped fixture checkout because they predated the secret configuration. Do not interpret those skipped tests as real-fixture evidence.
 
 A successful sanitized report may establish that a package contains group layers and nested references. It does not prove the direction of serialized `CIMGroupLayer.Layers`; the planner must remain provisional until a complete same-map expected Contents-pane sequence is independently available. No host mutation or desktop prerequisite is introduced by this fixture test.
+
+ 
+## Fixture-enabled test schema correction — 2026-12-21
+
+The first fixture-enabled PR attempt successfully checked out the private fixtures, then exposed a stale test assertion: the package format is stored at `package_report["inspection_summary"]["archive_format"]`, not at the package-report root. The failure occurred before APRX graph assertions and is not evidence of a parser failure. The assertion has been corrected to match the existing report schema. The sanitized aggregate output and privacy assertions remain unchanged. Fresh exact-head push/PR CI must rerun all platform jobs before any fixture findings are accepted.

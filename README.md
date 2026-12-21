@@ -449,3 +449,8 @@ Documentation head `85e1e85fa3200df362a1ecd2d2d98c3359108d0f` passed exact-head 
 ### Private-fixture CI enablement — 2026-12-21
 
 The user has configured the repository Actions secret for read-only access to the private acceptance-fixture repository. The earlier exact-head runs predate that configuration and skipped private-fixture checkout; they are not real-fixture validation. The next exact-head CI run emits only fixed aggregate APRX graph/import-plan counts from the private fixtures, with privacy assertions. It does not print fixture filenames, project/item names, archive member paths, workspace paths, connection strings, dataset names, or raw CIM. Nested group-array direction remains unverified until a same-map expected Contents-pane order is independently available.
+
+ 
+## Fixture-enabled test schema correction — 2026-12-21
+
+The first fixture-enabled PR attempt successfully checked out the private fixtures, then exposed a stale test assertion: the package format is stored at `package_report["inspection_summary"]["archive_format"]`, not at the package-report root. The failure occurred before APRX graph assertions and is not evidence of a parser failure. The assertion has been corrected to match the existing report schema. The sanitized aggregate output and privacy assertions remain unchanged. Fresh exact-head push/PR CI must rerun all platform jobs before any fixture findings are accepted.

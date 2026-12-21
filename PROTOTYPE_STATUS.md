@@ -1180,3 +1180,8 @@ The user confirmed that `ARCGIS_FIXTURES_TOKEN` is configured in the unified imp
 The private-fixture test now emits one fixed-schema, aggregate-only line per package with project, map, layer-tree, group-layer, nested-reference, and resolved/unresolved reference counts. It asserts the import-plan privacy flags before printing. It never prints fixture filenames, project/item names, archive member paths, workspace paths, connection strings, dataset names, or raw CIM. The change is intended to make it possible to determine whether the newly added tutorial package actually contains a group layer without exposing private fixture details.
 
 **Next gate:** run exact-head push and PR CI after this test/documentation update; verify private checkout succeeds on Windows, macOS, and Linux; inspect only sanitized aggregate log lines and confirm no private details are present. The result can establish whether group/nested structures are present, but it cannot establish serialized nested-child order direction. Keep planner ordering provisional, PR #5 draft, execution disabled, and manifest permissions `files`-only.
+
+ 
+## Fixture-enabled test schema correction — 2026-12-21
+
+The first fixture-enabled PR attempt successfully checked out the private fixtures, then exposed a stale test assertion: the package format is stored at `package_report["inspection_summary"]["archive_format"]`, not at the package-report root. The failure occurred before APRX graph assertions and is not evidence of a parser failure. The assertion has been corrected to match the existing report schema. The sanitized aggregate output and privacy assertions remain unchanged. Fresh exact-head push/PR CI must rerun all platform jobs before any fixture findings are accepted.
