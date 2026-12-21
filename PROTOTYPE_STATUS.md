@@ -1185,3 +1185,23 @@ The private-fixture test now emits one fixed-schema, aggregate-only line per pac
 ## Fixture-enabled test schema correction — 2026-12-21
 
 The first fixture-enabled PR attempt successfully checked out the private fixtures, then exposed a stale test assertion: the package format is stored at `package_report["inspection_summary"]["archive_format"]`, not at the package-report root. The failure occurred before APRX graph assertions and is not evidence of a parser failure. The assertion has been corrected to match the existing report schema. The sanitized aggregate output and privacy assertions remain unchanged. Fresh exact-head push/PR CI must rerun all platform jobs before any fixture findings are accepted.
+
+ 
+## Real private-fixture structural results — 2026-12-21
+
+The first corrected fixture-enabled run has now exercised the private PPKX fixtures. Both Linux and Windows jobs passed in both exact-head runs:
+- Push run [50823828554](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50823828554)
+- PR run [50823836815](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50823836815)
+
+For each successful job, the package inspection suite ran 13 tests and the unified plugin foundation suite ran 184 tests. The private fixture checkout, preserved package importer test, and unified plugin foundation test all succeeded. The privacy assertions passed before aggregate output was emitted. The macOS jobs remained queued at the time of this update, so neither workflow is yet a completed three-platform pass.
+
+The sanitized fixed-schema output is identical on Linux and Windows:
+- Fixture index 1: 2 projects, 2 maps, 24 layer-tree nodes, 0 group layers, 0 nested map-layer references, 24 resolved references, 0 unresolved references.
+- Fixture index 2: 2 projects, 4 maps, 12 layer-tree nodes, 0 group layers, 0 nested map-layer references, 12 resolved references, 0 unresolved references.
+- Fixture index 3: 2 projects, 2 maps, 72 layer-tree nodes, **12 group layers**, **46 nested map-layer references**, 72 resolved references, 0 unresolved references.
+
+This confirms that one real private fixture exercises actual nested group structures and that all counted map-layer references in the aggregate report resolved. The report intentionally omits fixture names, project/item names, archive member paths, workspace paths, connection strings, dataset names, and raw CIM. Do not infer any private content from these aggregates.
+
+**Evidence boundary:** this establishes structural coverage only. It does not establish whether serialized CIMGroupLayer.Layers indices correspond to top-first or bottom-first Contents-pane order. No independent complete same-map expected Contents-pane sequence has yet been obtained. Keep the planner's nested ordering provisional; do not alter reconstruction ordering based on these counts. Keep PR #5 draft, host execution disabled, and manifest permissions files-only.
+
+**Remaining gates:** (1) allow both macOS jobs to run and confirm all three platform results; (2) if a complete same-map expected visual sequence can be sourced independently, compare it with the serialized sibling order. No ArcGIS Pro installation, license, or local desktop testing is required from the user.
