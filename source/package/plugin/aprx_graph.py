@@ -580,9 +580,11 @@ def summarize_aprx_graph(graph: dict[str, Any]) -> dict[str, Any]:
 
     layer_references = graph.get("map_layer_references", [])
     group_instances: dict[tuple[Any, ...], int] = {}
+    group_layer_type_counts: Counter[str] = Counter()
     for item in layer_references:
+        layer_type = str(item.get("layer_type") or "")
         if (
-            item.get("layer_type") == "CIMGroupLayer"
+            "grouplayer" in layer_type.casefold()
             and item.get("layer_part")
             and item.get("layer_object_path")
         ):
@@ -593,6 +595,7 @@ def summarize_aprx_graph(graph: dict[str, Any]) -> dict[str, Any]:
                 item.get("layer_object_path"),
             )
             group_instances[group_key] = 0
+            group_layer_type_counts[layer_type] += 1
     for item in layer_references:
         parent_key = (
             item.get("map_part"),
@@ -641,6 +644,7 @@ def summarize_aprx_graph(graph: dict[str, Any]) -> dict[str, Any]:
             (str(child_count), group_count)
             for child_count, group_count in group_child_histogram.items()
         )),
+        "group_layer_type_counts": dict(sorted(group_layer_type_counts.items())),
         "map_table_reference_count": len(graph.get("map_table_references", [])),
         "reachable_map_table_reference_count": sum(
             1 for item in graph.get("map_table_references", []) if item.get("map_reachable")

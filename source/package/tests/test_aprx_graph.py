@@ -264,10 +264,14 @@ def test_graph_resolves_nested_group_layers_and_map_standalone_tables(tmp_path):
     assert summary["map_layer_resolved_reference_count"] == 5
     assert summary["map_layer_nested_reference_count"] == 3
     assert summary["map_layer_unresolved_reference_count"] == 0
-    assert summary["group_layer_instance_count"] == 1
+    assert summary["group_layer_instance_count"] == 2
     assert summary["group_layers_with_multiple_children_count"] == 1
     assert summary["max_group_layer_child_count"] == 2
-    assert summary["group_child_count_histogram"] == {"2": 1}
+    assert summary["group_child_count_histogram"] == {"1": 1, "2": 1}
+    assert summary["group_layer_type_counts"] == {
+        "CIMGroupLayer": 1,
+        "CIMSubtypeGroupLayer": 1,
+    }
     assert summary["map_table_reference_count"] == 1
     assert summary["map_table_resolved_reference_count"] == 1
     assert summary["map_table_unresolved_reference_count"] == 0
