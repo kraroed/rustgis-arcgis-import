@@ -1217,3 +1217,8 @@ The private fixture CI test includes these new aggregate-only fields. The next e
 ## Aggregate group-child statistics wiring — 2026-12-21
 
 The aggregate-only group-child statistics are now propagated from per-project graph summaries into the package-level APRX graph report. The package inspection test reads only the package-level aggregate fields. This closes the report wiring between the graph summarizer and the PPKX fixture test; no per-group identity, names, paths, or order arrays are exposed.
+
+ 
+## Graph-summary privacy assertions — 2026-12-21
+
+The fixture test now explicitly checks every APRX graph-summary privacy flag (project/item names, member/workspace paths, connection strings, dataset names, and raw CIM) before printing the aggregate group-child statistics. Existing package-level and import-plan privacy checks remain in place. This makes the sanitized group-child histogram gate fail closed if any graph-summary privacy contract changes.

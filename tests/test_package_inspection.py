@@ -109,6 +109,16 @@ class PackageInspectionTests(unittest.TestCase):
             self.assertFalse(report["privacy"]["project_names_included"])
             graph_summary = report["aprx_graph"]
             plan_summary = report["aprx_import_plan"]
+            for privacy_field in (
+                "project_names_included",
+                "item_names_included",
+                "member_paths_included",
+                "workspace_paths_included",
+                "connection_strings_included",
+                "dataset_names_included",
+                "raw_cim_included",
+            ):
+                self.assertFalse(graph_summary["privacy"][privacy_field])
             self.assertFalse(plan_summary["privacy"]["names_included"])
             self.assertFalse(plan_summary["privacy"]["paths_included"])
             self.assertFalse(plan_summary["privacy"]["connection_strings_included"])
