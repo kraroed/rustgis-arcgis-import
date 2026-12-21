@@ -506,3 +506,8 @@ The package-level report now also aggregates the group-layer type histogram from
 ## Group aggregate consistency assertions — 2026-12-21
 
 The private-fixture test now verifies that the number of recognized group-layer instances in the graph type histogram matches the import plan's group-layer count. It also verifies that the child-count histogram accounts for all nested map-layer references. These aggregate consistency checks run before the sanitized line is printed and do not expose per-group details.
+
+ 
+## Allowlisted group-layer type labels — 2026-12-21
+
+The sanitized group-layer type histogram now emits only the fixed labels CIMGroupLayer, CIMSubtypeGroupLayer, or OtherGroupLayerType. Unknown type strings are never copied into CI output, because CIM type fields are parsed from fixture content and must not be treated as inherently trusted. A regression test supplies a deliberately sensitive unknown type/object identity and confirms that only the fixed bucket is emitted.

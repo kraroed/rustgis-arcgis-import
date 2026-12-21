@@ -595,7 +595,12 @@ def summarize_aprx_graph(graph: dict[str, Any]) -> dict[str, Any]:
                 item.get("layer_object_path"),
             )
             group_instances[group_key] = 0
-            group_layer_type_counts[layer_type] += 1
+            safe_type = (
+                layer_type
+                if layer_type in {"CIMGroupLayer", "CIMSubtypeGroupLayer"}
+                else "OtherGroupLayerType"
+            )
+            group_layer_type_counts[safe_type] += 1
     for item in layer_references:
         parent_key = (
             item.get("map_part"),

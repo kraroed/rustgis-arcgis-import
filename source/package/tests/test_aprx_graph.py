@@ -207,6 +207,25 @@ def test_graph_tracks_inline_map_layer_and_missing_layer_reference_status(tmp_pa
     assert "INLINE_LAYER" not in str(summary)
 
 
+def test_group_layer_summary_buckets_unknown_types_without_leaking_values():
+    summary = summarize_aprx_graph({
+        "map_layer_references": [{
+            "map_part": "private-map-part",
+            "map_object_path": "private-map-object",
+            "layer_part": "private-layer-part",
+            "layer_object_path": "private-layer-object",
+            "layer_type": "CIMGroupLayer_PRIVATE_IDENTIFIER",
+            "layer_depth": 0,
+        }]
+    })
+
+    assert summary["group_layer_type_counts"] == {"OtherGroupLayerType": 1}
+    assert summary["group_child_count_histogram"] == {"0": 1}
+    assert "PRIVATE_IDENTIFIER" not in str(summary)
+    assert "private-map-part" not in str(summary)
+    assert "private-layer-part" not in str(summary)
+
+
 def test_graph_resolves_nested_group_layers_and_map_standalone_tables(tmp_path):
     package = tmp_path / "package"
     package.mkdir()
