@@ -578,6 +578,32 @@ def summarize_aprx_graph(graph: dict[str, Any]) -> dict[str, Any]:
         connection_type_counts[str(source.get("connection_type") or "unknown")] += 1
         workspace_counts[str(source.get("workspace_status") or "unknown")] += 1
 
+    layer_references = graph.get("map_layer_references", [])
+    group_instances: dict[tuple[Any, ...], int] = {}
+    for item in layer_references:
+        if (
+            item.get("layer_type") == "CIMGroupLayer"
+            and item.get("layer_part")
+            and item.get("layer_object_path")
+        ):
+            group_key = (
+                item.get("map_part"),
+                item.get("map_object_path"),
+                item.get("layer_part"),
+                item.get("layer_object_path"),
+            )
+            group_instances[group_key] = 0
+    for item in layer_references:
+        parent_key = (
+            item.get("map_part"),
+            item.get("map_object_path"),
+            item.get("parent_layer_part"),
+            item.get("parent_layer_object_path"),
+        )
+        if parent_key in group_instances:
+            group_instances[parent_key] += 1
+    group_child_histogram = Counter(group_instances.values())
+
     return {
         "schema_version": 1,
         "archive_member_count": int(graph.get("archive_member_count", 0)),
@@ -606,6 +632,15 @@ def summarize_aprx_graph(graph: dict[str, Any]) -> dict[str, Any]:
             1 for item in graph.get("map_layer_references", [])
             if item.get("layer_depth", 0) > 0
         ),
+        "group_layer_instance_count": len(group_instances),
+        "group_layers_with_multiple_children_count": sum(
+            1 for child_count in group_instances.values() if child_count > 1
+        ),
+        "max_group_layer_child_count": max(group_instances.values(), default=0),
+        "group_child_count_histogram": dict(sorted(
+            (str(child_count), group_count)
+            for child_count, group_count in group_child_histogram.items()
+        )),
         "map_table_reference_count": len(graph.get("map_table_references", [])),
         "reachable_map_table_reference_count": sum(
             1 for item in graph.get("map_table_references", []) if item.get("map_reachable")

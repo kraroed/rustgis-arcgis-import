@@ -474,3 +474,10 @@ This confirms that one real private fixture exercises actual nested group struct
 **Evidence boundary:** this establishes structural coverage only. It does not establish whether serialized CIMGroupLayer.Layers indices correspond to top-first or bottom-first Contents-pane order. No independent complete same-map expected Contents-pane sequence has yet been obtained. Keep the planner's nested ordering provisional; do not alter reconstruction ordering based on these counts. Keep PR #5 draft, host execution disabled, and manifest permissions files-only.
 
 **Remaining gates:** (1) allow both macOS jobs to run and confirm all three platform results; (2) if a complete same-map expected visual sequence can be sourced independently, compare it with the serialized sibling order. No ArcGIS Pro installation, license, or local desktop testing is required from the user.
+
+ 
+## Sanitized group-child multiplicity follow-up — 2026-12-21
+
+The first real-fixture aggregates confirmed nested groups but did not distinguish groups with one child from groups with multiple siblings. The graph summary now adds privacy-safe aggregate statistics only: a histogram of immediate child counts per CIMGroupLayer, the number of groups with multiple children, and the maximum child count. It groups records internally by project-local object identity but emits only counts; no names, paths, object identifiers, CIM, or serialized child lists are included. A synthetic regression test verifies the counts and confirms the summary remains free of fixture names and paths.
+
+The private fixture CI test includes these new aggregate-only fields. The next exact-head push and PR runs will reveal whether the real fixture contains groups with multiple children, which determines whether it can exercise sibling-order fidelity once a same-map Contents-pane oracle is available. These counts still cannot establish top-first versus bottom-first order. Keep nested planner interpretation provisional, PR #5 draft, host execution disabled, and manifest permissions files-only.
