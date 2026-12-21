@@ -1163,3 +1163,12 @@ This closes the documentation-inclusive exact-head CI and artifact-inspection ga
 A focused review of Esri ArcGIS Pro 3.7 documentation confirms that the visible Contents-pane drawing-order list is top-down and preserved on save, and that group sublayers can be arranged in any order. The CIMGroupLayer `Layers` API description calls the property an ordered collection but does not define whether its serialized sequence is top-first or bottom-first. Sources and the evidence boundary are recorded in `NATIVE_APRX_RECONSTRUCTION_DESIGN.md`.
 
 This does not resolve the serialized direction. Synthetic tests prove that the parser preserves array indices; they do not prove that those indices match the original visual order. Keep the provisional bottom-to-top interpretation explicitly unverified. The next fidelity-evidence gate remains comparison of a real nested-group serialized sequence with a known expected Contents-pane sequence. This is not a requirement for users to install ArcGIS Pro and does not alter the license-free primary workflow. No implementation code or tests changed.
+
+## Official acceptance-fixture provenance review — 2026-12-21
+
+The two private fixture names correspond to official Esri tutorial packages:
+
+- `Make_a_layout.ppkx`: [Make a layout quick-start tutorial](https://doc.esri.com/en/arcgis-pro/latest/get-started/add-maps-to-a-layout.html), ArcGIS Online item `e17cdd54fe5b4cac9d84ecbfbd1ec159`, owner `ArcGISProTutorials`. Its published Contents-pane screenshot depicts the layout hierarchy and legend entries, not a map's nested group layer sequence.
+- `Stormwater_Utility_Network.ppkx`: [Get started with ArcGIS Utility Network for stormwater](https://learn.arcgis.com/en/projects/get-started-with-arcgis-utility-network-for-stormwater/), ArcGIS Online item `b279eb6f6f2140048b371cc3564c200a`. Its published Contents-pane screenshot shows GPS Points and its symbology. The tutorial text references Dirty Areas under Stormwater Utility Network but does not publish the complete expanded group-child order.
+
+The official materials validate fixture provenance but do not supply the same-map, complete nested-group visual sequence needed to compare with serialized `CIMGroupLayer.Layers`. Nested-group serialized direction remains unverified. Do not change the provisional planner interpretation. No code or tests changed; PR #5 remains draft, host execution disabled, and manifest permissions files-only.
