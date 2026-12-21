@@ -2,6 +2,7 @@ import json
 import os
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -66,6 +67,67 @@ class PackageInspectionTests(unittest.TestCase):
             self.assertEqual(result["materialized_project_count"], 1)
             self.assertEqual(result["workspace_placeholder_count"], 1)
             self.assertIn("FileGDB component data is not extracted or read", result["limitations"][-1])
+
+    def test_ordinary_group_layer_children_follow_serialized_array_order(self):
+        # This compact, sanitized APRX representation preserves the structure
+        # verified in a same-project Esri tutorial visual oracle: one ordinary
+        # CIMGroupLayer with four ordered child references. It intentionally
+        # excludes the source package's names, paths, data, and connection details.
+        child_names = [
+            "Synthetic top child",
+            "Synthetic second child",
+            "Synthetic third child",
+            "Synthetic bottom child",
+        ]
+        with tempfile.TemporaryDirectory() as temp:
+            project = Path(temp) / "ordinary_group.aprx"
+            group_path = "Layers/Group.json"
+            child_paths = [f"Layers/Child_{index}.json" for index in range(4)]
+            map_part = {
+                "type": "CIMMap",
+                "name": "Synthetic map",
+                "layers": ["CIMPATH=Layers/Group.json"],
+            }
+            group_part = {
+                "type": "CIMGroupLayer",
+                "name": "Synthetic group",
+                "layers": [f"CIMPATH={path}" for path in child_paths],
+            }
+            with zipfile.ZipFile(project, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr("Map/Map.json", json.dumps(map_part))
+                archive.writestr(group_path, json.dumps(group_part))
+                for index, (path, name) in enumerate(zip(child_paths, child_names)):
+                    archive.writestr(
+                        path,
+                        json.dumps({
+                            "type": "CIMRasterLayer",
+                            "name": name,
+                        }),
+                    )
+
+            graph = package_import.analyze_aprx_graph(project)
+
+        map_references = graph["map_layer_references"]
+        group = next(
+            item for item in map_references
+            if item["layer_type"] == "CIMGroupLayer"
+            and item["layer_name"] == "Synthetic group"
+        )
+        children = [
+            item for item in map_references
+            if item["map_part"] == group["map_part"]
+            and item["map_object_path"] == group["map_object_path"]
+            and item["parent_layer_part"] == group["layer_part"]
+            and item["parent_layer_object_path"] == group["layer_object_path"]
+        ]
+        children.sort(key=lambda item: tuple(item["layer_order_path"]))
+        self.assertEqual(
+            [item["layer_name"] for item in children],
+            child_names,
+        )
+        self.assertTrue(
+            all(item["reference_status"] == "resolved" for item in children)
+        )
 
     def test_utility_network_display_subtype_order_matches_esri_tutorial(self):
         fixture_dir = os.environ.get("RUSTGIS_FIXTURE_DIR")
