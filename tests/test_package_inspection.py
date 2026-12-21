@@ -105,6 +105,8 @@ class PackageInspectionTests(unittest.TestCase):
             self.fail("The visual-oracle project was not readable; fixture details withheld.")
 
         matches = []
+        candidate_group_count = 0
+        candidate_pair_count = 0
         for graph in captured_graphs:
             references = graph.get("map_layer_references", [])
             for group in references:
@@ -113,6 +115,7 @@ class PackageInspectionTests(unittest.TestCase):
                     or group.get("layer_name") != "Structure Line"
                 ):
                     continue
+                candidate_group_count += 1
                 children = [
                     item for item in references
                     if item.get("map_part") == group.get("map_part")
@@ -125,15 +128,28 @@ class PackageInspectionTests(unittest.TestCase):
                     and {item.get("layer_name") for item in children}
                     == {"Unknown", "Pipe Casing"}
                 ):
+                    candidate_pair_count += 1
                     children.sort(key=lambda item: tuple(item.get("layer_order_path", [])))
-                    matches.append([item.get("layer_name") for item in children])
+                    matches.append(tuple(item.get("layer_name") for item in children))
 
-        if len(matches) != 1:
+        # A project package can contain multiple map instances of the same
+        # documented group. Resolve the oracle by its ordered child signature,
+        # not by requiring exactly one occurrence across all maps.
+        ordered_signatures = set(matches)
+        if not ordered_signatures:
             self.fail(
-                "Could not uniquely resolve the documented subtype-group visual oracle; "
-                "fixture details withheld."
+                "Could not resolve the documented subtype-group visual oracle "
+                f"(candidate_groups={candidate_group_count}, "
+                f"candidate_pairs={candidate_pair_count}); fixture details withheld."
             )
-        if matches[0] != ["Unknown", "Pipe Casing"]:
+        if len(ordered_signatures) != 1:
+            self.fail(
+                "Documented subtype-group visual oracle has conflicting child orders "
+                f"(candidate_groups={candidate_group_count}, "
+                f"candidate_pairs={candidate_pair_count}, "
+                f"distinct_orders={len(ordered_signatures)}); fixture details withheld."
+            )
+        if next(iter(ordered_signatures)) != ("Unknown", "Pipe Casing"):
             self.fail(
                 "Serialized subtype-group child order differs from the published initial "
                 "Contents-pane sequence; fixture details withheld."
