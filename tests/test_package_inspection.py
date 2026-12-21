@@ -1,3 +1,4 @@
+import json
 import os
 import tempfile
 import unittest
@@ -106,6 +107,30 @@ class PackageInspectionTests(unittest.TestCase):
             self.assertGreater(report["materialized_project_count"], 0)
             self.assertFalse(report["privacy"]["paths_included"])
             self.assertFalse(report["privacy"]["project_names_included"])
+            graph_summary = report["aprx_graph"]
+            plan_summary = report["aprx_import_plan"]
+            self.assertFalse(plan_summary["privacy"]["names_included"])
+            self.assertFalse(plan_summary["privacy"]["paths_included"])
+            self.assertFalse(plan_summary["privacy"]["connection_strings_included"])
+            self.assertFalse(plan_summary["privacy"]["raw_cim_included"])
+
+            # CI output is intentionally restricted to fixed aggregate fields.
+            # Never print package names, member paths, project/item names, or CIM.
+            aggregate = {
+                "fixture_index": index,
+                "project_count": graph_summary["project_count"],
+                "map_count": plan_summary["total_map_count"],
+                "layer_tree_node_count": plan_summary["total_layer_tree_node_count"],
+                "group_layer_count": plan_summary["total_group_layer_count"],
+                "nested_map_layer_reference_count": graph_summary["total_map_layer_nested_reference_count"],
+                "resolved_map_layer_reference_count": graph_summary["total_map_layer_resolved_reference_count"],
+                "unresolved_map_layer_reference_count": graph_summary["total_map_layer_unresolved_reference_count"],
+                "aggregate_only": True,
+            }
+            self.assertGreater(aggregate["project_count"], 0)
+            self.assertGreaterEqual(aggregate["group_layer_count"], 0)
+            self.assertGreaterEqual(aggregate["nested_map_layer_reference_count"], 0)
+            print("SANITIZED_PRIVATE_FIXTURE_SUMMARY " + json.dumps(aggregate, sort_keys=True))
 
 
 if __name__ == "__main__":

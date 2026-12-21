@@ -445,3 +445,7 @@ This remains fake-host-only. It does not establish live RustGIS Desktop behavior
 ### Latest APRX preview validation — 2026-12-20
 
 Documentation head `85e1e85fa3200df362a1ecd2d2d98c3359108d0f` passed exact-head PR CI [50676594795](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50676594795) on Windows, Linux, and macOS. All three platform artifacts were downloaded and inspected: outer/inner ZIP integrity, 20 unique entries, 15 parseable Python files, ABI 1, RustGIS 0.11.0 minimum, process runtime, files-only permissions, and normalized shared-file parity passed. One private real-PPKX test was skipped on each platform because `ARCGIS_FIXTURES_TOKEN` was unavailable. This is CI/package evidence only; nested-group array direction and live project reconstruction remain unverified.
+
+### Private-fixture CI enablement — 2026-12-21
+
+The user has configured the repository Actions secret for read-only access to the private acceptance-fixture repository. The earlier exact-head runs predate that configuration and skipped private-fixture checkout; they are not real-fixture validation. The next exact-head CI run emits only fixed aggregate APRX graph/import-plan counts from the private fixtures, with privacy assertions. It does not print fixture filenames, project/item names, archive member paths, workspace paths, connection strings, dataset names, or raw CIM. Nested group-array direction remains unverified until a same-map expected Contents-pane order is independently available.

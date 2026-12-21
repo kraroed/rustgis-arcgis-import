@@ -525,3 +525,9 @@ Both private acceptance-fixture filenames were traced to official Esri tutorial 
 These sources establish fixture provenance and provide useful package-specific context, but neither published tutorial exposes a known complete nested `CIMGroupLayer.Layers` sibling sequence alongside its original expanded Contents-pane order. They therefore do **not** resolve top-first versus bottom-first serialized direction. Do not use a layout-element screenshot, a map screenshot without its layer tree, or a partial Contents-pane crop as the expected-order oracle.
 
 The real-fixture fidelity gate remains: inspect a real serialized nested group and compare it against a known complete original Contents-pane sequence for that same map/group. If a suitable authoritative screenshot or recorded order is unavailable, retain the raw serialized order and keep the interpretation explicitly unverified. This evidence review does not require ArcGIS Pro as a user runtime dependency and does not change code, planner behavior, execution state, or manifest permissions.
+
+## Private-fixture inspection gate update — 2026-12-21
+
+The user has configured the unified repository's read-only private-fixture Actions secret. The next exact-head CI run will emit fixed-schema aggregate counts only (including group-layer and nested-reference counts) and assert privacy flags before logging. Earlier runs skipped fixture checkout because they predated the secret configuration. Do not interpret those skipped tests as real-fixture evidence.
+
+A successful sanitized report may establish that a package contains group layers and nested references. It does not prove the direction of serialized `CIMGroupLayer.Layers`; the planner must remain provisional until a complete same-map expected Contents-pane sequence is independently available. No host mutation or desktop prerequisite is introduced by this fixture test.
