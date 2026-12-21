@@ -287,6 +287,9 @@ def inspect_extracted_aprx(root: Path) -> dict:
             "total_group_layer_instance_count": sum(
                 x["group_layer_instance_count"] for x in graph_reports
             ),
+            "total_group_child_reference_count": sum(
+                x["group_child_reference_count"] for x in graph_reports
+            ),
             "total_group_layers_with_multiple_children_count": sum(
                 x["group_layers_with_multiple_children_count"] for x in graph_reports
             ),

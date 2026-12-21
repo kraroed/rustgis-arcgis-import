@@ -133,6 +133,7 @@ class PackageInspectionTests(unittest.TestCase):
                 "layer_tree_node_count": plan_summary["total_layer_tree_node_count"],
                 "group_layer_count": plan_summary["total_group_layer_count"],
                 "nested_map_layer_reference_count": graph_summary["total_map_layer_nested_reference_count"],
+                "group_child_reference_count": graph_summary["total_group_child_reference_count"],
                 "group_layers_with_multiple_children_count": graph_summary["total_group_layers_with_multiple_children_count"],
                 "max_group_layer_child_count": graph_summary["max_group_layer_child_count"],
                 "group_child_count_histogram": graph_summary["group_child_count_histogram"],
@@ -150,7 +151,7 @@ class PackageInspectionTests(unittest.TestCase):
             )
             self.assertEqual(
                 sum(int(key) * count for key, count in graph_summary["group_child_count_histogram"].items()),
-                graph_summary["total_map_layer_nested_reference_count"],
+                graph_summary["total_group_child_reference_count"],
             )
             print("SANITIZED_PRIVATE_FIXTURE_SUMMARY " + json.dumps(aggregate, sort_keys=True))
 

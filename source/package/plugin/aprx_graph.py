@@ -641,6 +641,7 @@ def summarize_aprx_graph(graph: dict[str, Any]) -> dict[str, Any]:
             if item.get("layer_depth", 0) > 0
         ),
         "group_layer_instance_count": len(group_instances),
+        "group_child_reference_count": sum(group_instances.values()),
         "group_layers_with_multiple_children_count": sum(
             1 for child_count in group_instances.values() if child_count > 1
         ),

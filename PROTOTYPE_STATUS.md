@@ -1242,3 +1242,8 @@ The private-fixture test now verifies that the number of recognized group-layer 
 ## Allowlisted group-layer type labels — 2026-12-21
 
 The sanitized group-layer type histogram now emits only the fixed labels CIMGroupLayer, CIMSubtypeGroupLayer, or OtherGroupLayerType. Unknown type strings are never copied into CI output, because CIM type fields are parsed from fixture content and must not be treated as inherently trusted. A regression test supplies a deliberately sensitive unknown type/object identity and confirms that only the fixed bucket is emitted.
+
+ 
+## Group-child versus all nested-reference accounting — 2026-12-21
+
+The graph parser also traverses nested layer collections that are not group layers (for example, composite-layer definitions). Therefore the group-child histogram must not be compared directly with the total nested map-layer reference count. The graph summary and package report now expose a separate aggregate group-child reference count, and the histogram consistency assertion compares against that value. Total nested references remain reported separately. This avoids treating every nested CIM layer collection as a group layer.
