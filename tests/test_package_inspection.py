@@ -144,6 +144,14 @@ class PackageInspectionTests(unittest.TestCase):
             self.assertGreater(aggregate["project_count"], 0)
             self.assertGreaterEqual(aggregate["group_layer_count"], 0)
             self.assertGreaterEqual(aggregate["nested_map_layer_reference_count"], 0)
+            self.assertEqual(
+                sum(graph_summary["group_layer_type_counts"].values()),
+                plan_summary["total_group_layer_count"],
+            )
+            self.assertEqual(
+                sum(int(key) * count for key, count in graph_summary["group_child_count_histogram"].items()),
+                graph_summary["total_map_layer_nested_reference_count"],
+            )
             print("SANITIZED_PRIVATE_FIXTURE_SUMMARY " + json.dumps(aggregate, sort_keys=True))
 
 

@@ -1232,3 +1232,8 @@ The first multiplicity report showed an empty child histogram even though the na
 ## Group-layer type histogram aggregation — 2026-12-21
 
 The package-level report now also aggregates the group-layer type histogram from each APRX graph summary, so the private-fixture test can distinguish CIMGroupLayer from other recognized GroupLayer types without exposing object names or paths. The per-project child histogram, multi-child count, and maximum child count continue to aggregate as counts only.
+
+ 
+## Group aggregate consistency assertions — 2026-12-21
+
+The private-fixture test now verifies that the number of recognized group-layer instances in the graph type histogram matches the import plan's group-layer count. It also verifies that the child-count histogram accounts for all nested map-layer references. These aggregate consistency checks run before the sanitized line is printed and do not expose per-group details.
