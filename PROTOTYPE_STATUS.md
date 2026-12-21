@@ -947,16 +947,16 @@ All packages contain 20 unique safe entries, no symlinks/path traversal/case col
 
 ### Mixed-outline verification — completed test-only milestone
 
-The transaction runner now ports RustGIS v0.11.0 `Map::outline` from `info.project` layer order plus group IDs, direct child layer IDs, and parent IDs. It derives the expected top-first tree from bottom-to-top CIM `order_path` values and verifies the staging map before save and the imported map after import. The fake host now uses a shared map-local layer/group ID allocator, inserts new layers at the top, and models `group.setParent`/`place_group` movement and group anchors. The read-only schedule builder creates groups top-first, uses the previous/lower CIM sibling as the `before` anchor, and handles empty groups as a leading block in ascending CIM order without redundant placement calls.
+The transaction runner now ports RustGIS v0.11.0 `Map::outline` from `info.project` layer order plus group IDs, direct child layer IDs, and parent IDs. It derives the expected top-first tree from the schedule's `order_path` values and verifies the staging map before save and the imported map after import. This is a test-only contract model. The map-level `CIMMap.layers` bottom-to-top direction is documented; applying the same direction to nested `CIMGroupLayer.Layers` remains provisional and is not validated by these fake-host tests. The fake host uses a shared map-local layer/group ID allocator, inserts new layers at the top, and models `group.setParent`/`place_group` movement and group anchors. The read-only schedule builder currently creates groups top-first, uses the previous/lower CIM sibling as the `before` anchor, and handles empty groups as a leading block in ascending CIM order according to that provisional nested interpretation.
 
 This remains a test-only contract model. It does not establish live RustGIS Desktop behavior or real PPKX fidelity. The private PPKX fixture test was skipped because the fixture checkout/token was unavailable.
 
-### Next: depth-limit and serialized-group-order evidence
+### Completed structural preflight; remaining serialized-group-order evidence
 
-- Enforce RustGIS v0.11.0 `MAX_GROUP_DEPTH = 8` in the read-only plan builder before any host call; use the same limit in the fake host and `Map::outline` test port.
-- Validate non-empty, parent-consistent, unique `order_path` values during plan construction, before staging commands begin.
-- Esri documents `CIMMap.layers` as bottom-to-top drawing order. `CIMGroupLayer.Layers` is documented as an ordered collection, but its direction is not explicit in the public property description; validate the current bottom-to-top assumption against representative PPKX data before claiming nested-group fidelity.
-- Add regressions for multiple layers inside nested groups, multiple empty groups at root and nested levels, missing/duplicate IDs, and the eight-level depth boundary.
+- [x] Enforced RustGIS v0.11.0 `MAX_GROUP_DEPTH = 8` in the read-only plan builder before schedule construction; the fake host and `Map::outline` test port share the same limit.
+- [x] Validated non-empty, parent-consistent, unique `order_path` values before staging commands begin.
+- [ ] Esri documents `CIMMap.layers` as bottom-to-top drawing order. `CIMGroupLayer.Layers` is documented as an ordered collection, but its direction is not explicit in the public property description; compare real serialized group data with a known original Contents-pane order before claiming nested-group fidelity.
+- [x] Added regressions for multiple layers inside nested groups, multiple empty groups at root and nested levels, missing/duplicate IDs, and the eight-level depth boundary.
 
 The process runtime remains unsandboxed; `files`-only is not an OS-level filesystem sandbox. Keep `edit` disabled until explicit user approval and disposable RustGIS Desktop acceptance. PR #5 remains draft.
 
