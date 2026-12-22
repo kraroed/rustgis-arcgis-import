@@ -217,6 +217,127 @@ class PackageInspectionTests(unittest.TestCase):
                 "Contents-pane sequence; fixture details withheld."
             )
 
+    def test_utility_network_display_nested_ordinary_group_order_matches_esri_tutorial(self):
+        fixture_dir = os.environ.get("RUSTGIS_FIXTURE_DIR")
+        if not fixture_dir:
+            self.skipTest("Optional nested ordinary-group visual-oracle fixture is not present.")
+        package = Path(fixture_dir) / "Utility_Network_Display.ppkx"
+        if not package.is_file():
+            self.skipTest("Optional nested ordinary-group visual-oracle fixture is not present.")
+
+        try:
+            package_report = package_import.inspect_package(package)
+            captured_graphs = []
+            original_analyzer = package_import.analyze_aprx_graph
+
+            def capture_graph(path, package_root=None):
+                graph = original_analyzer(path, package_root=package_root)
+                captured_graphs.append(graph)
+                return graph
+
+            with patch.object(
+                package_import,
+                "analyze_aprx_graph",
+                side_effect=capture_graph,
+            ), patch.object(
+                package_import,
+                "extract_package",
+                side_effect=AssertionError("Full package extraction is prohibited."),
+            ):
+                report = package_import.inspect_package_aprx(package, package_report)
+        except Exception as exc:
+            self.fail(
+                "Optional nested ordinary-group visual-oracle inspection failed "
+                f"({type(exc).__name__}); fixture details withheld."
+            )
+
+        if report.get("readable_project_count", 0) < 1:
+            self.fail("The nested visual-oracle project was not readable; fixture details withheld.")
+
+        expected = (
+            "Disabled",
+            "Dirty",
+            "Error",
+            "Dirty and Error",
+            "Subnetwork Error",
+        )
+        matches = []
+        candidate_group_count = 0
+        candidate_parent_count = 0
+        candidate_child_count = 0
+
+        for graph in captured_graphs:
+            references = graph.get("map_layer_references", [])
+            for group in references:
+                if (
+                    group.get("layer_type") != "CIMGroupLayer"
+                    or group.get("layer_name") != "Dirty Areas"
+                ):
+                    continue
+                candidate_group_count += 1
+                parent = next(
+                    (
+                        item for item in references
+                        if item.get("map_part") == group.get("map_part")
+                        and item.get("map_object_path") == group.get("map_object_path")
+                        and item.get("layer_part") == group.get("parent_layer_part")
+                        and item.get("layer_object_path") == group.get("parent_layer_object_path")
+                    ),
+                    None,
+                )
+                if (
+                    parent is None
+                    or parent.get("layer_type") != "CIMGroupLayer"
+                    or parent.get("layer_name") != "Water Utility Network"
+                ):
+                    continue
+                candidate_parent_count += 1
+                children = [
+                    item for item in references
+                    if item.get("map_part") == group.get("map_part")
+                    and item.get("map_object_path") == group.get("map_object_path")
+                    and item.get("parent_layer_part") == group.get("layer_part")
+                    and item.get("parent_layer_object_path") == group.get("layer_object_path")
+                ]
+                if (
+                    len(children) != len(expected)
+                    or {item.get("layer_name") for item in children} != set(expected)
+                    or not all(item.get("reference_status") == "resolved" for item in children)
+                ):
+                    continue
+                candidate_child_count += 1
+                children.sort(key=lambda item: tuple(item.get("layer_order_path", [])))
+                matches.append(tuple(item.get("layer_name") for item in children))
+
+        ordered_signatures = set(matches)
+        if not ordered_signatures:
+            self.fail(
+                "Could not resolve the nested ordinary-group visual oracle "
+                f"(candidate_groups={candidate_group_count}, "
+                f"candidate_parents={candidate_parent_count}, "
+                f"candidate_child_sets={candidate_child_count}); fixture details withheld."
+            )
+        if len(ordered_signatures) != 1:
+            self.fail(
+                "Nested ordinary-group visual-oracle candidates have conflicting orders "
+                f"(candidate_groups={candidate_group_count}, "
+                f"candidate_parents={candidate_parent_count}, "
+                f"candidate_child_sets={candidate_child_count}, "
+                f"distinct_orders={len(ordered_signatures)}); fixture details withheld."
+            )
+
+        actual = next(iter(ordered_signatures))
+        if actual != expected:
+            self.fail(
+                "Nested ordinary-group serialized order differs from the published "
+                "Contents-pane sequence "
+                f"(ascending_matches_expected=false, "
+                f"ascending_matches_reverse={actual == tuple(reversed(expected))}, "
+                f"candidate_groups={candidate_group_count}, "
+                f"candidate_parents={candidate_parent_count}, "
+                f"candidate_child_sets={candidate_child_count}); fixture details withheld."
+            )
+
     def test_inspects_private_ppkx_fixtures_without_full_extraction(self):
         fixture_dir = os.environ.get("RUSTGIS_FIXTURE_DIR")
         if not fixture_dir:
