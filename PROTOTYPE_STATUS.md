@@ -1332,3 +1332,10 @@ All three PR-run artifacts were downloaded and inspected: Linux artifact `174551
 A targeted scan of packaged text/configuration files found no fixture-repository name, known private fixture filenames, or GitHub-token-shaped credential. The Windows package's text files use CRLF line endings while Linux/macOS use LF; this explains the byte-hash differences in text files and is consistent with platform checkout behavior. The three artifacts have matching file sets and expected platform binary formats (ELF, Mach-O, PE). This is a structural/package/privacy inspection, not a complete malware/security audit or proof of runtime behavior.
 
 The PR remains open, draft, and unmerged. No RustGIS desktop installation, live native FileGDB catalog read, real-world project conversion, or visual/fidelity acceptance was performed. Host execution remains disabled and manifest permissions remain files-only.
+
+
+## Exact-head push workflow rerun completed — 2026-12-22
+
+At importer head `07a968198745f5644c4872a2a5fbdb51762096fb`, push workflow [50922304586](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50922304586) is now `completed / success`. The rerun of the previously cancelled macOS job completed successfully (job `157203519592`); Windows job `157203521684` and Linux job `157203602409` are also successful in the latest attempt. This is the push-workflow counterpart to the already-green exact-head PR workflow `50922309140`.
+
+No production code changed as part of this CI recovery. The PR-run artifacts previously inspected remain the artifact evidence; this entry does not claim new push artifacts were downloaded or inspected. PR #5 remains open/draft/unmerged. Host execution disabled; manifest permissions files-only; no desktop/runtime, conversion, or visual-fidelity acceptance claimed.
