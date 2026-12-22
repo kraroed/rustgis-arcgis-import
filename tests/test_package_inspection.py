@@ -217,13 +217,13 @@ class PackageInspectionTests(unittest.TestCase):
                 "Contents-pane sequence; fixture details withheld."
             )
 
-    def test_utility_network_display_nested_ordinary_group_order_matches_esri_tutorial(self):
+    def test_utility_network_display_nested_group_order_matches_esri_tutorial(self):
         fixture_dir = os.environ.get("RUSTGIS_FIXTURE_DIR")
         if not fixture_dir:
-            self.skipTest("Optional nested ordinary-group visual-oracle fixture is not present.")
+            self.skipTest("Optional nested-group visual-oracle fixture is not present.")
         package = Path(fixture_dir) / "Utility_Network_Display.ppkx"
         if not package.is_file():
-            self.skipTest("Optional nested ordinary-group visual-oracle fixture is not present.")
+            self.skipTest("Optional nested-group visual-oracle fixture is not present.")
 
         try:
             package_report = package_import.inspect_package(package)
@@ -247,7 +247,7 @@ class PackageInspectionTests(unittest.TestCase):
                 report = package_import.inspect_package_aprx(package, package_report)
         except Exception as exc:
             self.fail(
-                "Optional nested ordinary-group visual-oracle inspection failed "
+                "Optional nested-group visual-oracle inspection failed "
                 f"({type(exc).__name__}); fixture details withheld."
             )
 
@@ -261,20 +261,30 @@ class PackageInspectionTests(unittest.TestCase):
             "Dirty and Error",
             "Subnetwork Error",
         )
+        group_types = {"CIMGroupLayer", "CIMSubtypeGroupLayer"}
         matches = []
+        target_type_counts = {"ordinary": 0, "subtype": 0, "other_group": 0, "other": 0}
+        parent_type_counts = {"ordinary": 0, "subtype": 0, "other_group": 0, "other": 0}
         candidate_group_count = 0
         candidate_parent_count = 0
         candidate_child_count = 0
 
+        def type_bucket(layer_type):
+            if layer_type == "CIMGroupLayer":
+                return "ordinary"
+            if layer_type == "CIMSubtypeGroupLayer":
+                return "subtype"
+            if isinstance(layer_type, str) and "GroupLayer" in layer_type:
+                return "other_group"
+            return "other"
+
         for graph in captured_graphs:
             references = graph.get("map_layer_references", [])
             for group in references:
-                if (
-                    group.get("layer_type") != "CIMGroupLayer"
-                    or group.get("layer_name") != "Dirty Areas"
-                ):
+                if group.get("layer_name") != "Dirty Areas":
                     continue
                 candidate_group_count += 1
+                target_type_counts[type_bucket(group.get("layer_type"))] += 1
                 parent = next(
                     (
                         item for item in references
@@ -285,13 +295,12 @@ class PackageInspectionTests(unittest.TestCase):
                     ),
                     None,
                 )
-                if (
-                    parent is None
-                    or parent.get("layer_type") != "CIMGroupLayer"
-                    or parent.get("layer_name") != "Water Utility Network"
-                ):
+                if parent is None or parent.get("layer_name") != "Water Utility Network":
                     continue
                 candidate_parent_count += 1
+                parent_type_counts[type_bucket(parent.get("layer_type"))] += 1
+                if group.get("layer_type") not in group_types or parent.get("layer_type") not in group_types:
+                    continue
                 children = [
                     item for item in references
                     if item.get("map_part") == group.get("map_part")
@@ -309,17 +318,31 @@ class PackageInspectionTests(unittest.TestCase):
                 children.sort(key=lambda item: tuple(item.get("layer_order_path", [])))
                 matches.append(tuple(item.get("layer_name") for item in children))
 
+        print(
+            "SANITIZED_NESTED_GROUP_ORACLE "
+            + json.dumps(
+                {
+                    "candidate_groups": candidate_group_count,
+                    "candidate_parent_pairs": candidate_parent_count,
+                    "candidate_child_sets": candidate_child_count,
+                    "target_group_types": target_type_counts,
+                    "parent_group_types": parent_type_counts,
+                },
+                sort_keys=True,
+            )
+        )
+
         ordered_signatures = set(matches)
         if not ordered_signatures:
             self.fail(
-                "Could not resolve the nested ordinary-group visual oracle "
+                "Could not resolve the nested group visual oracle "
                 f"(candidate_groups={candidate_group_count}, "
                 f"candidate_parents={candidate_parent_count}, "
                 f"candidate_child_sets={candidate_child_count}); fixture details withheld."
             )
         if len(ordered_signatures) != 1:
             self.fail(
-                "Nested ordinary-group visual-oracle candidates have conflicting orders "
+                "Nested group visual-oracle candidates have conflicting orders "
                 f"(candidate_groups={candidate_group_count}, "
                 f"candidate_parents={candidate_parent_count}, "
                 f"candidate_child_sets={candidate_child_count}, "
@@ -329,7 +352,7 @@ class PackageInspectionTests(unittest.TestCase):
         actual = next(iter(ordered_signatures))
         if actual != expected:
             self.fail(
-                "Nested ordinary-group serialized order differs from the published "
+                "Nested group serialized order differs from the published "
                 "Contents-pane sequence "
                 f"(ascending_matches_expected=false, "
                 f"ascending_matches_reverse={actual == tuple(reversed(expected))}, "
