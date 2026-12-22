@@ -721,3 +721,8 @@ Test `test_utility_network_display_nested_parent_group_order_matches_esri_tutori
 ### Nested parent-group candidate matching refinement — 2026-12-22
 
 The first parent-label matcher found no candidate parent names in CI, although the separate Structure Line subtype oracle and sanitized group summaries showed that the fixture contains group references. The test now resolves the parent through the parent-reference fields of the already-verified Structure Line child, rather than assuming the Contents-pane label is the CIM layer name. Importer commit: `ef459d6dd997f0db10ac1ad475b2e7685e5cf207`. It still requires the exact eight-child signature and compares ascending serialized order with the initial screenshot. Pending exact-head CI; no production ordering change.
+
+
+## APRX layer-order evidence boundary — 2026-12-22
+
+Ordering evidence is currently limited to two independent visual oracles: the ordinary `Time series` group in the Temporal Resolution package and the `Structure Line` subtype group in the Utility Network Display package. The nested eight-child parent group shown in the Utility Network Display tutorial remains provisional. An initial child-anchored lookup found two Structure Line instances but no parent references in the graph; this was a candidate-identification failure, not an order mismatch. The revised test searches for the full eight-child direct-child signature across group-layer instances and must pass exact-head Windows/Linux/macOS CI before that one example is accepted. Do not generalize ordering behavior across group types or change production ordering from provisional evidence. The parser's serialized `layer_order_path` is an observed source sequence, not yet a universal Contents-pane ordering rule.
