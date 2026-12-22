@@ -217,13 +217,13 @@ class PackageInspectionTests(unittest.TestCase):
                 "Contents-pane sequence; fixture details withheld."
             )
 
-    def test_utility_network_display_nested_group_order_matches_esri_tutorial(self):
+    def test_utility_network_display_nested_parent_group_order_matches_esri_tutorial(self):
         fixture_dir = os.environ.get("RUSTGIS_FIXTURE_DIR")
         if not fixture_dir:
-            self.skipTest("Optional nested-group visual-oracle fixture is not present.")
+            self.skipTest("Optional nested parent-group visual-oracle fixture is not present.")
         package = Path(fixture_dir) / "Utility_Network_Display.ppkx"
         if not package.is_file():
-            self.skipTest("Optional nested-group visual-oracle fixture is not present.")
+            self.skipTest("Optional nested parent-group visual-oracle fixture is not present.")
 
         try:
             package_report = package_import.inspect_package(package)
@@ -247,27 +247,35 @@ class PackageInspectionTests(unittest.TestCase):
                 report = package_import.inspect_package_aprx(package, package_report)
         except Exception as exc:
             self.fail(
-                "Optional nested-group visual-oracle inspection failed "
+                "Optional nested parent-group visual-oracle inspection failed "
                 f"({type(exc).__name__}); fixture details withheld."
             )
 
         if report.get("readable_project_count", 0) < 1:
-            self.fail("The nested visual-oracle project was not readable; fixture details withheld.")
+            self.fail("The nested parent-group visual-oracle project was not readable.")
 
         expected = (
-            "Disabled",
-            "Dirty",
-            "Error",
-            "Dirty and Error",
-            "Subnetwork Error",
+            "lightgrayreference",
+            "waterutilitynetwork",
+            "waterdevice",
+            "waterassembly",
+            "waterjunction",
+            "structurejunction",
+            "structureline",
+            "waternetworks",
         )
-        group_types = {"CIMGroupLayer", "CIMSubtypeGroupLayer"}
+
+        def normalized_name(value):
+            return "".join(
+                character for character in str(value or "").casefold()
+                if character.isalnum()
+            )
+
         matches = []
-        target_type_counts = {"ordinary": 0, "subtype": 0, "other_group": 0, "other": 0}
-        parent_type_counts = {"ordinary": 0, "subtype": 0, "other_group": 0, "other": 0}
         candidate_group_count = 0
-        candidate_parent_count = 0
-        candidate_child_count = 0
+        candidate_child_set_count = 0
+        group_type_counts = {"ordinary": 0, "subtype": 0, "other_group": 0, "other": 0}
+        nested_group_child_count = 0
 
         def type_bucket(layer_type):
             if layer_type == "CIMGroupLayer":
@@ -278,57 +286,16 @@ class PackageInspectionTests(unittest.TestCase):
                 return "other_group"
             return "other"
 
-        def normalized_name(value):
-            return "".join(
-                character for character in str(value or "").casefold()
-                if character.isalnum()
-            )
-
-        dirty_name_match_count = 0
-        parent_name_match_count = 0
         for graph in captured_graphs:
             references = graph.get("map_layer_references", [])
-            for item in references:
-                normalized = normalized_name(item.get("layer_name"))
-                if "dirty" in normalized and "area" in normalized:
-                    dirty_name_match_count += 1
-                if (
-                    "water" in normalized
-                    and "utility" in normalized
-                    and "network" in normalized
-                ):
-                    parent_name_match_count += 1
-
             for group in references:
-                normalized_group_name = normalized_name(group.get("layer_name"))
-                if "dirty" not in normalized_group_name or "area" not in normalized_group_name:
+                if normalized_name(group.get("layer_name")) != "waterdistributioneditor":
                     continue
                 candidate_group_count += 1
-                target_type_counts[type_bucket(group.get("layer_type"))] += 1
-                parent = next(
-                    (
-                        item for item in references
-                        if item.get("map_part") == group.get("map_part")
-                        and item.get("map_object_path") == group.get("map_object_path")
-                        and item.get("layer_part") == group.get("parent_layer_part")
-                        and item.get("layer_object_path") == group.get("parent_layer_object_path")
-                    ),
-                    None,
-                )
-                normalized_parent_name = normalized_name(
-                    parent.get("layer_name") if parent is not None else None
-                )
-                if (
-                    parent is None
-                    or "water" not in normalized_parent_name
-                    or "utility" not in normalized_parent_name
-                    or "network" not in normalized_parent_name
-                ):
+                group_type_counts[type_bucket(group.get("layer_type"))] += 1
+                if group.get("layer_type") not in {"CIMGroupLayer", "CIMSubtypeGroupLayer"}:
                     continue
-                candidate_parent_count += 1
-                parent_type_counts[type_bucket(parent.get("layer_type"))] += 1
-                if group.get("layer_type") not in group_types or parent.get("layer_type") not in group_types:
-                    continue
+
                 children = [
                     item for item in references
                     if item.get("map_part") == group.get("map_part")
@@ -336,27 +303,34 @@ class PackageInspectionTests(unittest.TestCase):
                     and item.get("parent_layer_part") == group.get("layer_part")
                     and item.get("parent_layer_object_path") == group.get("layer_object_path")
                 ]
+                child_names = tuple(normalized_name(item.get("layer_name")) for item in children)
                 if (
                     len(children) != len(expected)
-                    or {item.get("layer_name") for item in children} != set(expected)
+                    or set(child_names) != set(expected)
                     or not all(item.get("reference_status") == "resolved" for item in children)
                 ):
                     continue
-                candidate_child_count += 1
+
+                candidate_child_set_count += 1
+                structure_line = next(
+                    item for item in children
+                    if normalized_name(item.get("layer_name")) == "structureline"
+                )
+                if "GroupLayer" in str(structure_line.get("layer_type") or ""):
+                    nested_group_child_count += 1
                 children.sort(key=lambda item: tuple(item.get("layer_order_path", [])))
-                matches.append(tuple(item.get("layer_name") for item in children))
+                matches.append(
+                    tuple(normalized_name(item.get("layer_name")) for item in children)
+                )
 
         print(
-            "SANITIZED_NESTED_GROUP_ORACLE "
+            "SANITIZED_NESTED_PARENT_GROUP_ORACLE "
             + json.dumps(
                 {
                     "candidate_groups": candidate_group_count,
-                    "candidate_parent_pairs": candidate_parent_count,
-                    "candidate_child_sets": candidate_child_count,
-                    "dirty_name_matches": dirty_name_match_count,
-                    "parent_name_matches": parent_name_match_count,
-                    "target_group_types": target_type_counts,
-                    "parent_group_types": parent_type_counts,
+                    "candidate_child_sets": candidate_child_set_count,
+                    "parent_group_types": group_type_counts,
+                    "nested_group_child_count": nested_group_child_count,
                 },
                 sort_keys=True,
             )
@@ -365,30 +339,33 @@ class PackageInspectionTests(unittest.TestCase):
         ordered_signatures = set(matches)
         if not ordered_signatures:
             self.fail(
-                "Could not resolve the nested group visual oracle "
+                "Could not resolve the nested parent-group visual oracle "
                 f"(candidate_groups={candidate_group_count}, "
-                f"candidate_parents={candidate_parent_count}, "
-                f"candidate_child_sets={candidate_child_count}); fixture details withheld."
+                f"candidate_child_sets={candidate_child_set_count}); fixture details withheld."
             )
         if len(ordered_signatures) != 1:
             self.fail(
-                "Nested group visual-oracle candidates have conflicting orders "
+                "Nested parent-group visual-oracle candidates have conflicting orders "
                 f"(candidate_groups={candidate_group_count}, "
-                f"candidate_parents={candidate_parent_count}, "
-                f"candidate_child_sets={candidate_child_count}, "
+                f"candidate_child_sets={candidate_child_set_count}, "
                 f"distinct_orders={len(ordered_signatures)}); fixture details withheld."
             )
 
         actual = next(iter(ordered_signatures))
         if actual != expected:
             self.fail(
-                "Nested group serialized order differs from the published "
-                "Contents-pane sequence "
+                "Nested parent-group serialized order differs from the published "
+                "initial Contents-pane sequence "
                 f"(ascending_matches_expected=false, "
                 f"ascending_matches_reverse={actual == tuple(reversed(expected))}, "
                 f"candidate_groups={candidate_group_count}, "
-                f"candidate_parents={candidate_parent_count}, "
-                f"candidate_child_sets={candidate_child_count}); fixture details withheld."
+                f"candidate_child_sets={candidate_child_set_count}); fixture details withheld."
+            )
+        if nested_group_child_count != candidate_child_set_count:
+            self.fail(
+                "The documented nested child was not resolved as a group layer "
+                f"(nested_group_child_count={nested_group_child_count}, "
+                f"candidate_child_sets={candidate_child_set_count}); fixture details withheld."
             )
 
     def test_inspects_private_ppkx_fixtures_without_full_extraction(self):
