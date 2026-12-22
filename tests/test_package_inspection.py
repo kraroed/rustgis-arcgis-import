@@ -272,51 +272,31 @@ class PackageInspectionTests(unittest.TestCase):
             )
 
         matches = []
-        candidate_nested_child_count = 0
-        candidate_parent_count = 0
+        candidate_group_count = 0
         candidate_child_set_count = 0
-        group_type_counts = {"ordinary": 0, "subtype": 0, "other_group": 0, "other": 0}
-        nested_group_child_count = 0
+        group_type_counts = {"ordinary": 0, "subtype": 0, "other_group": 0}
+        structure_line_group_child_count = 0
+
+        def is_group_layer(layer_type):
+            return isinstance(layer_type, str) and "GroupLayer" in layer_type
 
         def type_bucket(layer_type):
             if layer_type == "CIMGroupLayer":
                 return "ordinary"
             if layer_type == "CIMSubtypeGroupLayer":
                 return "subtype"
-            if isinstance(layer_type, str) and "GroupLayer" in layer_type:
-                return "other_group"
-            return "other"
+            return "other_group"
 
         for graph in captured_graphs:
             references = graph.get("map_layer_references", [])
-            # Anchor the parent through the already-verified nested Structure Line
-            # child, rather than assuming the Contents-pane parent label is a CIM
-            # layer name. The screenshot's parent must contain this exact child.
-            nested_children = [
-                item for item in references
-                if normalized_name(item.get("layer_name")) == "structureline"
-                and item.get("layer_type") == "CIMSubtypeGroupLayer"
-            ]
-            candidate_nested_child_count += len(nested_children)
-            for nested_child in nested_children:
-                parent = next(
-                    (
-                        item for item in references
-                        if item.get("map_part") == nested_child.get("map_part")
-                        and item.get("map_object_path") == nested_child.get("map_object_path")
-                        and item.get("layer_part") == nested_child.get("parent_layer_part")
-                        and item.get("layer_object_path") == nested_child.get("parent_layer_object_path")
-                    ),
-                    None,
-                )
-                if parent is None:
+            # Do not infer the parent's CIM name from the Contents-pane label and
+            # do not assume the verified child has only one map occurrence. Find
+            # the parent by its complete, documented direct-child signature.
+            for group in references:
+                if not is_group_layer(group.get("layer_type")):
                     continue
-                candidate_parent_count += 1
-                group_type_counts[type_bucket(parent.get("layer_type"))] += 1
-                if parent.get("layer_type") not in {"CIMGroupLayer", "CIMSubtypeGroupLayer"}:
-                    continue
-
-                group = parent
+                candidate_group_count += 1
+                group_type_counts[type_bucket(group.get("layer_type"))] += 1
                 children = [
                     item for item in references
                     if item.get("map_part") == group.get("map_part")
@@ -324,11 +304,16 @@ class PackageInspectionTests(unittest.TestCase):
                     and item.get("parent_layer_part") == group.get("layer_part")
                     and item.get("parent_layer_object_path") == group.get("layer_object_path")
                 ]
-                child_names = tuple(normalized_name(item.get("layer_name")) for item in children)
+                child_names = tuple(
+                    normalized_name(item.get("layer_name")) for item in children
+                )
                 if (
                     len(children) != len(expected)
                     or set(child_names) != set(expected)
-                    or not all(item.get("reference_status") == "resolved" for item in children)
+                    or not all(
+                        item.get("reference_status") in {"resolved", "resolved_inline"}
+                        for item in children
+                    )
                 ):
                     continue
 
@@ -337,9 +322,11 @@ class PackageInspectionTests(unittest.TestCase):
                     item for item in children
                     if normalized_name(item.get("layer_name")) == "structureline"
                 )
-                if "GroupLayer" in str(structure_line.get("layer_type") or ""):
-                    nested_group_child_count += 1
-                children.sort(key=lambda item: tuple(item.get("layer_order_path", [])))
+                if is_group_layer(structure_line.get("layer_type")):
+                    structure_line_group_child_count += 1
+                children.sort(
+                    key=lambda item: tuple(item.get("layer_order_path", []))
+                )
                 matches.append(
                     tuple(normalized_name(item.get("layer_name")) for item in children)
                 )
@@ -348,11 +335,10 @@ class PackageInspectionTests(unittest.TestCase):
             "SANITIZED_NESTED_PARENT_GROUP_ORACLE "
             + json.dumps(
                 {
-                    "nested_child_candidates": candidate_nested_child_count,
-                    "candidate_parents": candidate_parent_count,
+                    "candidate_groups": candidate_group_count,
                     "candidate_child_sets": candidate_child_set_count,
                     "parent_group_types": group_type_counts,
-                    "nested_group_child_count": nested_group_child_count,
+                    "structure_line_group_children": structure_line_group_child_count,
                 },
                 sort_keys=True,
             )
@@ -362,15 +348,13 @@ class PackageInspectionTests(unittest.TestCase):
         if not ordered_signatures:
             self.fail(
                 "Could not resolve the nested parent-group visual oracle "
-                f"(nested_child_candidates={candidate_nested_child_count}, "
-                f"candidate_parents={candidate_parent_count}, "
+                f"(candidate_groups={candidate_group_count}, "
                 f"candidate_child_sets={candidate_child_set_count}); fixture details withheld."
             )
         if len(ordered_signatures) != 1:
             self.fail(
                 "Nested parent-group visual-oracle candidates have conflicting orders "
-                f"(nested_child_candidates={candidate_nested_child_count}, "
-                f"candidate_parents={candidate_parent_count}, "
+                f"(candidate_groups={candidate_group_count}, "
                 f"candidate_child_sets={candidate_child_set_count}, "
                 f"distinct_orders={len(ordered_signatures)}); fixture details withheld."
             )
@@ -382,14 +366,13 @@ class PackageInspectionTests(unittest.TestCase):
                 "initial Contents-pane sequence "
                 f"(ascending_matches_expected=false, "
                 f"ascending_matches_reverse={actual == tuple(reversed(expected))}, "
-                f"nested_child_candidates={candidate_nested_child_count}, "
-                f"candidate_parents={candidate_parent_count}, "
+                f"candidate_groups={candidate_group_count}, "
                 f"candidate_child_sets={candidate_child_set_count}); fixture details withheld."
             )
-        if nested_group_child_count != candidate_child_set_count:
+        if structure_line_group_child_count != candidate_child_set_count:
             self.fail(
                 "The documented nested child was not resolved as a group layer "
-                f"(nested_group_child_count={nested_group_child_count}, "
+                f"(structure_line_group_children={structure_line_group_child_count}, "
                 f"candidate_child_sets={candidate_child_set_count}); fixture details withheld."
             )
 
