@@ -695,3 +695,12 @@ RustGIS v0.12.0 adds native package handling to `layer.addData`: the preparation
 The v0.12.0 native package workflow adds contained datasets but drops project-document resources (including APRX, MAPX, LYRX, PAGX, MXD, and LYR). It therefore cannot supply map/document reconstruction, CIM group hierarchy, serialized ordering, project metadata, or fidelity. Keep package data extraction and project reconstruction as separate stages. Do not pass an APRX as project JSON to `project.openText`; that command accepts RustGIS project JSON, not ArcGIS project documents.
 
 Design decision: keep the current v0.11.0 target and base the first reconstruction-plan contract on the v0.11.0 commands already identified above. A future v0.12.0 minimum-version change requires explicit approval and a separate runtime compatibility test; source-level API similarity is not runtime proof.
+
+
+## Nested ordinary-group ordering oracle candidate — 2026-12-22
+
+The Utility Network Display tutorial provides a second same-package visual-oracle candidate for nested ordinary groups. Its Contents-pane screenshot shows the hierarchy `Water Utility Network` → `Dirty Areas` and five children under `Dirty Areas` in visible order: `Disabled`, `Dirty`, `Error`, `Dirty and Error`, `Subnetwork Error`. The screenshot occurs after the tutorial adds/reorders a separate Water Line layer; it does not instruct the user to reorder the Dirty Areas children before the screenshot. See [the tutorial steps and screenshot references](https://learn.arcgis.com/en/projects/configure-a-map-for-arcgis-utility-network/).
+
+A sanitized fixture test was added at importer commit `32a558940c483dbf9377d67a386a95a24520d5ba`. It requires both parent and child group to be ordinary `CIMGroupLayer` instances in the same map, requires all five direct child references to resolve, and compares ascending serialized child-index order against the visible sequence. It tolerates repeated occurrences only when all produce the same signature and emits only aggregate candidate counts/direction booleans on failure. It does not extract the full package or emit fixture-specific identifiers.
+
+Status remains pending until exact-head three-platform push and PR CI complete with the private fixture checkout. A successful test would establish the direction for this nested ordinary-group example only; it would not justify generalizing to every CIM collection or subtype. No production ordering change is included in this test commit.
