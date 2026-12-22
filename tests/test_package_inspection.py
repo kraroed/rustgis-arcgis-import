@@ -279,6 +279,10 @@ class PackageInspectionTests(unittest.TestCase):
         groups_with_eight_children = 0
         groups_with_eight_resolved_children = 0
         groups_with_expected_child_name_set = 0
+        eight_child_name_present_count = 0
+        eight_child_unique_name_counts = []
+        eight_child_layer_type_counts = {}
+        expected_label_match_counts = [0] * len(expected)
 
         def is_group_layer(layer_type):
             return isinstance(layer_type, str) and "GroupLayer" in layer_type
@@ -318,6 +322,15 @@ class PackageInspectionTests(unittest.TestCase):
                     groups_with_eight_children += 1
                     if all_children_resolved:
                         groups_with_eight_resolved_children += 1
+                    eight_child_name_present_count += sum(bool(name) for name in child_names)
+                    eight_child_unique_name_counts.append(len(set(child_names)))
+                    for item in children:
+                        child_type = str(item.get("layer_type") or "unknown")
+                        eight_child_layer_type_counts[child_type] = (
+                            eight_child_layer_type_counts.get(child_type, 0) + 1
+                        )
+                    for expected_index, expected_name in enumerate(expected):
+                        expected_label_match_counts[expected_index] += child_names.count(expected_name)
                     if set(child_names) == set(expected):
                         groups_with_expected_child_name_set += 1
                 if (
@@ -352,6 +365,10 @@ class PackageInspectionTests(unittest.TestCase):
                     "groups_with_eight_children": groups_with_eight_children,
                     "groups_with_eight_resolved_children": groups_with_eight_resolved_children,
                     "groups_with_expected_child_name_set": groups_with_expected_child_name_set,
+                    "eight_child_name_present_count": eight_child_name_present_count,
+                    "eight_child_unique_name_counts": sorted(eight_child_unique_name_counts),
+                    "eight_child_layer_type_counts": dict(sorted(eight_child_layer_type_counts.items())),
+                    "expected_label_match_counts": expected_label_match_counts,
                 },
                 sort_keys=True,
             )
