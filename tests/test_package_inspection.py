@@ -334,6 +334,7 @@ class PackageInspectionTests(unittest.TestCase):
             str(index): {} for index in range(len(expected))
         }
         parent_expected_label_coverage_counts = {}
+        parent_label_node_field_match_counts = {}
 
         def count_map_reference_evidence(reference):
             label = normalized_name(reference.get("layer_name"))
@@ -384,6 +385,42 @@ class PackageInspectionTests(unittest.TestCase):
                         counts[expected_index] += 1
                     if expected_name and expected_name in value:
                         substring[field_name][expected_index] += 1
+
+        def count_parent_label_evidence(node):
+            raw = node.get("_object")
+            if not isinstance(raw, dict):
+                return
+            node_type = node.get("type")
+            if node_type == "CIMGroupLayer":
+                type_bucket = "CIMGroupLayer"
+            elif node_type == "CIMSubtypeGroupLayer":
+                type_bucket = "CIMSubtypeGroupLayer"
+            elif node_type == "CIMMap":
+                type_bucket = "CIMMap"
+            else:
+                type_bucket = "OtherCIMNode"
+            allowed_fields = {
+                "name", "description", "uri", "longName", "alias",
+                "displayName", "layerName", "title", "text", "value",
+                "parentLayerName", "parentLayerURI", "parentName", "groupName",
+                "parentLayerId", "parentLayerID", "groupLayerId", "layerId",
+            }
+            def visit(value, field_name="other"):
+                if isinstance(value, dict):
+                    for key, child in value.items():
+                        visit(child, key if key in allowed_fields else "other")
+                elif isinstance(value, list):
+                    for child in value:
+                        visit(child, field_name)
+                elif isinstance(value, str):
+                    normalized = normalized_name(value)
+                    if "waterdistributioneditor" in normalized:
+                        fields = parent_label_node_field_match_counts.setdefault(
+                            type_bucket, {}
+                        )
+                        field = field_name if field_name in allowed_fields else "other"
+                        fields[field] = fields.get(field, 0) + 1
+            visit(raw)
 
         def is_group_layer(layer_type):
             return isinstance(layer_type, str) and "GroupLayer" in layer_type
@@ -462,6 +499,7 @@ class PackageInspectionTests(unittest.TestCase):
             ]
             for node in graph.get("nodes", []):
                 count_node_label_evidence(node)
+                count_parent_label_evidence(node)
             for map_node in map_nodes:
                 raw_map = map_node.get("_object")
                 if isinstance(raw_map, dict):
@@ -604,6 +642,7 @@ class PackageInspectionTests(unittest.TestCase):
                     "expected_label_parent_presence_counts": expected_label_parent_presence_counts,
                     "expected_label_order_depth_counts": expected_label_order_depth_counts,
                     "parent_expected_label_coverage_counts": parent_expected_label_coverage_counts,
+                    "parent_label_node_field_match_counts": parent_label_node_field_match_counts,
                 },
                 sort_keys=True,
             )
