@@ -318,6 +318,33 @@ class PackageInspectionTests(unittest.TestCase):
         # top-level name. Emit only aggregate match counts, never source values.
         all_node_expected_label_match_counts = {}
         all_node_expected_label_substring_match_counts = {}
+        map_reference_expected_label_counts = {}
+        map_reference_parent_presence_counts = {"has_parent": 0, "map_root": 0}
+        map_reference_order_depth_counts = {}
+
+        def count_map_reference_evidence(reference):
+            label = normalized_name(reference.get("layer_name"))
+            expected_index = next(
+                (index for index, value in enumerate(expected) if label == value),
+                None,
+            )
+            layer_type = str(reference.get("layer_type") or "unknown")
+            if expected_index is not None:
+                counts = map_reference_expected_label_counts.setdefault(
+                    layer_type, [0] * len(expected)
+                )
+                counts[expected_index] += 1
+            has_parent = bool(
+                reference.get("parent_layer_part")
+                and reference.get("parent_layer_object_path")
+            )
+            map_reference_parent_presence_counts[
+                "has_parent" if has_parent else "map_root"
+            ] += 1
+            depth = len(reference.get("layer_order_path") or [])
+            map_reference_order_depth_counts[str(depth)] = (
+                map_reference_order_depth_counts.get(str(depth), 0) + 1
+            )
 
         def count_node_label_evidence(node):
             raw = node.get("_object")
@@ -351,6 +378,8 @@ class PackageInspectionTests(unittest.TestCase):
 
         for graph in captured_graphs:
             references = graph.get("map_layer_references", [])
+            for reference in references:
+                count_map_reference_evidence(reference)
             nodes_by_location = {
                 (node.get("part_path"), node.get("object_path")): node
                 for node in graph.get("nodes", [])
@@ -499,6 +528,9 @@ class PackageInspectionTests(unittest.TestCase):
                     "map_name_token_match_counts": map_name_token_match_counts,
                     "all_node_expected_label_match_counts": all_node_expected_label_match_counts,
                     "all_node_expected_label_substring_match_counts": all_node_expected_label_substring_match_counts,
+                    "map_reference_expected_label_counts": map_reference_expected_label_counts,
+                    "map_reference_parent_presence_counts": map_reference_parent_presence_counts,
+                    "map_reference_order_depth_counts": map_reference_order_depth_counts,
                 },
                 sort_keys=True,
             )
