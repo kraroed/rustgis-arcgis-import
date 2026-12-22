@@ -178,3 +178,22 @@ The fake-host runner now guards every request with a monotonic deadline and cali
 ### Exact-head fake-host deadline CI — 2026-12-20
 
 The deadline guard and workspace inventory provenance checks passed exact-head Windows/macOS/Linux CI in [run 50570988332](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50570988332). All platform artifacts passed archive/manifest/path-safety and cross-platform source checks. This remains test-only evidence; it does not grant `edit` permission, authorize real host mutation, or supply measured disposable-project timing. Keep the manifest `files`-only and PR #5 draft.
+
+
+## RustGIS v0.11.0 host-command permission classification — 2026-12-22
+
+The v0.11.0 command registrations and policy source were checked directly. RustGIS `CommandSpec::view()` sets `mutates = false`; otherwise a command starts with `mutates = true`. The policy adds `Effect::Edits` for mutating commands, and plugin policy requires the manifest's `edit` permission for that effect. A command declaring `Effect::Files` also requires `files`.
+
+| Command | v0.11.0 classification | Required manifest permission |
+|---|---|---|
+| `map.new`, `map.remove` | Mutating project commands | `edit` |
+| `map.activate` | `.view()`, no edit effect | None beyond the plugin's existing invocation authority |
+| `layer.addData` | Mutating plus `Effect::Files` | `edit` + `files` |
+| `group.add`, `group.setParent` | Mutating project commands | `edit` |
+| `map.save` | `.view()` plus `Effect::Files` | `files` |
+| `map.import` | Mutating plus `Effect::Files` | `edit` + `files` |
+| `info.project` | Read-only `.view()` command | None beyond the plugin's existing invocation authority |
+
+Source references: [navigate.rs](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/cmd/navigate.rs) (map.new/activate/remove), [items.rs](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/cmd/items.rs) (map.save/map.import/info.project), [layer.rs](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/cmd/layer.rs) (layer.addData), [group.rs](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/cmd/group.rs) (group.add/group.setParent), [lib.rs](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/lib.rs) (`CommandSpec::view` and mutates default), [policy/effects.rs](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/policy/effects.rs) (mutates adds Edits), [policy/decide.rs](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/policy/decide.rs) (plugin manifest permissions checked against effects), and [plugins.rs](https://github.com/opengeos/RustGIS/blob/v0.11.0/crates/engine/src/cmd/plugins.rs) (plugin command invocation and shared host-command steps).
+
+This resolves the prior uncertainty for `map.activate`: it is view-only and does not itself require `edit`. The proposed permission delta remains `edit` + `files` because map creation/removal, layer addition, group construction, and map append are mutating operations. The process plugin remains unsandboxed regardless of these manifest permissions. This is source-level policy evidence, not a desktop test and not user approval. Keep the manifest files-only until the user explicitly approves the permission change and install explanation.
