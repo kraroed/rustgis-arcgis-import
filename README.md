@@ -595,3 +595,10 @@ The test addition does not change production ordering behavior. The exact-packag
 ## Current APRX inspection validation
 
 The license-free APRX reader and graph inspection are covered by exact-head Windows, Linux, and macOS CI. At head `3452d8902fb067f02905dc7cb7711f1ddae9aa45`, both push run [50839301021](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50839301021) and PR run [50839313619](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50839313619) passed on all three platforms, including the ordinary `CIMGroupLayer` child-order regression and private-fixture checkout. The three PR-run `.rgplugin` artifacts were downloaded and structurally inspected: each has the expected platform binaries and 20 package entries; all Python modules parse; manifests target RustGIS `0.11.0` and request only `files`. Targeted scans found no known private fixture identifiers or token-shaped credentials in packaged text/configuration. This does not constitute desktop installation, runtime, conversion, or visual-fidelity acceptance. PR #5 remains draft and unmerged.
+
+
+## Exact-head push CI completion — 2026-12-22
+
+The separate push workflow for importer head `07a968198745f5644c4872a2a5fbdb51762096fb`, run [50922304586](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50922304586), has now completed successfully. The initially cancelled macOS job was rerun by itself; the latest attempt reports macOS job `157203519592` successful, Windows job `157203521684` successful, and Linux job `157203602409` successful. GitHub reports the push workflow conclusion as `success`. This closes the previously pending push-CI gate at this exact head; it does not change the already-recorded successful PR run `50922309140` or the inspected PR artifacts.
+
+PR #5 remains open, draft, and unmerged. No source-code change, desktop installation, host execution, v0.12.0 runtime test, real-world conversion, or visual-fidelity acceptance is implied. Keep host execution disabled and manifest permissions files-only.
