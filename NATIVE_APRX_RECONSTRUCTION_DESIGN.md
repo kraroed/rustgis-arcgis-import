@@ -764,3 +764,11 @@ Importer test-only commit 215012c2b0ab9bee2f7983002fa2a2b71850da71 now reports p
 ### Per-label parent-presence diagnostic refinement — 2026-12-22
 
 The aggregate parent-coverage diagnostic produced no expected-label parent matches. Since the eight labels are present in map references, twice each, this result indicates that the earlier diagnostic did not resolve their parent relationship; it does not yet prove they are map-root entries. Test-only commit d45aaeb8f47887b1ee1bee70568e6622f85e95cc adds per-label has-parent/map-root and order-depth counts to distinguish these cases. No production traversal or ordering behavior changed. Exact-head CI runs 51162209568 (push) and 51162220337 (PR) were pending; inspect the sanitized per-label counts before revising the parent model.
+
+
+### Per-label root-reference result and parent-label search — 2026-12-22
+
+The exact-head Linux push result for `b20ec796c098c17c976ceb35385d8e03b80a4a43` shows every one of the eight tutorial child labels as a map-root reference in both captured map instances: per label, `has_parent=0`, `map_root=2`, and order-path depth 1. This is stronger than the prior empty parent-coverage counters and establishes that the graph currently does not attach those references to a parent. The graph's aggregate 22 root / 108 parented references remain separate evidence; the two complete eight-child groups are still unrelated false candidates.
+
+Do not conclude that the original ArcGIS project lacks a parent group. The screenshot visibly presents a parent, so investigate whether its label/relationship is represented outside the current `CIMMap.layers` / `layerDefinitions` recursive reference model, or whether the package fixture/tutorial association needs correction. A test-only follow-up at `50626c42a0cda7a079fcff58cbf252a18af9d803` searches all parsed CIM node values for the parent label using recursive traversal and emits only allowlisted aggregate type/field buckets. No production parser, graph, or ordering behavior changed. Next gate: exact-head Linux result for this parent-label search, then identify the actual CIM relationship representation before changing traversal. Keep the screenshot order provisional and preserve the independent Temporal Resolution ordinary-group and Structure Line subtype oracles.
+
