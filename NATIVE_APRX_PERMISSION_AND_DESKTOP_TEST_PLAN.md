@@ -6,7 +6,7 @@
 
 Native APRX reconstruction will need RustGIS host requests that add layers and change the open project. This document defines the smallest proposed permission delta and a safe desktop acceptance sequence. It does not authorize implementation, permission escalation, or live project mutation.
 
-The current published RustGIS baseline is v0.11.0 at source commit 277d8b3f0a659a79931e0eb1a58276c92b3691a7. The v0.11.0 release remains the latest published release reviewed for this proposal.
+The latest published RustGIS release reviewed is v0.12.0 at source commit 143e916b667f8c49f614f86204360d83e338fac5. PR #5 intentionally retains v0.11.0 (source commit 277d8b3f0a659a79931e0eb1a58276c92b3691a7) as its minimum-version compatibility target. A source comparison found plugin ABI v1 and the relevant map/layer/group/project commands remain present in both versions; v0.12.0 adds package-aware native Add Data, but its package path drops ArcGIS project documents and does not replace APRX reconstruction. See the v0.12.0 compatibility entry in PROTOTYPE_STATUS.md and NATIVE_APRX_RECONSTRUCTION_DESIGN.md.
 
 ## 2. Current versus proposed manifest
 
