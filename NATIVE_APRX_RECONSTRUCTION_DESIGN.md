@@ -709,3 +709,10 @@ Status remains pending until exact-head three-platform push and PR CI complete w
 ### Nested-group visual-oracle name diagnostic — 2026-12-22
 
 The first broadened test still found zero target/parent name matches in the parsed graph. The next refinement at importer commit `0522129b53f13fe6fe33cb52e4db5b4168962f08` normalizes labels (case-folding and stripping punctuation/spacing) and emits only aggregate counts for matching target/parent label tokens. This distinguishes name-normalization mismatch from absent map references without exposing private fixture names. The test remains pending; no group-type or order conclusion is supported yet.
+
+
+### Nested parent-group ordering oracle — 2026-12-22
+
+The Dirty Areas screenshot candidate was rejected for this package because the sanitized graph diagnostic found no corresponding map-layer reference; no inference is made about utility-network internal sublayer storage. The replacement oracle uses the tutorial's initial-state Contents-pane screenshot at step 4, before edits. It shows `Water Distribution Editor` expanded with eight direct children in order: Light Gray Reference, Water Utility Network, Water Device, Water Assembly, Water Junction, Structure Junction, Structure Line, Water Networks. Structure Line is itself visibly expanded and its child order is independently checked by the existing subtype-group oracle.
+
+Test `test_utility_network_display_nested_parent_group_order_matches_esri_tutorial` was added at importer commit `14300636327776d16cbb52dc4e0185c9c2d778cf`. It compares the parent group's serialized child order, requires Structure Line to be a group-layer child, and emits only sanitized counts/type buckets. The candidate remains unaccepted pending exact-head three-platform push and PR CI. No production ordering change is included.
