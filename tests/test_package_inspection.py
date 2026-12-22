@@ -278,10 +278,30 @@ class PackageInspectionTests(unittest.TestCase):
                 return "other_group"
             return "other"
 
+        def normalized_name(value):
+            return "".join(
+                character for character in str(value or "").casefold()
+                if character.isalnum()
+            )
+
+        dirty_name_match_count = 0
+        parent_name_match_count = 0
         for graph in captured_graphs:
             references = graph.get("map_layer_references", [])
+            for item in references:
+                normalized = normalized_name(item.get("layer_name"))
+                if "dirty" in normalized and "area" in normalized:
+                    dirty_name_match_count += 1
+                if (
+                    "water" in normalized
+                    and "utility" in normalized
+                    and "network" in normalized
+                ):
+                    parent_name_match_count += 1
+
             for group in references:
-                if group.get("layer_name") != "Dirty Areas":
+                normalized_group_name = normalized_name(group.get("layer_name"))
+                if "dirty" not in normalized_group_name or "area" not in normalized_group_name:
                     continue
                 candidate_group_count += 1
                 target_type_counts[type_bucket(group.get("layer_type"))] += 1
@@ -295,7 +315,15 @@ class PackageInspectionTests(unittest.TestCase):
                     ),
                     None,
                 )
-                if parent is None or parent.get("layer_name") != "Water Utility Network":
+                normalized_parent_name = normalized_name(
+                    parent.get("layer_name") if parent is not None else None
+                )
+                if (
+                    parent is None
+                    or "water" not in normalized_parent_name
+                    or "utility" not in normalized_parent_name
+                    or "network" not in normalized_parent_name
+                ):
                     continue
                 candidate_parent_count += 1
                 parent_type_counts[type_bucket(parent.get("layer_type"))] += 1
@@ -325,6 +353,8 @@ class PackageInspectionTests(unittest.TestCase):
                     "candidate_groups": candidate_group_count,
                     "candidate_parent_pairs": candidate_parent_count,
                     "candidate_child_sets": candidate_child_count,
+                    "dirty_name_matches": dirty_name_match_count,
+                    "parent_name_matches": parent_name_match_count,
                     "target_group_types": target_type_counts,
                     "parent_group_types": parent_type_counts,
                 },
