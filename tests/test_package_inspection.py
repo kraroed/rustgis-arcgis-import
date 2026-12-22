@@ -321,6 +321,13 @@ class PackageInspectionTests(unittest.TestCase):
         map_reference_expected_label_counts = {}
         map_reference_parent_presence_counts = {"has_parent": 0, "map_root": 0}
         map_reference_order_depth_counts = {}
+        expected_label_parent_type_counts = {
+            str(index): {} for index in range(len(expected))
+        }
+        expected_label_parent_child_count_counts = {
+            str(index): {} for index in range(len(expected))
+        }
+        parent_expected_label_coverage_counts = {}
 
         def count_map_reference_evidence(reference):
             label = normalized_name(reference.get("layer_name"))
@@ -384,6 +391,55 @@ class PackageInspectionTests(unittest.TestCase):
                 (node.get("part_path"), node.get("object_path")): node
                 for node in graph.get("nodes", [])
             }
+
+            # Resolve the actual parent of each screenshot-label reference from
+            # graph edges. Report only parent type and aggregate sibling counts;
+            # never emit a parent name, object path, part path, or raw CIM value.
+            parent_records = {}
+            for reference in references:
+                parent_part = reference.get("parent_layer_part")
+                parent_path = reference.get("parent_layer_object_path")
+                if not parent_part or not parent_path:
+                    continue
+                parent_key = (
+                    reference.get("map_part"),
+                    reference.get("map_object_path"),
+                    parent_part,
+                    parent_path,
+                )
+                record = parent_records.setdefault(
+                    parent_key,
+                    {"parent_type": "unknown", "child_count": 0, "expected_indexes": set()},
+                )
+                record["child_count"] += 1
+                parent_node = nodes_by_location.get((parent_part, parent_path))
+                if isinstance(parent_node, dict):
+                    record["parent_type"] = str(parent_node.get("type") or "unknown")
+                label = normalized_name(reference.get("layer_name"))
+                expected_index = next(
+                    (index for index, value in enumerate(expected) if label == value),
+                    None,
+                )
+                if expected_index is not None:
+                    record["expected_indexes"].add(expected_index)
+                    index_key = str(expected_index)
+                    parent_type = record["parent_type"]
+                    expected_label_parent_type_counts[index_key][parent_type] = (
+                        expected_label_parent_type_counts[index_key].get(parent_type, 0) + 1
+                    )
+            for record in parent_records.values():
+                parent_type = record["parent_type"]
+                coverage = str(len(record["expected_indexes"]))
+                type_coverage = parent_expected_label_coverage_counts.setdefault(
+                    parent_type, {}
+                )
+                type_coverage[coverage] = type_coverage.get(coverage, 0) + 1
+                for expected_index in record["expected_indexes"]:
+                    index_key = str(expected_index)
+                    child_count_key = f"{parent_type}:{record['child_count']}"
+                    buckets = expected_label_parent_child_count_counts[index_key]
+                    buckets[child_count_key] = buckets.get(child_count_key, 0) + 1
+
             map_instances = {}
             for item in references:
                 map_key = (item.get("map_part"), item.get("map_object_path"))
@@ -531,6 +587,9 @@ class PackageInspectionTests(unittest.TestCase):
                     "map_reference_expected_label_counts": map_reference_expected_label_counts,
                     "map_reference_parent_presence_counts": map_reference_parent_presence_counts,
                     "map_reference_order_depth_counts": map_reference_order_depth_counts,
+                    "expected_label_parent_type_counts": expected_label_parent_type_counts,
+                    "expected_label_parent_child_count_counts": expected_label_parent_child_count_counts,
+                    "parent_expected_label_coverage_counts": parent_expected_label_coverage_counts,
                 },
                 sort_keys=True,
             )
