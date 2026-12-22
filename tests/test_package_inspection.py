@@ -276,6 +276,9 @@ class PackageInspectionTests(unittest.TestCase):
         candidate_child_set_count = 0
         group_type_counts = {"ordinary": 0, "subtype": 0, "other_group": 0}
         structure_line_group_child_count = 0
+        groups_with_eight_children = 0
+        groups_with_eight_resolved_children = 0
+        groups_with_expected_child_name_set = 0
 
         def is_group_layer(layer_type):
             return isinstance(layer_type, str) and "GroupLayer" in layer_type
@@ -307,13 +310,20 @@ class PackageInspectionTests(unittest.TestCase):
                 child_names = tuple(
                     normalized_name(item.get("layer_name")) for item in children
                 )
+                all_children_resolved = all(
+                    item.get("reference_status") in {"resolved", "resolved_inline"}
+                    for item in children
+                )
+                if len(children) == len(expected):
+                    groups_with_eight_children += 1
+                    if all_children_resolved:
+                        groups_with_eight_resolved_children += 1
+                    if set(child_names) == set(expected):
+                        groups_with_expected_child_name_set += 1
                 if (
                     len(children) != len(expected)
                     or set(child_names) != set(expected)
-                    or not all(
-                        item.get("reference_status") in {"resolved", "resolved_inline"}
-                        for item in children
-                    )
+                    or not all_children_resolved
                 ):
                     continue
 
@@ -339,6 +349,9 @@ class PackageInspectionTests(unittest.TestCase):
                     "candidate_child_sets": candidate_child_set_count,
                     "parent_group_types": group_type_counts,
                     "structure_line_group_children": structure_line_group_child_count,
+                    "groups_with_eight_children": groups_with_eight_children,
+                    "groups_with_eight_resolved_children": groups_with_eight_resolved_children,
+                    "groups_with_expected_child_name_set": groups_with_expected_child_name_set,
                 },
                 sort_keys=True,
             )
