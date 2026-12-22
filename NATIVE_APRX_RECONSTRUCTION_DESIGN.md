@@ -684,3 +684,14 @@ The APRX inspection implementation at head `3452d8902fb067f02905dc7cb7711f1ddae9
 The push workflow for importer head `07a968198745f5644c4872a2a5fbdb51762096fb`, [run 50922304586](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50922304586), completed successfully on Windows, Linux, and macOS. The previously cancelled macOS job was rerun individually and passed (job `157203519592`); the latest run-attempt jobs show Windows `157203521684` and Linux `157203602409` successful as well. The exact-head PR workflow `50922309140` had already passed all three platforms and its artifacts were structurally inspected as documented above.
 
 This resolves the CI scheduling/cancellation issue only. It does not establish native host execution, project reconstruction, real-world conversion, or visual fidelity. Keep PR #5 open/draft/unmerged, host execution disabled, and the manifest files-only.
+
+
+## RustGIS v0.12.0 compatibility boundary — 2026-12-22
+
+A source comparison of RustGIS v0.11.0 and v0.12.0 confirms that the plugin ABI remains version 1 and that the native commands used by this design remain present in both tags: `map.import`, `layer.addData`, `group.add`, `group.move`, `group.set`, `group.scaleRange`, `group.setParent`, `layer.group`, `layer.move`, and `info.project`. The inspected group-parent/move and layer-move command implementations retain the same behavior across the two tags. The v0.12.0 plugin permission model also retains the same three permission values; this importer must continue requesting only `files`.
+
+RustGIS v0.12.0 adds native package handling to `layer.addData`: the preparation stage detects supported package paths and delegates unpacking and dataset reads to the native package workflow. RustGIS v0.11.0's `layer.addData` explicitly refuses Esri packages. This newer behavior is not available to the current PR #5 minimum-version contract and is not required by the license-free APRX reconstruction design.
+
+The v0.12.0 native package workflow adds contained datasets but drops project-document resources (including APRX, MAPX, LYRX, PAGX, MXD, and LYR). It therefore cannot supply map/document reconstruction, CIM group hierarchy, serialized ordering, project metadata, or fidelity. Keep package data extraction and project reconstruction as separate stages. Do not pass an APRX as project JSON to `project.openText`; that command accepts RustGIS project JSON, not ArcGIS project documents.
+
+Design decision: keep the current v0.11.0 target and base the first reconstruction-plan contract on the v0.11.0 commands already identified above. A future v0.12.0 minimum-version change requires explicit approval and a separate runtime compatibility test; source-level API similarity is not runtime proof.
