@@ -312,6 +312,32 @@ class PackageInspectionTests(unittest.TestCase):
         map_name_token_match_counts = {
             key: 0 for key in ("utility", "network", "display", "water", "distribution")
         }
+        # Search every CIM node, not just the current eight-child candidates.
+        # Visible Contents-pane labels may be represented by a related CIM
+        # document/definition object rather than the resolved layer object's
+        # top-level name. Emit only aggregate match counts, never source values.
+        all_node_expected_label_match_counts = {}
+        all_node_expected_label_substring_match_counts = {}
+
+        def count_node_label_evidence(node):
+            raw = node.get("_object")
+            if not isinstance(raw, dict):
+                return
+            node_type = str(node.get("type") or "unknown")
+            fields = ("name", "description", "uri", "longName", "alias", "displayName", "layerName", "title", "text", "value")
+            exact = all_node_expected_label_match_counts.setdefault(
+                node_type, {field: [0] * len(expected) for field in fields}
+            )
+            substring = all_node_expected_label_substring_match_counts.setdefault(
+                node_type, {field: [0] * len(expected) for field in fields}
+            )
+            for field_name, counts in exact.items():
+                value = normalized_name(raw.get(field_name))
+                for expected_index, expected_name in enumerate(expected):
+                    if value == expected_name:
+                        counts[expected_index] += 1
+                    if expected_name and expected_name in value:
+                        substring[field_name][expected_index] += 1
 
         def is_group_layer(layer_type):
             return isinstance(layer_type, str) and "GroupLayer" in layer_type
@@ -337,6 +363,8 @@ class PackageInspectionTests(unittest.TestCase):
                 node for node in graph.get("nodes", [])
                 if node.get("type") == "CIMMap"
             ]
+            for node in graph.get("nodes", []):
+                count_node_label_evidence(node)
             for map_node in map_nodes:
                 raw_map = map_node.get("_object")
                 if isinstance(raw_map, dict):
@@ -469,6 +497,8 @@ class PackageInspectionTests(unittest.TestCase):
                     "group_object_field_presence_counts": group_object_field_presence_counts,
                     "child_field_expected_label_match_counts": child_field_expected_label_match_counts,
                     "map_name_token_match_counts": map_name_token_match_counts,
+                    "all_node_expected_label_match_counts": all_node_expected_label_match_counts,
+                    "all_node_expected_label_substring_match_counts": all_node_expected_label_substring_match_counts,
                 },
                 sort_keys=True,
             )
