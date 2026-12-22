@@ -797,3 +797,12 @@ Exact-head CI:
 - The unified test step now explicitly uses Bash so a failing test exits nonzero on Windows.
 
 No production graph traversal or ordering code changed. Keep PR #5 open/draft/unmerged, host execution disabled, and manifest permissions files-only. The exact map-name/root-child/order relationship remains pending new exact-head cross-platform CI.
+
+
+### Tutorial map heading and map-root ordering — accepted test oracle — 2026-12-22
+
+The official Esri tutorial [Configure a map for ArcGIS Utility Network](https://learn.arcgis.com/en/projects/configure-a-map-for-arcgis-utility-network/) identifies the Contents pane as the listing of layers in the opened map. Its published Contents-pane image [GUID-220BC37C-EA51-402B-8C19-D908B38BE67E](https://learn.arcgis.com/en/projects/configure-a-map-for-arcgis-utility-network/GUID-220BC37C-EA51-402B-8C19-D908B38BE67E-web.png) displays **Water Distribution Editor** with the map icon at the root, followed by layer rows. The label is therefore the map heading, not a nested group-layer parent. The tutorial separately calls Structure Line a subtype group layer, supporting the decision to keep its child ordering as a distinct test.
+
+The test-only oracle at importer head `558948d617923a668b8d6934952ef0006254c552` now verifies exact normalized map-name identity, the eight expected labels exactly once per matching map, resolved map-root/depth-1 references, and serialized sequence equality. Sanitized private-fixture output: 2 matching maps, 65 map-layer references per map, each expected label 2 occurrences across both maps, both maps have the complete expected root set, and both match the documented order. Exact-head push run [51164809426](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/51164809426) and PR run [51164821016](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/51164821016) passed Linux, Windows, and macOS; Linux ran 187 tests successfully.
+
+This resolves the former nested-parent oracle as a mistaken interpretation of the Contents-pane map heading. No production parser, graph traversal, or ordering implementation changed. Do not generalize this result to other CIM collection types. Temporal Resolution ordinary-group order and Structure Line subtype order remain separate acceptance tracks. PR #5 remains draft/open/unmerged; manifest permission is files-only; host execution is disabled; target remains RustGIS v0.11.0. Desktop installation, real-world project reconstruction, and visual fidelity remain unverified.
