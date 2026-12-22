@@ -283,6 +283,20 @@ class PackageInspectionTests(unittest.TestCase):
         eight_child_unique_name_counts = []
         eight_child_layer_type_counts = {}
         expected_label_match_counts = [0] * len(expected)
+        map_name_present_count = 0
+        target_map_name_match_count = 0
+        target_map_candidate_group_count = 0
+        target_map_eight_child_group_count = 0
+        group_name_present_count = 0
+        target_parent_label_match_count = 0
+        child_object_field_presence_counts = {
+            key: 0 for key in (
+                "name", "longName", "displayName", "layerName", "alias",
+                "featureTable", "layerDefinition", "uri", "description",
+                "customProperties", "serviceLayerID", "dataset",
+                "dataConnection",
+            )
+        }
 
         def is_group_layer(layer_type):
             return isinstance(layer_type, str) and "GroupLayer" in layer_type
@@ -296,6 +310,20 @@ class PackageInspectionTests(unittest.TestCase):
 
         for graph in captured_graphs:
             references = graph.get("map_layer_references", [])
+            nodes_by_location = {
+                (node.get("part_path"), node.get("object_path")): node
+                for node in graph.get("nodes", [])
+            }
+            map_instances = {}
+            for item in references:
+                map_key = (item.get("map_part"), item.get("map_object_path"))
+                map_instances[map_key] = item.get("map_name")
+            for map_name in map_instances.values():
+                if isinstance(map_name, str) and map_name:
+                    map_name_present_count += 1
+                if normalized_name(map_name) == "utilitynetworkdisplay":
+                    target_map_name_match_count += 1
+
             # Do not infer the parent's CIM name from the Contents-pane label and
             # do not assume the verified child has only one map occurrence. Find
             # the parent by its complete, documented direct-child signature.
@@ -304,6 +332,14 @@ class PackageInspectionTests(unittest.TestCase):
                     continue
                 candidate_group_count += 1
                 group_type_counts[type_bucket(group.get("layer_type"))] += 1
+                group_name = normalized_name(group.get("layer_name"))
+                if group_name:
+                    group_name_present_count += 1
+                if group_name == "waterdistributioneditor":
+                    target_parent_label_match_count += 1
+                is_target_map = normalized_name(group.get("map_name")) == "utilitynetworkdisplay"
+                if is_target_map:
+                    target_map_candidate_group_count += 1
                 children = [
                     item for item in references
                     if item.get("map_part") == group.get("map_part")
@@ -320,6 +356,17 @@ class PackageInspectionTests(unittest.TestCase):
                 )
                 if len(children) == len(expected):
                     groups_with_eight_children += 1
+                    if is_target_map:
+                        target_map_eight_child_group_count += 1
+                    for child in children:
+                        node = nodes_by_location.get((
+                            child.get("layer_part"), child.get("layer_object_path")
+                        ))
+                        raw = node.get("_object") if isinstance(node, dict) else None
+                        if isinstance(raw, dict):
+                            for field_name in child_object_field_presence_counts:
+                                if field_name in raw:
+                                    child_object_field_presence_counts[field_name] += 1
                     if all_children_resolved:
                         groups_with_eight_resolved_children += 1
                     eight_child_name_present_count += sum(bool(name) for name in child_names)
@@ -369,6 +416,13 @@ class PackageInspectionTests(unittest.TestCase):
                     "eight_child_unique_name_counts": sorted(eight_child_unique_name_counts),
                     "eight_child_layer_type_counts": dict(sorted(eight_child_layer_type_counts.items())),
                     "expected_label_match_counts": expected_label_match_counts,
+                    "map_name_present_count": map_name_present_count,
+                    "target_map_name_match_count": target_map_name_match_count,
+                    "target_map_candidate_group_count": target_map_candidate_group_count,
+                    "target_map_eight_child_group_count": target_map_eight_child_group_count,
+                    "group_name_present_count": group_name_present_count,
+                    "target_parent_label_match_count": target_parent_label_match_count,
+                    "child_object_field_presence_counts": child_object_field_presence_counts,
                 },
                 sort_keys=True,
             )
