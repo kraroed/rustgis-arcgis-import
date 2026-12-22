@@ -955,7 +955,7 @@ This remains a test-only contract model. It does not establish live RustGIS Desk
 
 - [x] Enforced RustGIS v0.11.0 `MAX_GROUP_DEPTH = 8` in the read-only plan builder before schedule construction; the fake host and `Map::outline` test port share the same limit.
 - [x] Validated non-empty, parent-consistent, unique `order_path` values before staging commands begin.
-- [ ] Esri documents `CIMMap.layers` as bottom-to-top drawing order. `CIMGroupLayer.Layers` is documented as an ordered collection, but its direction is not explicit in the public property description; compare real serialized group data with a known original Contents-pane order before claiming nested-group fidelity.
+- [x] Reassessed the map-level direction claim: Esri documents relative CIMMap drawing behavior and identifies `CIMMap.Layers` as an array of paths, but does not explicitly map ascending serialized indices to top-to-bottom Contents-pane order. Preserve serialized order and report arbitrary-project visual direction as unverified; retain the nested-group direction gate below.
 - [x] Added regressions for multiple layers inside nested groups, multiple empty groups at root and nested levels, missing/duplicate IDs, and the eight-level depth boundary.
 
 The process runtime remains unsandboxed; `files`-only is not an OS-level filesystem sandbox. Keep `edit` disabled until explicit user approval and disposable RustGIS Desktop acceptance. PR #5 remains draft.
