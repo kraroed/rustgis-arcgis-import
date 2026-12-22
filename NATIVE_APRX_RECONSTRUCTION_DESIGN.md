@@ -677,3 +677,10 @@ The test addition does not change production ordering behavior. The exact-packag
 ## Verification note — current installable test artifacts (2026-12-21)
 
 The APRX inspection implementation at head `3452d8902fb067f02905dc7cb7711f1ddae9aa45` passed exact-head push and PR CI on Windows, Linux, and macOS (runs `50839301021` and `50839313619`). The PR-run platform artifacts were downloaded and inspected: each contains the expected APRX reader/graph and import-plan modules, 15 syntactically valid Python files, platform-specific converter binaries, and a manifest requiring RustGIS `0.11.0` with `files` permission only. Targeted package scans found no known private fixture identifiers or token-shaped credentials. These are CI-built test artifacts only; they do not establish native desktop execution, data conversion, or visual fidelity. PR #5 remains draft/open/unmerged, host execution disabled, and no permission escalation is authorized.
+
+
+## Exact-head push CI gate closed — 2026-12-22
+
+The push workflow for importer head `07a968198745f5644c4872a2a5fbdb51762096fb`, [run 50922304586](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50922304586), completed successfully on Windows, Linux, and macOS. The previously cancelled macOS job was rerun individually and passed (job `157203519592`); the latest run-attempt jobs show Windows `157203521684` and Linux `157203602409` successful as well. The exact-head PR workflow `50922309140` had already passed all three platforms and its artifacts were structurally inspected as documented above.
+
+This resolves the CI scheduling/cancellation issue only. It does not establish native host execution, project reconstruction, real-world conversion, or visual fidelity. Keep PR #5 open/draft/unmerged, host execution disabled, and the manifest files-only.
