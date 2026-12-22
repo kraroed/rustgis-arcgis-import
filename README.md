@@ -602,3 +602,8 @@ The license-free APRX reader and graph inspection are covered by exact-head Wind
 The separate push workflow for importer head `07a968198745f5644c4872a2a5fbdb51762096fb`, run [50922304586](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/50922304586), has now completed successfully. The initially cancelled macOS job was rerun by itself; the latest attempt reports macOS job `157203519592` successful, Windows job `157203521684` successful, and Linux job `157203602409` successful. GitHub reports the push workflow conclusion as `success`. This closes the previously pending push-CI gate at this exact head; it does not change the already-recorded successful PR run `50922309140` or the inspected PR artifacts.
 
 PR #5 remains open, draft, and unmerged. No source-code change, desktop installation, host execution, v0.12.0 runtime test, real-world conversion, or visual-fidelity acceptance is implied. Keep host execution disabled and manifest permissions files-only.
+
+
+## RustGIS API compatibility note (2026-12-22)
+
+PR #5 continues to target RustGIS 0.11.0. A source-level comparison with published v0.12.0 found plugin ABI version 1 unchanged and confirmed the reconstruction command subset used by the design remains present. RustGIS 0.12.0 adds native ArcGIS package Add Data support, but that workflow adds contained datasets while dropping ArcGIS project-document resources; it does not reconstruct APRX maps, groups, order, or layouts. The importer therefore retains its own license-free APRX inspection and reconstruction plan. No v0.12.0 desktop/runtime compatibility test or user installation is claimed. See `PROTOTYPE_STATUS.md` and `NATIVE_APRX_RECONSTRUCTION_DESIGN.md` for the source comparison and limits.
