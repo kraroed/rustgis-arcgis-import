@@ -327,6 +327,12 @@ class PackageInspectionTests(unittest.TestCase):
         expected_label_parent_child_count_counts = {
             str(index): {} for index in range(len(expected))
         }
+        expected_label_parent_presence_counts = {
+            str(index): {"has_parent": 0, "map_root": 0} for index in range(len(expected))
+        }
+        expected_label_order_depth_counts = {
+            str(index): {} for index in range(len(expected))
+        }
         parent_expected_label_coverage_counts = {}
 
         def count_map_reference_evidence(reference):
@@ -352,6 +358,12 @@ class PackageInspectionTests(unittest.TestCase):
             map_reference_order_depth_counts[str(depth)] = (
                 map_reference_order_depth_counts.get(str(depth), 0) + 1
             )
+            if expected_index is not None:
+                presence = "has_parent" if has_parent else "map_root"
+                presence_counts = expected_label_parent_presence_counts[str(expected_index)]
+                presence_counts[presence] += 1
+                depth_counts = expected_label_order_depth_counts[str(expected_index)]
+                depth_counts[str(depth)] = depth_counts.get(str(depth), 0) + 1
 
         def count_node_label_evidence(node):
             raw = node.get("_object")
@@ -589,6 +601,8 @@ class PackageInspectionTests(unittest.TestCase):
                     "map_reference_order_depth_counts": map_reference_order_depth_counts,
                     "expected_label_parent_type_counts": expected_label_parent_type_counts,
                     "expected_label_parent_child_count_counts": expected_label_parent_child_count_counts,
+                    "expected_label_parent_presence_counts": expected_label_parent_presence_counts,
+                    "expected_label_order_depth_counts": expected_label_order_depth_counts,
                     "parent_expected_label_coverage_counts": parent_expected_label_coverage_counts,
                 },
                 sort_keys=True,
