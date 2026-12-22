@@ -704,3 +704,8 @@ The Utility Network Display tutorial provides a second same-package visual-oracl
 A sanitized fixture test was added at importer commit `b63134cae05e7b6aee41c7c9379899d91d5153d5`. It resolves the parent/child pair in the same map, emits only fixed type buckets (ordinary, subtype, other group, other), requires all five direct child references to resolve, and compares ascending serialized child-index order against the visible sequence. It tolerates repeated occurrences only when all produce the same signature and emits no fixture-specific identifiers. The initial ordinary-only filter found no candidates; group type is therefore not assumed.
 
 Status remains pending until exact-head three-platform push and PR CI complete with the private fixture checkout. A successful test will establish the direction for the exact nested group type and package example reported by the sanitized type buckets; it will not justify generalizing to every CIM collection or subtype. No production ordering change is included.
+
+
+### Nested-group visual-oracle name diagnostic — 2026-12-22
+
+The first broadened test still found zero target/parent name matches in the parsed graph. The next refinement at importer commit `0522129b53f13fe6fe33cb52e4db5b4168962f08` normalizes labels (case-folding and stripping punctuation/spacing) and emits only aggregate counts for matching target/parent label tokens. This distinguishes name-normalization mismatch from absent map references without exposing private fixture names. The test remains pending; no group-type or order conclusion is supported yet.
