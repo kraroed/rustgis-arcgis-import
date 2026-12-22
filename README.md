@@ -612,3 +612,10 @@ PR #5 continues to target RustGIS 0.11.0. A source-level comparison with publish
 ### APRX parent/order investigation — 2026-12-22
 
 The eight tutorial labels are currently resolved as map-root references (two occurrences per label, depth 1). A test-only recursive search found the visible parent label within two CIMMap name values, while no top-level CIMGroupLayer name matched it. This suggests the visible heading may be the map name rather than a group layer. The new exact-head oracle checks exact map-name identity, all eight direct map children, and their serialized order. No production graph/order code changed; see PROTOTYPE_STATUS.md for CI evidence and constraints.
+
+
+### APRX tutorial map-root ordering investigation — 2026-12-22
+
+The visible **Water Distribution Editor** label is the map heading in the Esri tutorial's Contents pane, not a nested group layer. The official [tutorial screenshot](https://learn.arcgis.com/en/projects/configure-a-map-for-arcgis-utility-network/GUID-220BC37C-EA51-402B-8C19-D908B38BE67E-web.png) shows the label with the map icon and layer entries below it. The importer test oracle now checks the eight tutorial labels as direct map-root entries and their serialized order.
+
+At importer test head `558948d617923a668b8d6934952ef0006254c552`, sanitized private-fixture output confirmed two matching maps, all eight expected labels exactly once per map, all resolved at map root/depth 1, and matching serialized order in both maps. Exact-head push [51164809426](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/51164809426) and PR [51164821016](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/51164821016) passed Linux, Windows, and macOS. No production graph/order code changed. Temporal Resolution ordinary-group and Structure Line subtype ordering remain independent. PR #5 remains draft/open/unmerged, host execution disabled, and manifest files-only. Desktop installation and native reconstruction remain unverified.
