@@ -607,3 +607,8 @@ PR #5 remains open, draft, and unmerged. No source-code change, desktop installa
 ## RustGIS API compatibility note (2026-12-22)
 
 PR #5 continues to target RustGIS 0.11.0. A source-level comparison with published v0.12.0 found plugin ABI version 1 unchanged and confirmed the reconstruction command subset used by the design remains present. RustGIS 0.12.0 adds native ArcGIS package Add Data support, but that workflow adds contained datasets while dropping ArcGIS project-document resources; it does not reconstruct APRX maps, groups, order, or layouts. The importer therefore retains its own license-free APRX inspection and reconstruction plan. No v0.12.0 desktop/runtime compatibility test or user installation is claimed. See `PROTOTYPE_STATUS.md` and `NATIVE_APRX_RECONSTRUCTION_DESIGN.md` for the source comparison and limits.
+
+
+### APRX parent/order investigation — 2026-12-22
+
+The eight tutorial labels are currently resolved as map-root references (two occurrences per label, depth 1). A test-only recursive search found the visible parent label within two CIMMap name values, while no top-level CIMGroupLayer name matched it. This suggests the visible heading may be the map name rather than a group layer. The new exact-head oracle checks exact map-name identity, all eight direct map children, and their serialized order. No production graph/order code changed; see PROTOTYPE_STATUS.md for CI evidence and constraints.

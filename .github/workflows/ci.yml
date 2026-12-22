@@ -120,6 +120,8 @@ jobs:
           python -c "import json; json.load(open('source/package/plugin/plugin.json', encoding='utf-8'))"
 
       - name: Test unified plugin foundation
+        # Bash propagates unittest's nonzero exit code on Windows; pwsh masked it in the prior run.
+        shell: bash
         env:
           RUSTGIS_FIXTURE_DIR: ${{ steps.fixture-token.outputs.available == 'true' && format('{0}/arcgis-fixtures', github.workspace) || '' }}
         run: |

@@ -1460,3 +1460,21 @@ At exact importer head `20ed5d8a83bd65128e4dd8174c5cbefed9b7926e`, Linux jobs in
 This is strong evidence that `Water Distribution Editor` may be the map name/head in the Contents pane rather than a CIM group layer. It is not yet conclusive that the tutorial hierarchy is correctly represented: the current test must compare the eight direct map-root references in serialized order and confirm that the map-name association corresponds to the tutorial screenshot. Do not add a synthetic group or alter production traversal to satisfy the current group-parent assumption. The recursive search is diagnostic only. The Linux jobs failed, macOS remained queued, and Windows was still running at the checkpoint; no cross-platform pass is claimed. No production graph/order code, manifest permission, or host-execution setting changed. PR #5 remains open, draft, and unmerged.
 
 Next gate: inspect the exact map-root reference sequence for the map whose sanitized name evidence matches the visible heading, then decide whether the test oracle should be a map-root ordering assertion instead of a nested-group assertion. Keep the Temporal Resolution ordinary-group and Structure Line subtype tests independent.
+
+
+## Nested APRX parent identity and map-root ordering follow-up — 2026-12-22
+
+At exact importer head `20ed5d8a83bd65128e4dd8174c5cbefed9b7926e`, the test-only recursive label search ran against the private visual-oracle fixture on Linux and Windows. It confirmed:
+- Each of the eight screenshot labels has two map-root occurrences, no parented occurrences, and order-path depth 1.
+- The visible parent label occurs in two `CIMMap.name` values (normalized substring evidence); it does not occur as a top-level `CIMGroupLayer.name`.
+- Fourteen group references remain candidates, including two unrelated complete eight-child groups; none matches the screenshot child set.
+- The parent label also appears in other CIM URI/opaque string fields, so the substring search alone is not sufficient to accept map identity.
+
+The leading hypothesis is that the visible Contents-pane heading is the map name, with the eight expected items as direct map-layer entries, rather than an ordinary group layer. A test-only oracle now requires an exact normalized `CIMMap.name` match, all eight expected labels exactly once in each matching map, root parentage/depth, resolved references, and the documented serialized order. It separately asserts that the parent label is not a `CIMGroupLayer.name`. The ordinary Temporal Resolution group oracle and Structure Line subtype oracle remain independent.
+
+Exact-head CI:
+- Push run [51163249077](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/51163249077): Linux failed the old group-candidate assertion; Windows' raw test log also showed that assertion failing, but the job reported success because the multi-command PowerShell step did not propagate the unittest exit code; macOS was cancelled.
+- PR run [51163260558](https://github.com/kraroed/rustgis-arcgis-import/actions/runs/51163260558): Linux failed the same assertion; Windows and macOS were cancelled.
+- The unified test step now explicitly uses Bash so a failing test exits nonzero on Windows.
+
+No production graph traversal or ordering code changed. Keep PR #5 open/draft/unmerged, host execution disabled, and manifest permissions files-only. The exact map-name/root-child/order relationship remains pending new exact-head cross-platform CI.
