@@ -120,12 +120,18 @@ class MainDispatchTests(unittest.TestCase):
             ordering = preview["ordering_assumptions"]
             self.assertEqual(preview["status"], "ready")
             self.assertEqual(ordering["group_layer_count"], 1)
-            self.assertEqual(ordering["map_layer_array"], "documented_bottom_to_top")
+            self.assertEqual(ordering["map_layer_array"], "serialized_order_preserved")
+            self.assertEqual(ordering["map_layer_array_visual_direction"], "unverified")
             self.assertEqual(ordering["nested_group_array"], "unverified")
             self.assertEqual(
                 ordering["nested_group_array_provisional_interpretation"],
                 "bottom_to_top",
             )
+            self.assertTrue(any(
+                "CIMMap.layers serialized order is preserved" in item
+                and "visual direction is not universally verified" in item
+                for item in preview["limitations"]
+            ))
             self.assertTrue(any(
                 "Nested CIMGroupLayer child-array direction" in item
                 and "fidelity is unverified" in item

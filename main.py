@@ -394,6 +394,11 @@ def _verify_extracted_data(req: Request, *, include_import_plan: bool = False) -
             "The preview does not translate symbology, labels, map camera/CRS, layouts, or unsupported CIM properties.",
             "Only catalogs in the selected workspace batch are assessed; use workspace_catalog_next_offset for later batches.",
         ]
+        preview_limitations.append(
+            "CIMMap.layers serialized order is preserved, but the public API property description "
+            "does not explicitly map ascending serialized indices to top-to-bottom Contents-pane "
+            "order; visual direction is not universally verified."
+        )
         if group_layer_count:
             preview_limitations.append(
                 "Nested CIMGroupLayer child-array direction is not specified by the public Esri API; "
@@ -410,7 +415,8 @@ def _verify_extracted_data(req: Request, *, include_import_plan: bool = False) -
             "counts": dict(sorted(plan_counts.items())),
             "strategy": "append_only",
             "ordering_assumptions": {
-                "map_layer_array": "documented_bottom_to_top",
+                "map_layer_array": "serialized_order_preserved",
+                "map_layer_array_visual_direction": "unverified",
                 "nested_group_array": "unverified" if group_layer_count else "not_applicable",
                 "nested_group_array_provisional_interpretation": (
                     "bottom_to_top" if group_layer_count else None
