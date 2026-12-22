@@ -297,6 +297,21 @@ class PackageInspectionTests(unittest.TestCase):
                 "dataConnection",
             )
         }
+        map_object_field_presence_counts = {
+            key: 0 for key in ("name", "title", "displayName", "uri", "description", "documentVersion")
+        }
+        group_object_field_presence_counts = {
+            key: 0 for key in (
+                "name", "longName", "displayName", "layerName", "alias",
+                "uri", "description", "customProperties", "layers",
+            )
+        }
+        child_field_expected_label_match_counts = {
+            key: [0] * len(expected) for key in ("name", "description", "uri")
+        }
+        map_name_token_match_counts = {
+            key: 0 for key in ("utility", "network", "display", "water", "distribution")
+        }
 
         def is_group_layer(layer_type):
             return isinstance(layer_type, str) and "GroupLayer" in layer_type
@@ -318,6 +333,20 @@ class PackageInspectionTests(unittest.TestCase):
             for item in references:
                 map_key = (item.get("map_part"), item.get("map_object_path"))
                 map_instances[map_key] = item.get("map_name")
+            map_nodes = [
+                node for node in graph.get("nodes", [])
+                if node.get("type") == "CIMMap"
+            ]
+            for map_node in map_nodes:
+                raw_map = map_node.get("_object")
+                if isinstance(raw_map, dict):
+                    for field_name in map_object_field_presence_counts:
+                        if field_name in raw_map:
+                            map_object_field_presence_counts[field_name] += 1
+                    map_value = normalized_name(raw_map.get("name"))
+                    for token in map_name_token_match_counts:
+                        if token in map_value:
+                            map_name_token_match_counts[token] += 1
             for map_name in map_instances.values():
                 if isinstance(map_name, str) and map_name:
                     map_name_present_count += 1
@@ -337,6 +366,14 @@ class PackageInspectionTests(unittest.TestCase):
                     group_name_present_count += 1
                 if group_name == "waterdistributioneditor":
                     target_parent_label_match_count += 1
+                group_node = nodes_by_location.get((
+                    group.get("layer_part"), group.get("layer_object_path")
+                ))
+                raw_group = group_node.get("_object") if isinstance(group_node, dict) else None
+                if isinstance(raw_group, dict):
+                    for field_name in group_object_field_presence_counts:
+                        if field_name in raw_group:
+                            group_object_field_presence_counts[field_name] += 1
                 is_target_map = normalized_name(group.get("map_name")) == "utilitynetworkdisplay"
                 if is_target_map:
                     target_map_candidate_group_count += 1
@@ -367,6 +404,11 @@ class PackageInspectionTests(unittest.TestCase):
                             for field_name in child_object_field_presence_counts:
                                 if field_name in raw:
                                     child_object_field_presence_counts[field_name] += 1
+                            for field_name in child_field_expected_label_match_counts:
+                                value = normalized_name(raw.get(field_name))
+                                for expected_index, expected_name in enumerate(expected):
+                                    if value == expected_name:
+                                        child_field_expected_label_match_counts[field_name][expected_index] += 1
                     if all_children_resolved:
                         groups_with_eight_resolved_children += 1
                     eight_child_name_present_count += sum(bool(name) for name in child_names)
@@ -423,6 +465,10 @@ class PackageInspectionTests(unittest.TestCase):
                     "group_name_present_count": group_name_present_count,
                     "target_parent_label_match_count": target_parent_label_match_count,
                     "child_object_field_presence_counts": child_object_field_presence_counts,
+                    "map_object_field_presence_counts": map_object_field_presence_counts,
+                    "group_object_field_presence_counts": group_object_field_presence_counts,
+                    "child_field_expected_label_match_counts": child_field_expected_label_match_counts,
+                    "map_name_token_match_counts": map_name_token_match_counts,
                 },
                 sort_keys=True,
             )
