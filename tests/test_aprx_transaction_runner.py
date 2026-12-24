@@ -1242,3 +1242,71 @@ class AprxTransactionRunnerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_temporal_resolution_group_children_keep_contents_pane_order(self):
+        # The independently inspected Temporal Resolution package showed that
+        # ascending CIMGroupLayer child-array indices match the top-first
+        # Contents-pane order. Use sanitized names here; do not embed source data.
+        child_names = [
+            "Synthetic top child",
+            "Synthetic second child",
+            "Synthetic third child",
+            "Synthetic bottom child",
+        ]
+        key = "map-temporal-group-order"
+        group_key = "group-time-series"
+        child_keys = [f"child-{index}" for index in range(len(child_names))]
+        operations = [
+            {"command": "map.new", "map_key": key, "name": "Temporal Group Oracle"},
+        ]
+        operations.extend(
+            {
+                "command": "layer.addData",
+                "map_key": key,
+                "node_key": child_key,
+                "path": "/package/data.gdb",
+                "layer": child_name,
+                "name": child_name,
+                "order_path": [0, index],
+            }
+            for index, (child_key, child_name) in enumerate(zip(child_keys, child_names))
+        )
+        operations.extend([
+            {
+                "command": "group.add",
+                "map_key": key,
+                "node_key": group_key,
+                "name": "Time Series",
+                "parent_key": None,
+                "layer_node_keys": child_keys,
+                "order_path": [0],
+            },
+            {
+                "command": "group.setParent",
+                "map_key": key,
+                "group_node_key": group_key,
+                "parent_node_key": None,
+                "before_node_key": None,
+                "order_path": [0],
+            },
+        ])
+        schedule = {
+            "execution_enabled": False,
+            "transactions": [{
+                "transaction_key": f"aprx-map:{key}",
+                "map_key": key,
+                "operation_start": 0,
+                "operation_end": len(operations),
+            }],
+            "operations": operations,
+        }
+        host = FakeRustGisHost(("Existing",), active_map="Existing")
+        result = FakeHostTransactionRunner(host).run(schedule)
+        transaction = result["transactions"][0]
+        self.assertEqual(transaction["state"], "committed")
+        imported = next(item for item in host.maps if item.name == transaction["imported_map"])
+        self.assertEqual(
+            [layer["name"] for layer in imported.layers],
+            child_names,
+        )
+
