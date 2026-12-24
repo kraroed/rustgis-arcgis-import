@@ -6,6 +6,7 @@ This deliberately does not claim to reconstruct .aprx projects yet.
 from __future__ import annotations
 
 import json
+import os
 import re
 import stat
 import tempfile
@@ -211,6 +212,15 @@ def _preflight_members(infos: list[Any]) -> list[tuple[Any, PurePosixPath]]:
                 )
             directory_spellings[folded] = spelling
 
+        # Reject links and special members before the directory fast path.
+        # A symlink/junction may also be marked as a directory by 7-Zip metadata.
+        if hasattr(info, "is_socket") and info.is_socket:
+            raise ValueError(f"Package contains an unsupported socket member: {info.filename}")
+        if _member_is_symlink(info):
+            raise ValueError(f"Package contains a symbolic link, which is not extracted: {info.filename}")
+        if hasattr(info, "is_file") and not (info.is_file or is_directory):
+            raise ValueError(f"Package contains an unsupported special member: {info.filename}")
+
         if is_directory:
             if key in file_paths:
                 raise ValueError(f"Package path is both a file and a folder: {display_path!r}.")
@@ -226,13 +236,6 @@ def _preflight_members(infos: list[Any]) -> list[tuple[Any, PurePosixPath]]:
             raise ValueError(f"Package path is nested beneath another file: {display_path!r}.")
         if any(existing.startswith(key + "/") for existing in file_paths):
             raise ValueError(f"Package file conflicts with an existing folder path: {display_path!r}.")
-
-        if hasattr(info, "is_socket") and info.is_socket:
-            raise ValueError(f"Package contains an unsupported socket member: {info.filename}")
-        if hasattr(info, "is_file") and not (info.is_file or is_directory or _member_is_symlink(info)):
-            raise ValueError(f"Package contains an unsupported special member: {info.filename}")
-        if _member_is_symlink(info):
-            raise ValueError(f"Package contains a symbolic link, which is not extracted: {info.filename}")
         file_size = _member_file_size(info)
         if file_size > MAX_SINGLE_FILE:
             raise ValueError(f"Package member exceeds the 4 GiB safety limit: {info.filename}")
@@ -490,6 +493,17 @@ class _BoundedSevenZipWriter(py7zr.Py7zIO):
             self.stream.close()
 
 
+def _is_within_directory(root: Path, candidate: Path) -> bool:
+    """Compare resolved paths using platform-native case and separator rules."""
+    root_text = os.path.normcase(str(Path(root).resolve()))
+    candidate_text = os.path.normcase(str(Path(candidate).resolve()))
+    try:
+        return os.path.commonpath((root_text, candidate_text)) == root_text
+    except ValueError:
+        # Different Windows drives (or otherwise incomparable roots) are outside.
+        return False
+
+
 class _BoundedSevenZipWriterFactory(py7zr.WriterFactory):
     """Create safe member writers with per-file and aggregate runtime limits."""
 
@@ -507,6 +521,11 @@ class _BoundedSevenZipWriterFactory(py7zr.WriterFactory):
         self.max_total_bytes = max_total_bytes
         self.total_bytes = 0
         self.lock = threading.Lock()
+        # py7zr may call WriterFactory.create from worker threads. Serialize
+        # path validation, directory creation, and file opening as one operation
+        # so concurrent members sharing a nested parent cannot race filesystem
+        # containment checks against one another.
+        self.path_lock = threading.Lock()
         self.paths: list[Path] = []
         self.directories: set[Path] = set()
         self.writers: list[_BoundedSevenZipWriter] = []
@@ -514,26 +533,31 @@ class _BoundedSevenZipWriterFactory(py7zr.WriterFactory):
     def create(self, filename: str) -> py7zr.Py7zIO:
         relative = _safe_member_name(filename)
         target = self.root.joinpath(*relative.parts)
-        parent = target.parent.resolve()
-        if parent != self.root and self.root not in parent.parents:
-            raise ValueError(f"Package path escapes destination: {filename}")
-        missing_parents = []
-        current = target.parent
-        while current != self.root and not current.exists():
-            missing_parents.append(current)
-            current = current.parent
-        target.parent.mkdir(parents=True, exist_ok=True)
-        parent = target.parent.resolve()
-        if parent != self.root and self.root not in parent.parents:
-            raise ValueError(f"Package path escapes destination: {filename}")
-        if target.is_symlink():
-            raise ValueError(f"Refusing to write through a symbolic link: {target}")
-        writer = _BoundedSevenZipWriter(target, self)
-        with self.lock:
-            self.paths.append(target)
-            self.directories.update(missing_parents)
-            self.writers.append(writer)
-        return writer
+        with self.path_lock:
+            parent = target.parent.resolve()
+            if not _is_within_directory(self.root, parent):
+                raise ValueError(
+                    f"Package path escapes destination before parent creation: {filename}"
+                )
+            missing_parents = []
+            current = target.parent
+            while current != self.root and not current.exists():
+                missing_parents.append(current)
+                current = current.parent
+            target.parent.mkdir(parents=True, exist_ok=True)
+            parent = target.parent.resolve()
+            if not _is_within_directory(self.root, parent):
+                raise ValueError(
+                    f"Package path escapes destination after parent creation: {filename}"
+                )
+            if target.is_symlink():
+                raise ValueError(f"Refusing to write through a symbolic link: {target}")
+            writer = _BoundedSevenZipWriter(target, self)
+            with self.lock:
+                self.paths.append(target)
+                self.directories.update(missing_parents)
+                self.writers.append(writer)
+            return writer
 
     def remove_partial_outputs(self) -> None:
         for writer in self.writers:
@@ -571,9 +595,13 @@ def extract_package(package: Path, destination: Path) -> dict[str, Any]:
             for info, relative in members:
                 target = root.joinpath(*relative.parts)
                 resolved_parent = target.parent.resolve()
-                if root != resolved_parent and root not in resolved_parent.parents:
+                if not _is_within_directory(root, resolved_parent):
                     raise ValueError(f"Package path escapes destination: {info.filename}")
                 target.parent.mkdir(parents=True, exist_ok=True)
+                # Re-resolve after directory creation to catch a link/junction
+                # introduced in the destination tree before opening the file.
+                if not _is_within_directory(root, target.parent):
+                    raise ValueError(f"Package path escapes destination: {info.filename}")
                 if target.is_symlink():
                     raise ValueError(f"Refusing to overwrite a symbolic link: {target}")
                 try:

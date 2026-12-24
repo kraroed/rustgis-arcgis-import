@@ -512,3 +512,103 @@ def test_7z_writer_cleanup_removes_created_nested_directories(tmp_path):
     factory.remove_partial_outputs()
 
     assert not (tmp_path / "nested").exists()
+
+
+def test_7z_writer_factory_serializes_concurrent_nested_parent_creation(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+
+    factory = _BoundedSevenZipWriterFactory(
+        tmp_path, max_file_bytes=10, max_total_bytes=100
+    )
+
+    def create_member(index):
+        writer = factory.create(f"p20/sample.gdb/shared/a{index}.bin")
+        try:
+            writer.write(b"x")
+        finally:
+            writer.close()
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        list(executor.map(create_member, range(32)))
+
+    assert len(factory.paths) == 32
+    assert all(path.read_bytes() == b"x" for path in factory.paths)
+    assert (tmp_path / "p20" / "sample.gdb" / "shared").is_dir()
+
+
+
+def test_extract_7z_nested_file_geodatabase_member(tmp_path):
+    source = tmp_path / "source.freelist"
+    source.write_bytes(b"nested FileGDB component")
+    package = tmp_path / "nested-filegdb.ppkx"
+    with py7zr.SevenZipFile(package, mode="w") as archive:
+        archive.write(source, arcname="p20/sample.gdb/a00000001.freelist")
+
+    destination = tmp_path / "extracted"
+    result = __import__("main").extract_package(package, destination)
+
+    assert result["extracted_file_count"] == 1
+    assert (destination / "p20" / "sample.gdb" / "a00000001.freelist").read_bytes() == b"nested FileGDB component"
+
+def test_extract_7z_nested_filegdb_index_member(tmp_path):
+    source = tmp_path / "index.bin"
+    source.write_bytes(b"nested FileGDB index component")
+    package = tmp_path / "nested-filegdb-index.ppkx"
+    with py7zr.SevenZipFile(package, mode="w") as archive:
+        archive.write(source, arcname="p20/make_a_layout.gdb/a00000001.gdbindexes")
+
+    destination = tmp_path / "extracted-index"
+    result = __import__("main").extract_package(package, destination)
+
+    assert result["extracted_file_count"] == 1
+    assert (destination / "p20" / "make_a_layout.gdb" / "a00000001.gdbindexes").read_bytes() == b"nested FileGDB index component"
+
+
+def test_7z_directory_links_are_rejected_before_directory_skip():
+    from types import SimpleNamespace
+    from main import _preflight_members
+
+    for is_symlink, is_junction in ((True, False), (False, True)):
+        member = SimpleNamespace(
+            filename="commondata/linked.gdb",
+            is_directory=True,
+            is_file=False,
+            is_symlink=is_symlink,
+            is_junction=is_junction,
+            is_socket=False,
+            uncompressed=0,
+            compressed=0,
+        )
+        try:
+            _preflight_members([member])
+        except ValueError as exc:
+            assert "symbolic link" in str(exc)
+        else:
+            raise AssertionError("directory symlinks and junctions must be rejected")
+
+
+
+def test_extract_7z_root_level_esriinfo_thumbnail_member(tmp_path):
+    source = tmp_path / "thumbnail.png"
+    source.write_bytes(b"package thumbnail")
+    package = tmp_path / "esriinfo-thumbnail.ppkx"
+    with py7zr.SevenZipFile(package, mode="w") as archive:
+        archive.write(source, arcname="esriinfo/thumbnail/thumbnail.png")
+
+    destination = tmp_path / "extracted-thumbnail"
+    result = __import__("main").extract_package(package, destination)
+
+    assert result["extracted_file_count"] == 1
+    assert (destination / "esriinfo" / "thumbnail" / "thumbnail.png").read_bytes() == b"package thumbnail"
+
+
+def test_extract_zip_root_level_esriinfo_thumbnail_member(tmp_path):
+    package = _package_with_entries(tmp_path, [
+        ("esriinfo/thumbnail/thumbnail.png", b"package thumbnail"),
+    ])
+    destination = tmp_path / "extracted-thumbnail-zip"
+
+    result = __import__("main").extract_package(package, destination)
+
+    assert result["extracted_file_count"] == 1
+    assert (destination / "esriinfo" / "thumbnail" / "thumbnail.png").read_bytes() == b"package thumbnail"

@@ -12,15 +12,62 @@
     "version": "3.12",
     "requirements": "requirements.txt"
   },
-  "run": ["python", "main.py"],
+  "run": [
+    "python",
+    "main.py"
+  ],
   "minRustgisVersion": "0.11.0",
-  "permissions": ["files"],
+  "permissions": [
+    "files"
+  ],
   "commands": [
     {
       "id": "support-summary",
       "label": "Conversion Support Summary",
       "help": "Show the current ArcGIS format support levels and known limitations.",
       "params": "{}"
+    },
+    {
+      "id": "verify-extracted-data",
+      "label": "Verify Extracted Project Data",
+      "help": "Check embedded APRX FileGDB dataset references against RustGIS's native FileGDB catalogs in batches. This does not add layers or convert data.",
+      "params": "{\"folder\": \"existing folder where the PPKX package was extracted\", \"workspace_offset\": 0}",
+      "form": [
+        {
+          "name": "folder",
+          "label": "Extracted PPKX folder",
+          "kind": "folder",
+          "required": true
+        },
+        {
+          "name": "workspace_offset",
+          "label": "Workspace batch offset",
+          "help": "Start at 0 for the first batch. If the report gives a next offset, enter that value to check the next batch.",
+          "kind": "number",
+          "default": 0
+        }
+      ]
+    },
+    {
+      "id": "preview-aprx-import-plan",
+      "label": "Preview Native APRX Import Plan",
+      "help": "Build a read-only, append-only preview of which APRX maps, layers, and tables can be matched to the extracted package's FileGDB datasets. This does not add data or modify the current project.",
+      "params": "{\"folder\":\"existing folder where the PPKX package was extracted\",\"workspace_offset\":0}",
+      "form": [
+        {
+          "name": "folder",
+          "label": "Extracted PPKX folder",
+          "kind": "folder",
+          "required": true
+        },
+        {
+          "name": "workspace_offset",
+          "label": "Workspace batch offset",
+          "help": "Start at 0. If the report gives a next offset, enter that value to preview the next batch.",
+          "kind": "number",
+          "default": 0
+        }
+      ]
     }
   ],
   "tools": [
@@ -36,7 +83,9 @@
           "kind": "file",
           "mode": "path",
           "required": true,
-          "extensions": ["stylx"]
+          "extensions": [
+            "stylx"
+          ]
         },
         {
           "name": "out_path",
@@ -44,7 +93,9 @@
           "kind": "file",
           "mode": "save",
           "required": true,
-          "extensions": ["rgisstyle"],
+          "extensions": [
+            "rgisstyle"
+          ],
           "default": "imported.rgisstyle"
         }
       ]
@@ -61,7 +112,9 @@
           "kind": "file",
           "mode": "path",
           "required": true,
-          "extensions": ["pagx"]
+          "extensions": [
+            "pagx"
+          ]
         },
         {
           "name": "out_path",
@@ -69,7 +122,9 @@
           "kind": "file",
           "mode": "save",
           "required": true,
-          "extensions": ["rgislayout"],
+          "extensions": [
+            "rgislayout"
+          ],
           "default": "imported.rgislayout"
         }
       ]
@@ -77,7 +132,7 @@
     {
       "id": "inspect-ppkx",
       "name": "Inspect ArcGIS Project Package",
-      "summary": "Inventory resources, project definitions, geodatabases and dependencies inside an ArcGIS Pro .ppkx package.",
+      "summary": "Inventory a .ppkx package and inspect embedded APRX maps, layouts, layers, tables and CIM references without ArcGIS Pro or an Esri license.",
       "toolbox": "Projects & Data",
       "params": [
         {
@@ -86,14 +141,16 @@
           "kind": "file",
           "mode": "path",
           "required": true,
-          "extensions": ["ppkx"]
+          "extensions": [
+            "ppkx"
+          ]
         }
       ]
     },
     {
       "id": "extract-ppkx",
       "name": "Import ArcGIS Project Package",
-      "summary": "Safely extract original .ppkx resources and produce a package inventory. This stage does not yet reconstruct the .aprx project or convert every contained resource.",
+      "summary": "Safely extract original .ppkx resources and include a license-free structural summary of embedded APRX project content. This stage does not yet reconstruct the project or convert every contained resource.",
       "toolbox": "Projects & Data",
       "params": [
         {
@@ -102,7 +159,9 @@
           "kind": "file",
           "mode": "path",
           "required": true,
-          "extensions": ["ppkx"]
+          "extensions": [
+            "ppkx"
+          ]
         },
         {
           "name": "output",
@@ -118,19 +177,30 @@
     "groups": [
       {
         "label": "Projects & Data",
-        "items": ["tool:inspect-ppkx", "tool:extract-ppkx"]
+        "items": [
+          "tool:inspect-ppkx",
+          "tool:extract-ppkx",
+          "verify-extracted-data",
+          "preview-aprx-import-plan"
+        ]
       },
       {
         "label": "Layouts",
-        "items": ["tool:import-arcgis-layout"]
+        "items": [
+          "tool:import-arcgis-layout"
+        ]
       },
       {
         "label": "Styles & Symbols",
-        "items": ["tool:import-arcgis-style"]
+        "items": [
+          "tool:import-arcgis-style"
+        ]
       },
       {
         "label": "Conversion Utilities",
-        "items": ["support-summary"]
+        "items": [
+          "support-summary"
+        ]
       }
     ]
   }
